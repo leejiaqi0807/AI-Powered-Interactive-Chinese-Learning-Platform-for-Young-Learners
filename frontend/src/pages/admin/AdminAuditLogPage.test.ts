@@ -252,6 +252,13 @@ describe('AdminAuditLogPage', () => {
     expect(wrapper.find('[data-testid="admin-audit-user-chip"]').exists()).toBe(false)
   })
 
+  it('hands the focus to the search field when the account filter is removed', async () => {
+    getUser.mockResolvedValue({ id: 9, fullName: 'Daniel Tan' })
+    const { wrapper } = await mountAtRoute(AdminAuditLogPage, '/admin/audit-log?user=9', { attachTo: document.body })
+    await wrapper.get('[data-testid="admin-audit-user-chip"]').trigger('click')
+    expect(document.activeElement).toBe(wrapper.get('[data-testid="admin-audit-search"]').element)
+  })
+
   it('follows the address to another account and back to every account', async () => {
     getUser.mockImplementation(async (id: number) => ({ id, fullName: id === 9 ? 'Daniel Tan' : 'Farah Aziz' }))
     const { wrapper, router } = await mountAtRoute(AdminAuditLogPage, '/admin/audit-log?user=9')

@@ -49,7 +49,7 @@ const slotTexts = (wrapper: ReturnType<typeof mountPanel>) =>
     )
 
 describe('LessonActivitiesPanel', () => {
-  it('lists the 3 fixed activities of a new lesson, each still to add (A3.15)', () => {
+  it('lists the 3 fixed activities of a new lesson, each still to add', () => {
     const wrapper = mountPanel(draftLesson())
 
     expect(wrapper.text()).toContain('Every lesson has these 3 activities, in this order.')
@@ -63,7 +63,7 @@ describe('LessonActivitiesPanel', () => {
     expect(wrapper.get('[data-testid="add-activity-2"]').attributes('aria-label')).toBe('Add activity 2 · Tracing')
   })
 
-  it('adds the activity of the slot it opens from, with that type (A3.16, A3.17)', async () => {
+  it('adds the activity of the slot it opens from, with that type', async () => {
     const added = draftLesson({ activities: [editorActivity('FLASHCARDS', 1, 'Hawker Food Words')] })
     api.addActivity.mockResolvedValue(added)
     const wrapper = mountPanel(draftLesson())
@@ -134,7 +134,7 @@ describe('LessonActivitiesPanel', () => {
     await saveActivityTitle(wrapper, 'My places')
     expect(api.updateActivity.mock.calls.map(([version]) => version.updatedAt)).toEqual(['lesson-version'])
     expect(wrapper.get<HTMLInputElement>('[data-testid="activity-title"]').element.value).toBe('My places')
-    expect(wrapper.get('[role="alert"]').text()).toContain('Copy your edits before reloading the page.')
+    expect(wrapper.get('[role="alert"]').text()).toContain('Copy your edits, then close this and open it again')
   })
 
   it('saves an activity although the lesson was changed elsewhere, unless it was that activity', async () => {
@@ -160,9 +160,11 @@ describe('LessonActivitiesPanel', () => {
     await save()
     expect(api.updateActivity).toHaveBeenCalledOnce()
     expect(wrapper.get('[data-testid="activity-drawer"] [role="alert"]').text()).toContain(
-      'Copy your edits before reloading the page.',
+      'Copy your edits, then close this and open it again',
     )
     expect(wrapper.get<HTMLInputElement>('[data-testid="activity-title"]').element.value).toBe('My places')
+    // The page takes the version that overtook this one, so the activity opens with it next time.
+    expect(wrapper.emitted('updated')?.at(-1)).toEqual([expect.objectContaining({ updatedAt: 'theirs again' })])
   })
 
   it('goes on from its own save whose answer was lost, also of an activity that was new', async () => {

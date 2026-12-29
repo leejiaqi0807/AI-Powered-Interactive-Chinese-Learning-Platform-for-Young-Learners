@@ -89,10 +89,11 @@
       <DataNotice v-if="conflict" :error="resource.error.value ?? t('adminAi.editConflict')">
         <template #actions>
           <button
+            ref="loadSavedButtonRef"
             type="button"
             class="btn btn-secondary btn-sm"
             :disabled="resource.pending.value"
-            @click="resource.reload"
+            @click="loadSaved"
           >
             {{ t('adminAi.loadSaved') }}
           </button>
@@ -121,7 +122,7 @@ import { holdsFields, versionedSave } from '@/utils/versionedSave'
 type EditableHintRule = { -readonly [K in keyof HintPolicyLevel]: HintPolicyLevel[K] }
 
 /**
- * AI Settings, "Hints for learners" (A5.05): per level, how long a learner is stuck before a hint is offered and how
+ * AI Settings, "Hints for learners": per level, how long a learner is stuck before a hint is offered and how
  * many hints a set may use. A hint is one step; what it gives follows the level and is not a setting, so that column
  * only describes it. Three rows under the levels say where the rules do not reach: level checks and AI Helper stories
  * never have hints, and a class lesson quiz has none until an admin allows SparkBot hints for that lesson (the lesson
@@ -159,6 +160,7 @@ const {
 const conflict = computed(() => errorStatus.value === 409)
 const tableRegionRef = ref<HTMLElement | null>(null)
 const saveButtonRef = ref<HTMLButtonElement | null>(null)
+const loadSavedButtonRef = ref<HTMLButtonElement | null>(null)
 const { isUnmounted, guardRequest } = useStaleGuard()
 
 const update = versionedSave(adminAiApi.hintPolicy, (stored, levels: readonly HintPolicyLevel[]) =>
@@ -180,6 +182,14 @@ const changed = computed(() => {
 })
 
 watch(changed, (dirty) => emit('dirty', dirty))
+
+async function loadSaved(): Promise<void> {
+  await resource.reload()
+  void restoreFocusIfDropped(
+    () => [loadSavedButtonRef.value, tableRegionRef.value],
+    () => !isUnmounted(),
+  )
+}
 
 function save(): void {
   const original = resource.data.value

@@ -86,7 +86,7 @@ export interface SupportQueueResponse {
   requests: PageResponse<SupportRequestSummary>
 }
 
-/** "Contact support" of a signed-in learner (S11.03, X2.21). */
+/** "Contact support" of a signed-in learner. */
 export interface NewSupportRequest {
   topic: SupportTopic
   subject: string
@@ -185,7 +185,7 @@ interface AdminQueue<T> {
   items: T[]
 }
 
-/** A draft class on the dashboard's Class drafts card (A1.01), newest first; archived lessons are not counted. */
+/** A draft class on the dashboard's Class drafts card, newest first; archived lessons are not counted. */
 interface ClassDraftItem {
   id: number
   title: string

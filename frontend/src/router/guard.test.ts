@@ -24,6 +24,7 @@ const adminClass = route('admin-class', '/admin/content/classes/4', { roles: ['A
 
 describe('router role guard (FRAUTH11)', () => {
   it.each([
+    ['/student/practice', '/student/practice/flashcards', 'STUDENT'],
     ['/Student/Practice/Revision', '/student/practice/revision', 'STUDENT'],
     ['/Student/Practice/Mistakes', '/student/practice/revision', 'STUDENT'],
     ['/student/AI/Story', '/student/ai/story', 'STUDENT'],

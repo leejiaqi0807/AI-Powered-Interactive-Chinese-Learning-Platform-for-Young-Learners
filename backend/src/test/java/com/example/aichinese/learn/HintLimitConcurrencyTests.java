@@ -133,5 +133,4 @@ class HintLimitConcurrencyTests extends ApiIntegrationTest {
                 "select count(distinct item_ref) from served_hints where student_id = ? and item_ref like ?",
                 Long.class, student.getId(), setRefPrefix);
     }
-
 }

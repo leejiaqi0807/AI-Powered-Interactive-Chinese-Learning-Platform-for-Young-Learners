@@ -310,7 +310,6 @@ onBeforeUnmount(refreshUnconfirmedPlacement)
 async function save(sent: LevelCheckAnswer[], token: string): Promise<void> {
   const base = planSummary.value?.id
   if (base === undefined || phase.value.kind === 'saving' || isStale()) return
-  leaveDialog.value.onCancel()
   const previouslyUnconfirmed = phase.value.kind === 'error' && phase.value.unconfirmed
   phase.value = { kind: 'saving' }
   try {
@@ -342,7 +341,6 @@ async function save(sent: LevelCheckAnswer[], token: string): Promise<void> {
 
 /** Once the server has saved the result, closing takes the learner back to the plan. */
 function close(): void {
-  if (phase.value.kind === 'saving') return
   if (unsaved.value && planSummary.value) askToLeave({ name: 'student-plan' })
   else openPage(planRoute.value)
 }

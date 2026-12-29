@@ -16,10 +16,10 @@ import jakarta.validation.constraints.Size;
 import com.example.aichinese.entity.enums.MandarinLevel;
 
 /**
- * {@code POST /students/level-check/next}: the level the student picked (null = Beginner 1), every answer so far in
- * order, and the server-signed {@code runToken} returned by the previous step (omitted on the first call). An answer's
- * {@code optionId} is null for "I don't know yet"; {@code audioFailed} says that a listening question was passed over
- * because its audio did not play, which is no evidence either way.
+ * {@code POST /students/level-check/next}: the level the check starts at (the plan's level for a retake, null for a new
+ * learner), every answer so far in order, and the server-signed {@code runToken} returned by the previous step (omitted
+ * on the first call). An answer's {@code optionId} is null for "I don't know yet"; {@code audioFailed} says that a
+ * listening question was passed over because its audio did not play, which is no evidence either way.
  */
 public record LevelCheckNextRequest(
         MandarinLevel startLevel,

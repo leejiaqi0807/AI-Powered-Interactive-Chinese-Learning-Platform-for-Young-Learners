@@ -259,6 +259,23 @@ describe('AnswerPlayer', () => {
       expect(document.activeElement).toBe(elsewhere)
     })
 
+    it('gives the focus back to the answer button when the check fails', async () => {
+      const checked = deferred<AnswerCheck>()
+      api.check.mockReturnValue(checked.promise)
+      const wrapper = await mountPlayer(AnswerPlayer, menuSet)
+      await wrapper.get('[data-testid="option-1"]').trigger('click')
+      const submit = wrapper.get<HTMLButtonElement>('[data-testid="answer-sure"]')
+      submit.element.focus()
+      await submit.trigger('click')
+      expect(submit.element.disabled).toBe(true)
+      // A browser takes the focus from a disabled button. jsdom does not.
+      submit.element.blur()
+      checked.reject(new Error('offline'))
+      await flushPromises()
+      expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+      expect(document.activeElement).toBe(submit.element)
+    })
+
     it('brings a right guess back once more at the end of the run, grading only its first answer', async () => {
       // The server records the confidence each answer was given with.
       api.check.mockImplementation(async (_type: string, _setId: number, sent: PracticeItemAnswer) =>

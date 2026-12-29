@@ -19,8 +19,4 @@ public enum PlanSelfLevel {
     public MandarinLevel selectedLevel() {
         return selectedLevel;
     }
-
-    public MandarinLevel checkStart() {
-        return selectedLevel == null ? MandarinLevel.BEGINNER_1 : selectedLevel;
-    }
 }

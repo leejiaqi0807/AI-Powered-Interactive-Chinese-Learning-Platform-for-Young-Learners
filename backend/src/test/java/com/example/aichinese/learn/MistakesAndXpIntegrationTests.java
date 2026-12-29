@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -197,6 +198,20 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.cleared").value(1))
                 .andExpect(jsonPath("$.data.left").value(0))
                 .andExpect(jsonPath("$.data.xp.xpEarned").value(0));
+    }
+
+    @Test
+    void retryingMistakeReviewReturnsTheSavedClearedCountAndReward() throws Exception {
+        String token = api.registerStudent(uniqueEmail("review-receipt"));
+        LearnQuestion question = firstLessonQuestions().getFirst();
+        miss(token, List.of(question));
+        long mistakeId = api.read(REVIEW, token).path("questions").get(0).path("id").asLong();
+        var submitted = Map.of("answers", List.of(Map.of("questionId", mistakeId, "answer", question.getAnswer())));
+        String key = UUID.randomUUID().toString();
+        JsonNode earned = api.data(mockMvc.perform(api.jsonPost(REVIEW + "/complete", token, submitted).param("operationId", key))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.cleared").value(1)).andReturn());
+        JsonNode replay = api.okData(api.jsonPost(REVIEW + "/complete", token, submitted).param("operationId", key));
+        assertThat(replay).isEqualTo(earned);
     }
 
     /**

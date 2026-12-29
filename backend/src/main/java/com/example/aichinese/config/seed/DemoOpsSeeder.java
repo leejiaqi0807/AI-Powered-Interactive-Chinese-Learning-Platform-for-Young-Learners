@@ -233,7 +233,7 @@ public class DemoOpsSeeder implements CommandLineRunner {
     }
 
     /**
-     * Amira's inbox as in the prototype (S3.09): with the AI report reply of {@link #seedAiReportNotifications}, six
+     * Amira's inbox as in the prototype: with the AI report reply of {@link #seedAiReportNotifications}, six
      * notifications, three unread, built through {@link LearnerNotifications} and stamped with the time of their event:
      * today's daily-goal reminder (her 20 of 30 XP), the new listening set At the Café, the weekly mistakes reminder
      * (her six mistakes), Rank 3 (reached two days ago, DemoLearnSeeder) and an update of the Greetings lesson of her

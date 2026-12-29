@@ -63,7 +63,7 @@ describe('AdminHintRules', () => {
       'AI Helper stories',
       'Class quizzes and matching',
     ])
-    // A hint is one step: what it gives follows the level and is not a setting (A5.05).
+    // A hint is one step: what it gives follows the level and is not a setting.
     expect(rows.slice(0, 3).map((row) => row.get('td:last-child').text())).toEqual([
       'Rules out options and explains the key word.',
       'One short clue, no explanation.',
@@ -72,7 +72,7 @@ describe('AdminHintRules', () => {
     expect(itemAt(rows, 0).findAll('select')).toHaveLength(2)
     expect(itemAt(rows, 3).get('td').text()).toBe(adminAiMessages.en.hintsNever)
     expect(wrapper.get('[data-testid="hint-rule-stories"] td').text()).toBe('Never')
-    // A class lesson quiz has no hints until an admin allows SparkBot hints for that lesson (A5.05).
+    // A class lesson quiz has no hints until an admin allows SparkBot hints for that lesson.
     const classQuizzes = wrapper.get('[data-testid="hint-rule-class-quizzes"]')
     expect(classQuizzes.get('td').text()).toBe('Off until an admin turns them on for a lesson')
     expect(classQuizzes.get('td').attributes('colspan')).toBe('3')
@@ -115,19 +115,27 @@ describe('AdminHintRules', () => {
       .mockReturnValueOnce(loading.promise)
       .mockResolvedValueOnce({ levels: withHsk1Delay(30), revision: 'new' })
     adminAiApi.saveHintPolicy.mockRejectedValue({ response: { status: 409 } })
-    const wrapper = await mountRules()
+    const wrapper = mount(AdminHintRules, { attachTo: document.body })
+    await flushPromises()
     const select = wrapper.get<HTMLSelectElement>('[data-testid="hint-rule-HSK1"] select')
     await saveHsk1Delay(wrapper, 20)
     expect(select.element.value).toBe('20')
     expect(wrapper.get<HTMLButtonElement>('[data-testid="save-hint-rules"]').element.disabled).toBe(true)
-    await wrapper.get('[role="alert"] button').trigger('click')
+    const loadSaved = wrapper.get<HTMLButtonElement>('[role="alert"] button')
+    loadSaved.element.focus()
+    await loadSaved.trigger('click')
+    // A browser takes the focus from a disabled button. jsdom does not.
+    loadSaved.element.blur()
     expect(select.element.disabled).toBe(true)
     loading.reject(new Error('offline'))
     await flushPromises()
     expect(select.element.value).toBe('20')
-    await wrapper.get('[role="alert"] button').trigger('click')
+    expect(document.activeElement).toBe(loadSaved.element)
+    await loadSaved.trigger('click')
     await flushPromises()
     expect(select.element.value).toBe('30')
+    // The button leaves with the notice.
+    expect(document.activeElement?.querySelector('table')).not.toBeNull()
     expect(adminAiApi.saveHintPolicy).toHaveBeenCalledTimes(1)
   })
 

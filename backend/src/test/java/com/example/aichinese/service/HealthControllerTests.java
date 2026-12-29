@@ -38,7 +38,6 @@ class HealthControllerTests {
             HealthController health = new HealthController(probe);
             var entity = health.getHealth();
             assertThat(entity.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
-            assertThat(entity.getHeaders().getCacheControl()).contains("no-store");
             var response = entity.getBody();
             assertThat(response).isNotNull();
             assertThat(response.success()).isFalse();

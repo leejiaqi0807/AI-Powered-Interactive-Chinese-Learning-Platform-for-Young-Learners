@@ -181,7 +181,7 @@
                   class="btn btn-secondary btn-sm"
                   type="button"
                   :disabled="actionBusy"
-                  @click="detail.reload()"
+                  @click="refreshDelivery"
                 >
                   {{ t('adminSupport.refreshDelivery') }}
                 </button>
@@ -223,7 +223,7 @@
                 "
                 :disabled="openingAttachments.has(message.id)"
                 :aria-busy="openingAttachments.has(message.id)"
-                @click="openAttachment(message.id)"
+                @click="openAttachment(message.id, $event)"
               >
                 <IconGlyph name="attach" :size="14" />
                 <span>{{ message.attachment.fileName }} · {{ message.attachmentSize }}</span>
@@ -246,7 +246,7 @@
                     : 'adminSupport.deactivatedPaused',
                 )
               "
-              @check="checkMail"
+              @check="checkReplies"
             />
             <div class="field">
               <label class="field-label" for="admin-support-reply">{{ t('adminSupport.yourReply') }}</label>
@@ -603,6 +603,24 @@ function refreshOpenRequest(): void {
   if (current.value && !actionBusy.value) void detail.reload()
 }
 
+/** The notice goes with its button once e-mail works. */
+async function checkReplies(): Promise<void> {
+  await checkMail()
+  if (!replyPaused.value) await restoreFocusIfDropped(() => replyEditor.value)
+}
+
+/** The button is disabled while the request is read, and goes once its email has an outcome. */
+async function refreshDelivery(event: MouseEvent): Promise<void> {
+  const button = event.currentTarget as HTMLElement
+  const version = selectionVersion
+  await detail.reload()
+  await restoreFocusIfDropped(
+    () => [button, reopenButton.value, replyEditor.value],
+    () => version === selectionVersion,
+    { preventScroll: true },
+  )
+}
+
 let preserveErrorOnSelectionChange = false
 watch(selectedId, (next) => {
   selectionVersion += 1
@@ -748,8 +766,9 @@ async function changeRequest(targetId: number, change: RequestChange): Promise<b
   const undoVersion = action === 'reopen' ? change.undoVersion : undefined
   const expectedUpdatedAt = undoVersion ?? current.value?.request.updatedAt
   if (!expectedUpdatedAt) return false
-  if (!undoVersion && (choosingRecipient.value || current.value?.request.id !== targetId)) return false
-  if (pendingActions.has(targetId) || (selectedId.value === targetId && detail.pending.value)) return false
+  if (pendingActions.has(targetId)) return false
+  // Undo names its own version, so it does not wait for the open request or its refresh.
+  if (!undoVersion && (actionBusy.value || current.value?.request.id !== targetId)) return false
   const trigger =
     document.activeElement instanceof HTMLElement && detailRef.value?.contains(document.activeElement)
       ? document.activeElement
@@ -861,8 +880,9 @@ async function updateStatus(
 
 const openingAttachments = reactive(new Set<number>())
 
-async function openAttachment(messageId: number): Promise<void> {
+async function openAttachment(messageId: number, event: MouseEvent): Promise<void> {
   if (openingAttachments.has(messageId)) return
+  const button = event.currentTarget as HTMLElement
   openingAttachments.add(messageId)
   const { sessionEnded, isStale } = captureSession()
   const version = selectionVersion
@@ -875,5 +895,10 @@ async function openAttachment(messageId: number): Promise<void> {
   } finally {
     openingAttachments.delete(messageId)
   }
+  await restoreFocusIfDropped(
+    () => button,
+    () => !isStale(),
+    { preventScroll: true },
+  )
 }
 </script>

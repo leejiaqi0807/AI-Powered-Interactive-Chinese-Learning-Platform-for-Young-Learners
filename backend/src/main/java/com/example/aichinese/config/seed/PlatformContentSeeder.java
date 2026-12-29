@@ -1,9 +1,7 @@
 package com.example.aichinese.config.seed;
 
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,7 +22,6 @@ import com.example.aichinese.entity.LevelCheckOption;
 import com.example.aichinese.entity.LevelCheckQuestion;
 import com.example.aichinese.entity.base.PracticeActivityContent;
 import com.example.aichinese.entity.enums.ContentStatus;
-import com.example.aichinese.entity.enums.LevelCheckLevel;
 import com.example.aichinese.entity.enums.PracticeType;
 import com.example.aichinese.repository.LearnUnitRepository;
 import com.example.aichinese.repository.LevelCheckQuestionRepository;
@@ -47,9 +44,6 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class PlatformContentSeeder implements CommandLineRunner {
 
-    private static final String ADVANCED_CONTENT = "seed_hsk_3_4_v1";
-    private static final int FIRST_ADVANCED_UNIT = 9;
-
     private final LearnUnitRepository unitRepository;
     private final LevelCheckQuestionRepository levelCheckQuestionRepository;
     private final PracticeCatalog practiceCatalog;
@@ -61,53 +55,26 @@ public class PlatformContentSeeder implements CommandLineRunner {
     @Transactional
     public void run(String... args) {
         systemSettings.lockForSeeding();
-        boolean upgrading = !systemSettings.existsBySettingKey(ADVANCED_CONTENT);
         if (unitRepository.count() == 0) {
-            seedLearnPath(1);
-        } else if (upgrading) {
-            extendLearnPath();
+            seedLearnPath();
         }
-
         if (levelCheckQuestionRepository.count() == 0) {
-            seedLevelCheck(EnumSet.allOf(LevelCheckLevel.class));
-        } else if (upgrading) {
-            var missing = EnumSet.of(LevelCheckLevel.ELEMENTARY, LevelCheckLevel.INTERMEDIATE);
-            missing.removeIf(levelCheckQuestionRepository::existsByMandarinLevel);
-            if (!missing.isEmpty()) {
-                seedLevelCheck(missing);
-            }
-        }
-        if (upgrading) {
-            systemSettings.lockOrCreateEmpty(ADVANCED_CONTENT, LocalDateTime.now());
+            seedLevelCheck();
         }
         seedMissingPracticeSets();
     }
 
-    private void extendLearnPath() {
-        // Never replace a custom unit or attach a checkpoint to an incomplete group.
-        boolean hasAdvancedContent = unitRepository.findAllByOrderByPositionAsc().stream()
-                .anyMatch(unit -> unit.getPosition() >= FIRST_ADVANCED_UNIT || unit.getPathLevel() > 2);
-        if (hasAdvancedContent) {
-            log.warn("Kept custom advanced units. The built-in extension needs positions 9-12.");
-            return;
-        }
-        seedLearnPath(FIRST_ADVANCED_UNIT);
-    }
-
-    private void seedLearnPath(int from) {
+    private void seedLearnPath() {
         List<UnitSpec> path = LearnPathContent.units();
         int questionCount = 0;
         Map<Integer, LearnUnit> units = new HashMap<>();
         for (UnitSpec spec : path) {
-            if (spec.number() < from) {
-                continue;
-            }
             LearnUnit unit = new LearnUnit();
             unit.setPosition(spec.number());
             unit.setPathLevel(spec.level());
             unit.setTitle(spec.title());
             unit.setTitleZh(spec.titleZh());
-            unit.setHskLevel(spec.hsk());
+            unit.setHskLevel(spec.level());
             unit.setIconKey(spec.icon());
             unit.setPublishStatus(spec.status());
             unit.setGuidebookTips(String.join("\n", spec.tips()));
@@ -163,15 +130,10 @@ public class PlatformContentSeeder implements CommandLineRunner {
         return question;
     }
 
-    private void seedLevelCheck(EnumSet<LevelCheckLevel> bands) {
-        int seeded = 0;
+    private void seedLevelCheck() {
         List<LevelCheckQuestionDto.Request> questions = LevelCheckContent.questions();
         for (int index = 0; index < questions.size(); index++) {
             LevelCheckQuestionDto.Request data = questions.get(index);
-            if (!bands.contains(data.level())) {
-                continue;
-            }
-            seeded++;
             LevelCheckQuestion question = new LevelCheckQuestion();
             data.applyTo(question);
             entityManager.persist(question);
@@ -184,7 +146,7 @@ public class PlatformContentSeeder implements CommandLineRunner {
                 entityManager.persist(option);
             }
         }
-        log.info("Seeded the level check: {} questions.", seeded);
+        log.info("Seeded the level check: {} questions.", questions.size());
     }
 
     private void seedMissingPracticeSets() {

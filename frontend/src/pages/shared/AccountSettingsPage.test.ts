@@ -137,6 +137,7 @@ describe('AccountSettingsPage', () => {
   })
 
   it('shows the learner’s profile and daily goal, AI hints, email notifications, password and this device', async () => {
+    vi.setSystemTime(new Date(2026, 5, 1))
     const wrapper = await mountPage()
 
     expect(wrapper.text()).toContain('Profile and daily goal')
@@ -788,6 +789,7 @@ describe('AccountSettingsPage', () => {
   })
 
   it('keeps hint controls working and shows the new session date after a password change', async () => {
+    vi.setSystemTime(new Date(2026, 5, 1))
     accountOpsApi.changePassword.mockResolvedValue({ token: 'fresh-token' })
     auth.replaceAccessToken.mockImplementationOnce((token: string) => {
       setAccessToken(token)
@@ -985,6 +987,22 @@ describe('AccountSettingsPage', () => {
     expect(auth.logout).toHaveBeenCalledOnce()
     expect(router.push).toHaveBeenCalledWith('/auth')
     expect(accountOpsApi.changePassword).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks before an unconfirmed password change signs out over an unsaved name', async () => {
+    accountOpsApi.changePassword.mockRejectedValueOnce({ request: {} })
+    const wrapper = await mountPage()
+    await wrapper.get('#account-name').setValue('Draft')
+    await submitPasswordChange(wrapper)
+    await flushPromises()
+
+    await wrapper.get('[data-testid="account-password-signin"]').trigger('click')
+    expect(wrapper.get('[data-testid="confirm-dialog"]').text()).toContain('Your profile changes aren’t saved yet.')
+    expect(auth.logout).not.toHaveBeenCalled()
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    await flushPromises()
+    expect(auth.logout).toHaveBeenCalledOnce()
+    expect(router.push).toHaveBeenCalledWith('/auth')
   })
 
   it('does not clear or redirect a newer session after an old account deletion', async () => {
@@ -1215,6 +1233,24 @@ describe('AccountSettingsPage', () => {
     )
   })
 
+  it('says that the goal was saved, and what it earned, when the refused name was already taken back', async () => {
+    const nameSave = deferred<CurrentUserResponse>()
+    accountOpsApi.updateProfile.mockReturnValueOnce(nameSave.promise)
+    xpApi.setDailyGoal.mockResolvedValueOnce({ dailyGoalXp: 10, bonusXp: 5 })
+    const wrapper = await mountPage()
+    const name = wrapper.get<HTMLInputElement>('#account-name')
+    const before = name.element.value
+    await name.setValue('Amira H.')
+    await wrapper.get('[data-testid="account-goal-10"]').trigger('click')
+    await wrapper.get('#account-profile-form').trigger('submit')
+    await name.setValue(before)
+    nameSave.reject(apiStatusError(400, 'Enter your name.'))
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="account-save-error"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="toast"]').text()).toBe('Daily goal saved. You reached today’s goal: +5 XP.')
+  })
+
   it('refreshes an initial goal read invalidated by a change in another tab', async () => {
     const earlier = deferred<{ dailyGoalXp: number }>()
     xpApi.dailyGoal.mockReturnValueOnce(earlier.promise).mockResolvedValue({ dailyGoalXp: 30 })
@@ -1298,9 +1334,37 @@ describe('AccountSettingsPage', () => {
 
       if (field === 'name') await wrapper.get('#account-name').setValue('Amira Hassan')
       else await wrapper.get('[data-testid="account-goal-20"]').trigger('click')
+      expect(wrapper.find('[data-testid="account-save-error"]').exists()).toBe(false)
       expect(wrapper.get('[data-testid="account-save"]').attributes('disabled')).toBeDefined()
       await wrapper.get('#account-profile-form').trigger('submit')
       expect(update).toHaveBeenCalledOnce()
+
+      // Changing the other field does not bring back what was said about the one taken back.
+      if (field === 'name') await wrapper.get('[data-testid="account-goal-30"]').trigger('click')
+      else await wrapper.get('#account-name').setValue('New name')
+      expect(wrapper.get('[data-testid="account-save"]').attributes('disabled')).toBeUndefined()
+      expect(wrapper.find('[data-testid="account-save-error"]').exists()).toBe(false)
+    },
+  )
+
+  it.each([true, false])(
+    'opens the next page after a refused save only if the change was taken back (%s)',
+    async (takenBack) => {
+      const guarded = await testRouter('/student/account')
+      currentRoute.value = { name: 'student-account', meta: {} }
+      const save = deferred<CurrentUserResponse>()
+      accountOpsApi.updateProfile.mockReturnValueOnce(save.promise)
+      const wrapper = await mountPage(undefined, { [routerKey]: guarded })
+      await wrapper.get('#account-name').setValue('New name')
+      await wrapper.get('#account-profile-form').trigger('submit')
+      const leaving = guarded.push('/student/home')
+      if (takenBack) await wrapper.get('#account-name').setValue('Amira Hassan')
+      save.reject(apiStatusError(400, 'Change refused.'))
+      await leaving
+
+      expect(guarded.currentRoute.value.name).toBe(takenBack ? 'student-home' : 'student-account')
+      expect(wrapper.find('[data-testid="account-save-error"]').exists()).toBe(!takenBack)
+      expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
     },
   )
 

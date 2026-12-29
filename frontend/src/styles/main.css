@@ -277,7 +277,7 @@ input:is([type='checkbox'], [type='radio']):not(.switch, .sr-only):checked:disab
   line-height: 1.2;
 }
 
-/* A tinted square tile for a goal or celebration icon (Home, Progress plan strip, Setup result). */
+/* A tinted square tile for a goal or celebration icon (Home, Level check, Progress plan strip, Setup result). */
 .plan-icon-tile {
   --plan-tile-size: var(--control-height-md);
   display: inline-grid;
@@ -625,7 +625,7 @@ a.sidebar-status:hover {
   min-height: var(--count-size);
   /* A single digit stays inside the circle; two digits widen it to a pill. */
   padding: 0 3px;
-  border: 2px solid var(--surface-card);
+  border: var(--border-width-thick) solid var(--surface-card);
   border-radius: var(--radius-pill);
   background: var(--color-danger-strong);
   color: var(--color-white);
@@ -818,7 +818,6 @@ a.sidebar-status:hover {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2) var(--space-4);
-  min-width: 0;
   border-bottom: 1px solid var(--border-default);
 }
 
@@ -911,7 +910,7 @@ a.sidebar-status:hover {
   flex: 0 0 auto;
   min-width: var(--count-size);
   min-height: var(--count-size);
-  padding: 0.125rem var(--space-1-5);
+  padding: var(--space-0-5) var(--space-1-5);
   border-radius: var(--radius-pill);
   background: var(--color-ink-100);
   color: var(--color-ink-700);
@@ -1269,7 +1268,7 @@ a.sidebar-status:hover {
   width: 1.15em;
   height: 1.15em;
   flex: 0 0 auto;
-  border: 2px solid currentColor;
+  border: var(--border-width-thick) solid currentColor;
   border-right-color: transparent;
   border-radius: var(--radius-round);
   animation: spin 0.8s linear infinite;
@@ -1731,7 +1730,9 @@ a.sidebar-status:hover {
 
 @media (forced-colors: active) and (prefers-color-scheme: dark) {
   .input[type='date']::-webkit-calendar-picker-indicator {
-    filter: invert(1);
+    background-color: transparent;
+    filter: brightness(0) invert(1);
+    forced-color-adjust: none;
   }
 }
 
@@ -1926,7 +1927,6 @@ a.sidebar-status:hover {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--space-2) var(--space-6);
-  min-width: 0;
 }
 
 .page-header-before {
@@ -1983,12 +1983,8 @@ a.sidebar-status:hover {
   gap: var(--space-2);
 }
 
-.page-header-actions,
-.page-toolbar {
-  min-width: 0;
-}
-
 .page-header-actions {
+  min-width: 0;
   min-height: 36px;
 }
 
@@ -2027,7 +2023,6 @@ a.sidebar-status:hover {
   grid-template-columns: var(--list-column) minmax(0, 1fr);
   align-items: start;
   gap: var(--grid-gap);
-  min-width: 0;
 }
 
 /* An inset ring marks the open item without shifting its text. */
@@ -2035,7 +2030,6 @@ a.sidebar-status:hover {
   display: grid;
   gap: var(--space-1);
   width: 100%;
-  min-width: 0;
   padding: var(--space-3);
   border: 0;
   border-radius: var(--radius-btn-lg);
@@ -2606,7 +2600,7 @@ a:is(:hover, :focus-visible) .row-list-title {
 .spinner.is-sm {
   width: 16px;
   height: 16px;
-  border-width: 2px;
+  border-width: var(--border-width-thick);
 }
 
 /* Both tones are darker than the page, so a bar never fades into it while the light passes. On a sunken surface the
@@ -2685,7 +2679,6 @@ a:is(:hover, :focus-visible) .row-list-title {
 .data-table {
   width: 100%;
   min-width: 640px;
-  border-collapse: separate;
   border-spacing: 0;
   font-size: var(--font-size-sm);
 }
@@ -2768,10 +2761,6 @@ a:is(:hover, :focus-visible) .row-list-title {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-}
-
-.breadcrumb-nav {
-  min-width: 0;
 }
 
 .breadcrumb {
@@ -3212,6 +3201,16 @@ a:is(:hover, :focus-visible) .row-list-title {
 /* Windows High Contrast / Forced Colors: kept after all foundation component rules so equal-specificity rules cannot
    silently overwrite these borders, focus rings or Highlight fills. */
 @media (forced-colors: active) {
+  :root {
+    --focus-ring-color: Highlight;
+  }
+
+  /* Browsers keep the colour of an SVG. Icons and charts take the text colour around them, readable in every theme. */
+  .icon-glyph,
+  .mini-chart {
+    forced-color-adjust: auto;
+  }
+
   #main-content:not(.system-card):focus-visible,
   :is(.focus-title, .focus-headline, .practice-done-title)[tabindex='-1']:focus-visible {
     outline: var(--border-width-focus) solid Highlight;
@@ -3255,9 +3254,19 @@ a:is(:hover, :focus-visible) .row-list-title {
     background-image: none;
   }
 
+  /* Filled, because a border in another system colour alone hardly shows which one is chosen. */
   :is(.pill-switch button, .segmented-option, .filter-chip)[aria-pressed='true'],
   .filter-chip.is-removable {
     border: 1px solid Highlight;
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+
+  :is(.segmented-option, .filter-chip):disabled[aria-pressed='true'] {
+    border-color: GrayText;
+    background: GrayText;
+    color: Canvas;
   }
 
   .btn-primary,
@@ -3294,9 +3303,10 @@ a:is(:hover, :focus-visible) .row-list-title {
     color: GrayText;
   }
 
-  /* Forced colours paint a transparent border too, so only the current tab may keep its underline. */
+  /* Forced colours paint a transparent border too, so only the current tab may have one over the row's line. */
   .route-tab:not(.is-active) {
-    border-bottom-color: Canvas;
+    padding-bottom: var(--border-width-thick);
+    border-bottom: 0;
   }
 
   .route-tab.is-active {

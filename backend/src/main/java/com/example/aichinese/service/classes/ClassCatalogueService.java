@@ -69,7 +69,7 @@ public class ClassCatalogueService {
         for (int index = 0; index < units.size(); index++) {
             LearningModule unit = units.get(index);
             List<ClassResponses.LessonPreview> lessons = lessonsByUnit.getOrDefault(unit.getId(), List.of()).stream()
-                    .filter(ClassContentSupport::isLessonLive)
+                    .filter(ClassContentSupport::isLive)
                     .map(lesson -> new ClassResponses.LessonPreview(lesson.getId(), lesson.getTitle()))
                     .toList();
             if (!lessons.isEmpty()) {

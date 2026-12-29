@@ -63,7 +63,7 @@ test('an incomplete class stays private until four full lessons are published an
         title: 'Match the phrases',
         pairs: [greeting, { chinese: '再见', pinyin: 'zàijiàn', meaning: 'goodbye' }],
       })
-      const created = await post<LessonEditor>(path + '/quizzes', { title: 'Greetings', hintsAllowed: false })
+      const created = await post<LessonEditor>(path + '/quizzes', { hintsAllowed: false })
       const quiz = requireFixture(created.quiz, 'new quiz')
       const quizPath = path + '/quizzes/' + quiz.id
       if (!quizIds.length) {

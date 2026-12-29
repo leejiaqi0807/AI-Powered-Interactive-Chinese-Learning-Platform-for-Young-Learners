@@ -9,6 +9,7 @@ import {
   expect,
   postponeSetup,
   registerStudent,
+  requiredAttribute,
   requireFixture,
   resetNextRequest,
   resultOf,
@@ -185,7 +186,7 @@ test('a receipt survives withdrawal of the whole catalogue, a failed refresh and
   const withdrawn: number[] = []
   try {
     const nextId = async () => {
-      const href = requireFixture(await next.getAttribute('href'), 'next practice set')
+      const href = await requiredAttribute(next, 'href')
       return Number(new URL(href, page.url()).searchParams.get('set'))
     }
     const suggested = await nextId()
@@ -314,8 +315,8 @@ test('a placement bank shrinking below three skills gives no plan until staff pu
 
   // Make a fresh bank in this group without deleting the seeded questions or changing their answer counts.
   const prior = fixtureSql("SELECT id FROM level_check_questions WHERE publish_status='PUBLISHED'").trim().split(/\s+/)
-  if (!prior.length || !prior.every((value) => /^\d+$/.test(value))) throw new Error('Missing original bank')
-  const last = Math.max(...prior.map(Number), Number(fixtureSql('SELECT MAX(id) FROM level_check_questions')))
+  if (!prior.every((value) => /^\d+$/.test(value))) throw new Error('Missing original bank')
+  const last = Number(fixtureSql('SELECT MAX(id) FROM level_check_questions'))
   fixtureSql("UPDATE level_check_questions SET publish_status='DRAFT' WHERE id IN (" + prior.join(',') + ')')
   const drawer = page.getByTestId('question-drawer')
   const status = drawer.locator('select[id$="-status"]')

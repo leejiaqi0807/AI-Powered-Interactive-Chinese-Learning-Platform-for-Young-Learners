@@ -7,14 +7,13 @@ import { progressVersion } from '@/composables/dataChanges'
 import { i18n } from '@/plugins/i18n'
 import { apiStatusError, deferred } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
-import {
-  AI_PROVIDER_FEATURES,
-  type AdminAiFeatureConfig,
-  type AdminAiProviders,
-  type AdminAiProviderTestResult,
-  type AiFeatureKind,
-  type AiProviderFeature,
-  type AiProviderProblem,
+import type {
+  AdminAiFeatureConfig,
+  AdminAiProviders,
+  AdminAiProviderTestResult,
+  AiFeatureKind,
+  AiProviderFeature,
+  AiProviderProblem,
 } from '@/types/ai'
 import { formatDateTime } from '@/utils/format'
 
@@ -85,7 +84,7 @@ function providers(
       speech: { configured: false },
       video: { configured: false },
     },
-    features: AI_PROVIDER_FEATURES.map((name) => feature(name, overrides[name])),
+    features: (Object.keys(KINDS) as AiProviderFeature[]).map((name) => feature(name, overrides[name])),
   }
 }
 

@@ -39,7 +39,6 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  min-width: 0;
 }
 
 .admin-support-find {
@@ -88,7 +87,6 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-2) var(--space-4);
-  min-width: 0;
 }
 
 .admin-detail-title {
@@ -100,7 +98,6 @@
   display: flex;
   align-items: center;
   gap: var(--space-4);
-  min-width: 0;
 }
 
 /* A section under a hairline, inside its card. */
@@ -386,7 +383,7 @@
 }
 
 .admin-classes-col-updated {
-  width: 88px;
+  width: 7.5rem;
 }
 
 .admin-classes-table .admin-classes-col-open {
@@ -451,7 +448,6 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--grid-gap);
   align-items: start;
-  min-width: 0;
 }
 
 .admin-ai-usage.has-summary {

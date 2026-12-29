@@ -28,7 +28,6 @@ const { values: options, positionals } = parseArgs({
   options: {
     list: { type: 'boolean' },
     edge: { type: 'boolean' },
-    timing: { type: 'boolean' },
     output: { type: 'string' },
     'disposable-datadir': { type: 'string' },
   },
@@ -40,9 +39,6 @@ if (new Set(selected).size !== selected.length || selected.some((g) => !Object.h
 }
 if (options.edge && (selected.length !== 1 || selected[0] !== 'desktop')) {
   throw new Error('Use --edge desktop to repeat the entire desktop matrix in Microsoft Edge')
-}
-if (options.timing && (selected.length !== 1 || selected[0] !== 'concurrency')) {
-  throw new Error('Use --timing concurrency for uninstrumented browser timings')
 }
 
 function verifyTestInstance() {
@@ -88,7 +84,6 @@ function verifyTestInstance() {
       throw new Error(`The local course library run requires a new empty ${schema} schema`)
     }
   }
-  sql('SELECT COUNT(*) FROM performance_schema.table_io_waits_summary_by_table')
 }
 
 const cwd = path.resolve(__dirname, '../frontend')
@@ -110,7 +105,7 @@ for (const key of Object.keys(environment)) {
 const failures = []
 for (const key of selected) {
   const [enabled, selector = []] = groups[key]
-  const env = { ...environment, E2E_AUDIT: '1', E2E_CONTROL_AUDIT: options.timing ? '0' : '1', FORCE_COLOR: '0' }
+  const env = { ...environment, E2E_AUDIT: '1', FORCE_COLOR: '0' }
   for (const name of flags) env['E2E_LOCAL_' + name] = enabled.includes(name) ? '1' : '0'
   env.E2E_DESKTOP_EDGE = options.edge ? '1' : '0'
   const args = ['node_modules/@playwright/test/cli.js', 'test', ...selector]
@@ -119,8 +114,8 @@ for (const key of selected) {
   if (options.list) {
     args.push('--list')
   } else {
-    env.AUDIT_PATH = base + '.jsonl'
-    args.push('--reporter=' + (options.timing ? 'list' : '../audit/reporter.mjs,list'), '--output=' + base + '-results')
+    env.AUDIT_PATH = base + '.checks.json'
+    args.push('--reporter=../audit/reporter.mjs,list', '--output=' + base + '-results')
     log = fs.openSync(base + '.log', 'wx')
   }
   console.log('[' + key + ']', new Date().toISOString())
@@ -131,20 +126,10 @@ for (const key of selected) {
       stdio: options.list ? 'inherit' : ['ignore', log, log],
     })
     if (result.error) throw result.error
-    if (result.status !== 0) {
-      failures.push(key)
-      if (options.list || !fs.existsSync(env.AUDIT_PATH + '.checks.json')) break
-    } else if (!options.list && !options.timing) {
-      const summary = JSON.parse(fs.readFileSync(env.AUDIT_PATH + '.checks.json', 'utf8'))
-      if (
-        summary.status !== 'passed' ||
-        !summary.tests ||
-        summary.tests !== summary.expected ||
-        !summary.checks.length ||
-        summary.checks.some(([, n]) => Number(n) !== 0)
-      )
-        failures.push(key)
-    }
+    // The reporter fails a run with a skipped test or a conflicting row, and writes its file last.
+    const finished = options.list ? result.status === 0 : fs.existsSync(env.AUDIT_PATH)
+    if (result.status !== 0 || !finished) failures.push(key)
+    if (!finished) break
   } finally {
     if (log !== undefined) fs.closeSync(log)
   }

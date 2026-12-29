@@ -31,6 +31,18 @@ describe('ClassTracing', () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
   })
 
+  it('marks the pinyin beside the meaning as pinyin, and shows either one alone', async () => {
+    const wrapper = mountTracing()
+    const caption = () => wrapper.get('.class-tracing-meaning')
+    expect(caption().text()).toBe('rén · person')
+    expect(caption().get('[lang="zh-Latn"]').text()).toBe('rén')
+
+    await wrapper.setProps({ characters: [{ character: '人', pinyin: 'rén', meaning: null }] })
+    expect(caption().text()).toBe('rén')
+    await wrapper.setProps({ characters: [{ character: '人', pinyin: null, meaning: 'person' }] })
+    expect(caption().text()).toBe('person')
+  })
+
   it('can be traced and finished with the keyboard only', async () => {
     const wrapper = mountTracing()
     const pad = wrapper.get('[data-testid="tracing-pad"]')

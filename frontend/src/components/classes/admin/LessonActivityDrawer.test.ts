@@ -80,7 +80,7 @@ describe('LessonActivityDrawer', () => {
     })
   })
 
-  it('makes flashcards from their own cards: Chinese, pinyin and meaning (A3.16)', async () => {
+  it('makes flashcards from their own cards: Chinese, pinyin and meaning', async () => {
     const wrapper = mountDrawer({ type: 'FLASHCARDS' })
 
     expect(wrapper.get('h2').text()).toBe('Activity 1 · Flashcards')

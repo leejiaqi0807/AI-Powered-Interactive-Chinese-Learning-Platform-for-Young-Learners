@@ -231,7 +231,7 @@ export const adminUsersMessages = {
     inviteSendUnconfirmed: '暂时无法确认邀请请求。使用相同邮箱重试即可核对。',
     invitesPaused: '邀请通过邮件发送，而服务器已关闭邮件（SMTP_ENABLED 为 false）。',
     invitesPending: '{count} 个管理员邀请待接受',
-    inviteRow: '{email} · 申请于 {sent}',
+    inviteRow: '{email} · 邀请于 {sent} 提交',
     invitesExpired: '管理员邀请已过期',
     inviteExpiredRow: '{email} · 未被使用，已于 {expired} 过期',
     resendInvite: '重新发送',

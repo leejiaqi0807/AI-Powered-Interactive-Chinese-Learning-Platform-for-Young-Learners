@@ -13,8 +13,9 @@
             {{ t('progress.skillsCounted') }}<template v-if="weakest"> · {{ t('progress.skillsChange') }}</template>
           </p>
         </div>
+        <DataNotice v-if="skills.data.value" :error="skills.error.value" @retry="skills.reload" />
         <!-- The four skills in outline, so that the answers under them stay where they are. -->
-        <template v-if="skills.loading.value">
+        <template v-if="skills.loading.value && !skills.data.value">
           <p class="sr-only" role="status">{{ t('common.loadingTitle') }}</p>
           <div class="progress-skill-grid" aria-hidden="true">
             <div v-for="row in 4" :key="row" class="progress-skill-loading">
@@ -24,7 +25,7 @@
           </div>
         </template>
         <StatePanel
-          v-else-if="skills.error.value"
+          v-else-if="skills.error.value && !skills.data.value"
           tone="error"
           spacious
           :title="t('common.errorTitle')"
@@ -45,7 +46,7 @@
           </li>
         </ul>
         <ProgressAnswers />
-        <div v-if="skills.data.value && !skills.error.value" class="progress-skills-foot">
+        <div v-if="skills.data.value" class="progress-skills-foot">
           <p v-if="!hasActivities">{{ t('progress.noActivities') }}</p>
           <template v-else-if="skillsComplete">
             <p>{{ t('progress.skillsComplete') }}</p>

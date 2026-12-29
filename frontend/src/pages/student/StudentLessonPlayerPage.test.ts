@@ -508,6 +508,7 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
     await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.params.lessonId).toBe('14')
+    expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
     expect(canUnload()).toBe(true)
   })
 

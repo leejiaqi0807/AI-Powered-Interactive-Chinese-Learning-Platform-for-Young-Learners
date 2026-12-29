@@ -4,6 +4,7 @@
 
     <RouteTabs :tabs="tabs" :label="t('adminUsers.tabsLabel')">
       <button
+        ref="inviteButton"
         class="btn btn-secondary"
         type="button"
         data-testid="admin-users-invite"
@@ -21,7 +22,7 @@
       id="invites-paused"
       :checking="checkingMail"
       :message="t('adminUsers.invitesPaused')"
-      @check="checkMail"
+      @check="checkInvites"
     />
 
     <div class="admin-users" :class="{ 'has-detail': showDetail }">
@@ -228,7 +229,7 @@ import { useToast } from '@/composables/useToast'
 import { adminUsersMessages } from '@/plugins/adminUsersMessages'
 import { USER_ROLES, type UserRole } from '@/types/api'
 import { hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
-import { focusStayedOrDropped } from '@/utils/focus'
+import { focusStayedOrDropped, restoreFocusIfDropped } from '@/utils/focus'
 import { formatShortDate } from '@/utils/format'
 import { vHoldHeight } from '@/utils/holdHeight'
 import { hasMarkedText } from '@/utils/plainClick'
@@ -355,7 +356,7 @@ async function selectUser(id: number): Promise<void> {
   detailPanelRef.value?.focus()
 }
 
-// Deactivate (asks for a reason, A2.05) and reactivate (runs at once: it is easy to take back, X1.20).
+// Deactivate (asks for a reason) and reactivate (runs at once: it is easy to take back).
 
 const deactivateOpen = ref(false)
 const { failure: accessFailure, error: accessError } = useRequestFailure((reason, fallback) =>
@@ -448,6 +449,13 @@ async function changeAccess(reason?: string): Promise<void> {
 // Admin invites
 
 const inviteOpen = ref(false)
+const inviteButton = useTemplateRef<HTMLButtonElement>('inviteButton')
+
+/** The notice goes with its button once e-mail works, which turns the invite button on again. */
+async function checkInvites(): Promise<void> {
+  await checkMail()
+  await restoreFocusIfDropped(() => inviteButton.value)
+}
 
 function onInviteSent(email: string): void {
   showToast(t('adminUsers.inviteSent', { email }))

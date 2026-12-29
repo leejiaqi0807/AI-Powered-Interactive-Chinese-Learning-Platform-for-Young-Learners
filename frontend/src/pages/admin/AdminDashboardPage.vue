@@ -3,7 +3,7 @@
     <h1 class="sr-only">{{ t('nav.dashboard') }}</h1>
 
     <p v-if="dashboard.pending.value" class="sr-only" role="status">{{ t('adminHome.loading') }}</p>
-    <!-- Loading: the cards' outline with placeholder lines (A1.06); the sidebar and header stay usable. -->
+    <!-- Loading: the cards' outline with placeholder lines; the sidebar and header stay usable. -->
     <section
       v-if="!data && dashboard.pending.value"
       class="admin-home"
@@ -122,7 +122,7 @@ const dashboard = useResource(adminOverviewApi.dashboard)
 watch(progressVersion, dashboard.reload)
 const data = dashboard.data
 
-/** A quick look (A1.01): the server sends the first two items of each queue; its page has the rest. */
+/** A quick look: the server sends the first two items of each queue; its page has the rest. */
 const queues = computed<Queue[]>(() => {
   const value = data.value
   if (!value) return []

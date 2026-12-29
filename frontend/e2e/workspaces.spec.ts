@@ -74,7 +74,6 @@ test('an account with both roles can reach either workspace from Account without
   await expect(page.getByTestId('account-delete')).toBeVisible()
   await expect(link).toHaveCount(0)
   await signOut(page, account)
-  if (!/^e2e\.workspaces\.\d+@example\.test$/.test(email)) throw new Error('Unexpected fixture address')
   try {
     fixtureSql(
       `INSERT INTO user_roles (user_id,role_id) SELECT u.id,r.id FROM users u CROSS JOIN roles r WHERE u.email='${email}' AND r.name='ADMIN';`,
@@ -95,8 +94,7 @@ test('an account with both roles can reach either workspace from Account without
       if (from === 'admin') {
         // First visit to learner Home still honours onboarding for an account with both roles.
         await expect(page).toHaveURL(/\/student\/setup$/)
-        await page.getByRole('button', { name: 'Set up later' }).click()
-        await page.getByTestId('confirm-dialog-confirm').click()
+        await postponeSetup(page)
       }
       await expect(page).toHaveURL((url) => url.pathname === to)
       await expect(page.getByTestId('sidebar-role')).toHaveText(label)
@@ -171,7 +169,6 @@ test('registration requires the age and policy confirmation both on the form and
   expectedConsoleErrors,
 }) => {
   const learner = newStudent('Registration Test', 'consent')
-  if (!/^e2e\.consent\.\d+@example\.test$/.test(learner.email)) throw new Error('Unexpected fixture address')
   const stored = () =>
     fixtureSql(`SELECT COUNT(u.id),COUNT(p.id) FROM users u LEFT JOIN student_profiles p ON p.user_id=u.id
       WHERE u.email='${learner.email}'`).trim()
@@ -204,7 +201,7 @@ test('registration requires the age and policy confirmation both on the form and
   expect(stored()).toBe('0\t0')
   await page.getByTestId('register-consent').check()
 
-  // Older clients omitted this field. Each refusal must leave the address available for a corrected submission.
+  // Send the form without consent, then with false. Each refusal must leave the address free for a corrected one.
   const endpoint = '**/api/v1/auth/register/student'
   expectedConsoleErrors.push(failedWith(400))
   for (const consent of [undefined, false]) {

@@ -18,7 +18,6 @@ import com.example.aichinese.dto.classes.AdminClassResponses;
 import com.example.aichinese.dto.classes.ClassRequests;
 import com.example.aichinese.dto.classes.LessonResponses;
 import com.example.aichinese.dto.classes.QuizQuestionRequest;
-import com.example.aichinese.dto.classes.QuizRequest;
 import com.example.aichinese.entity.CoursePackage;
 import com.example.aichinese.entity.LearningModule;
 import com.example.aichinese.entity.Lesson;
@@ -331,16 +330,16 @@ public class LessonEditorService {
         return saved(target);
     }
 
-    /** Creates the lesson's quiz; a lesson has one. "Allow SparkBot hints" is off unless the request turns it on. */
+    /** Creates the lesson's quiz, named after the lesson; a lesson has one. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminClassResponses.LessonEditor addQuiz(
-            SecurityUserDetails currentUser, UUID operationId, Long lessonId, Instant expectedUpdatedAt, QuizRequest request) {
+            SecurityUserDetails currentUser, UUID operationId,
+            Long lessonId, Instant expectedUpdatedAt, ClassRequests.QuizSettings request) {
         return createPart(currentUser, operationId, List.of("lesson.quiz.add", lessonId, request), ignored -> {
             EditTarget editable = editTarget(lessonId, expectedUpdatedAt);
             quizEditor.requireNoQuiz(editable.version());
-            String safeTitle = quizEditor.validateQuiz(request);
             EditTarget target = prepareWrite(editable);
-            quizEditor.addQuiz(target.version(), safeTitle, request);
+            quizEditor.addQuiz(target.version(), request.hintsAllowed());
             return saved(target);
         });
     }
@@ -549,7 +548,12 @@ public class LessonEditorService {
         lesson.setContentStatus(restoredStatus);
         lesson.setStatusBeforeArchive(null);
         access.audit(admin, "ADMIN_LESSON_RESTORE", lesson, "Admin restored a lesson.");
-        return savedLesson(locked);
+        // Flush before capturing the audience, as in publish.
+        var restored = savedLesson(locked);
+        if (restoredStatus == ContentStatus.PUBLISHED && locked.coursePackage().getContentStatus() == ContentStatus.PUBLISHED) {
+            learnerNotifications.lessonRestored(locked.coursePackage().getId(), lesson.getId());
+        }
+        return restored;
     }
 
     private AdminClassResponses.LessonEditor savedLesson(ClassAuthoringAccess.LockedLesson locked) {
@@ -564,17 +568,15 @@ public class LessonEditorService {
     }
 
     /**
-     * Marks the working copy as changed and answers with the editor. A working copy left with nothing to publish (its
-     * edits were undone) is dropped, unless question corrections wait in it.
+     * Records the change and answers with the editor. A working copy left with nothing to publish (its edits were
+     * undone) is dropped, unless question corrections wait in it.
      */
     private AdminClassResponses.LessonEditor saved(EditTarget target) {
         Lesson shown = target.version();
         boolean changed = false;
         if (shown.getRevisionOf() != null) {
             changed = revisionDiff.hasChanges(shown);
-            if (changed || revisionDiff.correctionsWaiting(shown)) {
-                shown.touch();
-            } else {
+            if (!changed && !revisionDiff.correctionsWaiting(shown)) {
                 revisions.deleteLessonTree(shown);
                 shown = target.lesson();
             }

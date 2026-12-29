@@ -60,7 +60,7 @@ public class AdminUserService {
     /** {@code keyword} matches the name or e-mail; {@code role} (STUDENT or ADMIN) and {@code active} narrow the list. */
     @Transactional(readOnly = true)
     public PageResponse<AdminUserListItemResponse> list(String keyword, String role, Boolean active, int page, int size) {
-        RoleName roleName = parseRole(role);
+        RoleName roleName = EnumLookups.filter(RoleName.class, role, "Invalid user role filter.");
         String search = TextUtils.lowerCaseOrNull(keyword);
         return PageResponse.from(PaginationUtils.readPage(PaginationUtils.newestFirst(page, size),
                 request -> userRepository.findAdminUsers(roleName, search, active, request)));
@@ -165,24 +165,12 @@ public class AdminUserService {
     }
 
     private static AdminUserDetailResponse.StatusChange toStatusChange(AuditLog entry) {
-        User actor = entry.getActorUser();
         return new AdminUserDetailResponse.StatusChange(
-                actor == null ? null : actor.getDisplayName(),
-                entry.getReason(),
-                entry.getCreatedAt());
+                AuditLogService.actorName(entry), entry.getReason(), entry.getCreatedAt());
     }
 
     private User requireUser(Long userId) {
         return userRepository.findWithRolesById(userId)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "User was not found."));
-    }
-
-    /** The role filter (STUDENT or ADMIN); null for none. */
-    private static RoleName parseRole(String role) {
-        if (TextUtils.isBlankOrSpaces(role)) {
-            return null;
-        }
-        return EnumLookups.tryFrom(RoleName.class, role)
-                .orElseThrow(() -> new ResponseStatusException(BAD_REQUEST, "Invalid user role filter."));
     }
 }

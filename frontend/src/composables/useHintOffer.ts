@@ -30,7 +30,7 @@ export function useHintOffer(options: HintOfferOptions) {
       return
     }
     timer = setTimeout(() => {
-      if (options.open.value) offered.value = true
+      offered.value = true
     }, current.delaySeconds * 1000)
   }
 

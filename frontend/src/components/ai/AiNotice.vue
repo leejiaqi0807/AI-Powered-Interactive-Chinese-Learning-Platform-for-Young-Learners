@@ -24,7 +24,7 @@ import AiResponsibleAiDrawer from './AiResponsibleAiDrawer.vue'
 
 /**
  * The admin's AI notice (Admin AI settings), once on every AI screen, with the Responsible AI guidance beside it. The
- * guidance opens in a drawer over the page (X2.22): a signed-in learner stays in the AI Helper.
+ * guidance opens in a drawer over the page: a signed-in learner stays in the AI Helper.
  */
 withDefaults(
   defineProps<{

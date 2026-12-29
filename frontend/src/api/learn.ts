@@ -201,7 +201,7 @@ export const xpApi = {
 
 export const levelCheckApi = {
   /** Send all answers so far with the previous step's signed token. A null option means "I don't know yet". */
-  next(startLevel: MandarinLevel, answers: readonly LevelCheckAnswer[], runToken?: string | null) {
+  next(startLevel: MandarinLevel | undefined, answers: readonly LevelCheckAnswer[], runToken?: string | null) {
     return apiPost<LevelCheckStep>('/students/level-check/next', { startLevel, answers, runToken })
   },
 }

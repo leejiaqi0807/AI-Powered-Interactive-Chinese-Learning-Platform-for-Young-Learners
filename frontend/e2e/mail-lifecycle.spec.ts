@@ -8,8 +8,11 @@ import {
   expect,
   failedWith,
   newStudent,
+  numberIn,
+  postponeSetup,
   registerStudent,
   resultOf,
+  saveLanguage,
   signIn,
   signOut,
   submitRegistration,
@@ -20,6 +23,8 @@ import {
 
 test.beforeAll(startMailbox)
 test.afterAll(() => mailbox.close())
+
+const lockouts = () => Number(fixtureSql("SELECT COUNT(*) FROM audit_logs WHERE action_type='LOGIN_LOCKOUT'"))
 
 async function requestReset(page: Page, email: string) {
   await page.goto('/forgot-password')
@@ -44,7 +49,7 @@ test('sign-in pause on a new test account leads to a one-use password reset and 
   await submitSignIn(page, { ...invalid, email: 'unused.' + user.email })
   await expect(error).toContainText('email or password is incorrect')
   const generic = await error.innerText()
-  const before = Number(fixtureSql("SELECT COUNT(*) FROM audit_logs WHERE action_type='LOGIN_LOCKOUT'"))
+  const before = lockouts()
   for (let count = 1; count <= 5; count++) {
     const refused = page.waitForResponse('**/api/v1/auth/login')
     await submitSignIn(page, invalid)
@@ -52,7 +57,7 @@ test('sign-in pause on a new test account leads to a one-use password reset and 
     await expect(error).toHaveText(generic)
     await expect(page.locator('#login-password')).toHaveValue('')
   }
-  expect(Number(fixtureSql("SELECT COUNT(*) FROM audit_logs WHERE action_type='LOGIN_LOCKOUT'"))).toBe(before + 1)
+  expect(lockouts()).toBe(before + 1)
   expectedConsoleErrors.push(failedWith(429), failedWith(400))
   const paused = page.waitForResponse('**/api/v1/auth/login')
   await submitSignIn(page, user)
@@ -176,8 +181,7 @@ test('five signup messages in one day allow learning but only the last valid lin
   await page.goto(original)
   await expect(page.getByTestId('confirm-email-error')).toContainText(/expired/i)
   await page.goto('/student/setup')
-  await page.getByRole('button', { name: 'Set up later' }).click()
-  await page.getByTestId('confirm-dialog-confirm').click()
+  await postponeSetup(page)
   const resend = page.getByTestId('send-again')
   let last = original
   for (let sent = 2; sent <= 5; sent++) {
@@ -212,7 +216,7 @@ test('learner registration retires a pending invitation and cannot turn it into 
 }) => {
   const learner = newStudent('Ordinary Member', 'invite-replaced')
   await signIn(page, E2E_ACCOUNTS.admin, '/admin/users')
-  await switchLanguage(page, '中文')
+  await saveLanguage(page, '中文', 'zh-CN')
   await page.getByTestId('admin-users-invite').click()
   await page.getByTestId('admin-users-invite-email').fill(learner.email)
   await page.getByTestId('admin-users-send-invite').click()
@@ -220,7 +224,7 @@ test('learner registration retires a pending invitation and cannot turn it into 
   expect(body).toContain('邀请你')
   const invite = localLink(body, 'reset-password')
   expect(invite).toContain('/reset-password?invite=')
-  await switchLanguage(page, 'EN')
+  await saveLanguage(page, 'EN', 'en')
   await signOut(page, E2E_ACCOUNTS.admin)
   await page.goto('/auth?tab=register')
   await submitRegistration(page, learner)
@@ -287,8 +291,7 @@ test('all six visitor topics reach the right queue and replies use the requester
     await send.click()
     const receipt = page.getByTestId('help-sent')
     await expect(receipt).toContainText(visitor)
-    const number = Number((await receipt.innerText()).match(/#(\d+)/)?.[1])
-    expect(number).toBeGreaterThan(0)
+    const number = await numberIn(receipt.innerText(), /#(\d+)/)
     expect(tickets.some((item) => item.number === number)).toBe(false)
     expect(
       fixtureSql(`SELECT request_topic, requester_language, requester_role, request_status, CHAR_LENGTH(m.body)
@@ -544,7 +547,6 @@ test('a current-password pause keeps the account intact and recovers through its
   const passwordHash = () => fixtureSql(`SELECT password_hash FROM users WHERE email='${learner.email}'`).trim()
   const initial = passwordHash()
   expect(initial).toBeTruthy()
-  const lockouts = () => Number(fixtureSql("SELECT COUNT(*) FROM audit_logs WHERE action_type='LOGIN_LOCKOUT'"))
   const before = lockouts()
   const current = page.locator('#account-currentPassword')
   const change = page.getByTestId('account-change-password')

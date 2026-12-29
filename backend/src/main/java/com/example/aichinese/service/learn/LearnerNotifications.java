@@ -7,6 +7,8 @@ import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -34,7 +36,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * The learners' in-app notifications (S3.09): a rank reached, a new unit on the path, a new Practice set, an updated
+ * The learners' in-app notifications: a rank reached, a new unit on the path, a new Practice set, an updated
  * class lesson, the evening daily-goal reminder and the weekly Revision reminder ({@link LearnerReminderJobs} sends the
  * last two). Each is written after the caller's transaction commits and never fails it
  * ({@link NotificationService#safeCreateNotification}); the texts are stored in English and translated by the
@@ -192,21 +194,41 @@ public class LearnerNotifications {
 
     /** "New lesson": an admin published a lesson in a class that was already live; the learners who joined it are told. */
     public void lessonAdded(Long classId, Long lessonId) {
-        notifyClass(classId, lessonId, LESSON_ADDED_TITLE,
+        notifyClass(classId, lessonId, everyMember(classId, lessonId, LESSON_ADDED_TITLE),
+                titles -> lessonAddedDraft(classId, titles.classTitle(), lessonId, titles.lessonTitle()));
+    }
+
+    /**
+     * "New lesson" for an archived lesson that is back in a live class: to the learners who had finished every other
+     * lesson, whose class is no longer complete. Whoever has finished this one, or was told of it before, hears nothing;
+     * everyone else comes to it in turn.
+     */
+    public void lessonRestored(Long classId, Long lessonId) {
+        notifyClass(classId, lessonId,
+                (publication, ids) -> enrolmentRepository.lockRestoredLessonRecipients(classId, lessonId, LESSON_ADDED_TITLE,
+                        publication.lastEnrolmentId(), ids),
                 titles -> lessonAddedDraft(classId, titles.classTitle(), lessonId, titles.lessonTitle()));
     }
 
     /** "Lesson updated": an admin published changes to a lesson; the learners who joined its class are told. */
     public void lessonUpdated(Long classId, Long lessonId) {
-        notifyClass(classId, lessonId, LESSON_UPDATED_TITLE,
+        notifyClass(classId, lessonId, everyMember(classId, lessonId, LESSON_UPDATED_TITLE),
                 titles -> lessonUpdatedDraft(classId, titles.classTitle(), lessonId, titles.lessonTitle()));
     }
 
-    private void notifyClass(Long classId, Long lessonId, String title, Function<AnnouncementTitles, Notification> draft) {
+    /** The last join and the last notice before a lesson was published. */
+    private record Publication(long lastEnrolmentId, long lastNoticeId) {
+    }
+
+    private BiFunction<Publication, Set<Long>, Set<Long>> everyMember(Long classId, Long lessonId, String title) {
+        return (publication, ids) -> enrolmentRepository.lockLessonRecipients(classId, lessonId, title,
+                publication.lastEnrolmentId(), publication.lastNoticeId(), ids);
+    }
+
+    private void notifyClass(Long classId, Long lessonId, BiFunction<Publication, Set<Long>, Set<Long>> recipients,
+            Function<AnnouncementTitles, Notification> draft) {
         // Capture both limits on the publisher's connection while it holds the class and lesson locks.
         // Ids keep the order of joins and notices even if workers' clocks disagree.
-        record Publication(long lastEnrolmentId, long lastNoticeId) {
-        }
         Publication publication;
         try {
             publication = jdbc.sql("""
@@ -226,8 +248,7 @@ public class LearnerNotifications {
                 (afterId, slice) -> enrolmentRepository.findActiveLearnerIdsOfClassAfter(
                         classId, publication.lastEnrolmentId(), afterId, slice),
                 ids -> lessonRepository.lockForAnnouncement(classId, lessonId).map(titles -> {
-                    var eligible = enrolmentRepository.lockLessonRecipients(classId, lessonId, title,
-                            publication.lastEnrolmentId(), publication.lastNoticeId(), ids);
+                    var eligible = recipients.apply(publication, ids);
                     return drafts(eligible, () -> draft.apply(titles));
                 }).orElseGet(Map::of),
                 LESSON_TARGET + ":" + lessonId);

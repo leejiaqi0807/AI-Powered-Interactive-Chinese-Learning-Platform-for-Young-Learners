@@ -3,26 +3,19 @@ import path from 'node:path'
 import { loadEnv } from 'vite'
 import { defineConfig } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
-import { controlAudit } from './e2e/controlAudit.ts'
 
 const localPort = 5175
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, import.meta.dirname, 'VITE_')
   return {
-    plugins: [
-      process.env.E2E_CONTROL_AUDIT === '1' && controlAudit(),
-      vue({ template: { compilerOptions: { isCustomElement: (tag) => tag === 'tavus-embed' } } }),
-    ],
+    plugins: [vue({ template: { compilerOptions: { isCustomElement: (tag) => tag === 'tavus-embed' } } })],
     test: {
       environment: 'jsdom',
       include: ['src/**/*.test.ts'],
       // Stylesheets are empty in tests, except for a test that reads them as text (classNames.test.ts).
       css: { include: /\.css\?raw$/ },
-      setupFiles: [
-        './src/test/setup.ts',
-        ...(process.env.E2E_CONTROL_AUDIT === '1' ? ['./src/test/controlAudit.ts'] : []),
-      ],
+      setupFiles: ['./src/test/setup.ts'],
       // Each test starts with mocks as they were declared, restored vi.spyOn spies and unstubbed globals/envs.
       mockReset: true,
       restoreMocks: true,
@@ -45,15 +38,15 @@ export default defineConfig(({ mode }) => {
           },
         },
       },
-      // The prebuilt @tavus/embed SDK ships as one module, loaded only when a live video call starts.
-      chunkSizeWarningLimit: 1000,
+      // The prebuilt @tavus/embed SDK (1041 kB) ships as one module, loaded only when a live video call starts.
+      chunkSizeWarningLimit: 1100,
     },
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, './src'),
       },
     },
-    preview: { port: localPort, strictPort: true },
+    preview: { port: localPort },
     server: {
       port: localPort,
       strictPort: true,

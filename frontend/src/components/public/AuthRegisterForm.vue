@@ -250,7 +250,8 @@ function fieldIssue(field: RegisterField): string | undefined {
         (meetsPasswordMinimum(form.password) ? undefined : 'common.passwordShort')
       )
     case 'confirmPassword':
-      return form.confirmPassword && form.confirmPassword === form.password ? undefined : 'common.passwordMismatch'
+      if (!form.confirmPassword) return 'auth.confirmPasswordRequired'
+      return form.confirmPassword === form.password ? undefined : 'common.passwordMismatch'
     case 'consent':
       return form.consent ? undefined : 'auth.consentRequired'
   }
@@ -321,7 +322,7 @@ async function registerAndSignIn(email: string, focusAtSubmit: Element | null): 
   try {
     await authApi.registerStudent(account)
   } catch (reason) {
-    if (!isShown() || isCancel(reason) || sessionVersion !== getAuthSessionVersion()) return false
+    if (!isShown() || sessionVersion !== getAuthSessionVersion()) return false
     if (hasServerMessage(reason, SERVER_MESSAGE.EMAIL_ALREADY_REGISTERED)) {
       await handleDuplicate(email, focusAtSubmit)
     } else {
@@ -358,8 +359,7 @@ async function submit(): Promise<void> {
   try {
     if (createdAccount?.email === email) {
       // Registration succeeded. Never re-create the account or enter setup under a replacement session.
-      if (!auth.isAuthenticated || createdAccount.session !== getAuthSessionVersion())
-        return emit('fallbackSignIn', email, true)
+      if (createdAccount.session !== getAuthSessionVersion()) return emit('fallbackSignIn', email, true)
     } else if (!(await registerAndSignIn(email, focusAtSubmit))) {
       return
     }

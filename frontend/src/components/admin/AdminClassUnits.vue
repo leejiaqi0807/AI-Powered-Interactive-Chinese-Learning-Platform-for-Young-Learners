@@ -199,7 +199,7 @@ import { contentStatusTone } from './adminDisplay'
 
 /**
  * The Lessons tab of a class page: numbered units with their lessons and statuses; adding and renaming units, adding
- * lessons and moving a lesson up in its unit (X2.08, X2.11–X2.13). A class has 2 units, so Add unit stops there. An
+ * lessons and moving a lesson up in its unit. A class has 2 units, so Add unit stops there. An
  * archived class shows them read-only.
  */
 const props = defineProps<{
@@ -209,7 +209,7 @@ const props = defineProps<{
   updatedAt: string
   editable: boolean
   classSaving?: boolean
-  /** Reads the class again after a refusal. True when it was changed elsewhere: the page shows and says that. */
+  /** Reads the class again after a refusal. True when it was changed or deleted elsewhere: the page shows and says that. */
   showLatest: () => Promise<boolean>
 }>()
 const emit = defineEmits<{
@@ -305,7 +305,7 @@ watch(
 )
 
 const overtaken = async (reason: unknown): Promise<boolean> =>
-  apiErrorStatus(reason) === 409 && (await props.showLatest())
+  [404, 409].includes(apiErrorStatus(reason) ?? 0) && (await props.showLatest())
 
 /** The lesson keeps the focus on its new row, so it can be moved on with the same key; the first one has only Edit. */
 async function moveEarlier(unit: AdminUnit, lessonId: number, index: number): Promise<void> {

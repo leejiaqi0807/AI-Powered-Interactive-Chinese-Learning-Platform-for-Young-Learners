@@ -25,9 +25,6 @@ final class AnthropicMessages extends AiProtocol {
             "claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-6", "claude-opus-5-5", "claude-opus-5",
             "claude-sonnet-5-6", "claude-sonnet-5-5");
 
-    static final String JSON_INSTRUCTION =
-            "Reply with one JSON object and nothing else: no Markdown code fence and no text before or after it.";
-
     /** Opens a conversation whose first remembered turn is the assistant's, since messages start with the user. */
     static final String CONVERSATION_START = "(Conversation start.)";
 
@@ -43,8 +40,7 @@ final class AnthropicMessages extends AiProtocol {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", target.model());
         body.put("max_tokens", maxTokens + THINKING_HEADROOM_TOKENS);
-        body.put("system", prompt.expectJson()
-                ? prompt.systemInstruction() + "\n\n" + JSON_INSTRUCTION : prompt.systemInstruction());
+        body.put("system", prompt.systemInstruction());
         body.put("messages", messages(prompt));
         if (target.effort() != null) {
             body.put("output_config", Map.of("effort", target.effort()));
@@ -59,9 +55,6 @@ final class AnthropicMessages extends AiProtocol {
     private static List<Map<String, Object>> messages(AiProviderPrompt prompt) {
         List<Map<String, Object>> turns = new ArrayList<>(prompt.messageHistory().size() + 2);
         for (var turn : prompt.messageHistory()) {
-            if (TextUtils.isBlankOrSpaces(turn.content())) {
-                continue;
-            }
             if (turn.role() == AiChatSenderRole.ASSISTANT && turns.isEmpty()) {
                 turns.add(message("user", CONVERSATION_START));
             }

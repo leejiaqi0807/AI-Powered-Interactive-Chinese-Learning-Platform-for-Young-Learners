@@ -68,6 +68,7 @@ async function submitClass(path?: string) {
 
 describe('AdminClassesPage', () => {
   beforeEach(() => {
+    vi.setSystemTime(new Date(2026, 5, 1))
     vi.spyOn(contentCounts, 'reloadContentCounts').mockResolvedValue()
     api.list.mockResolvedValue(pageOf([CLASS_ROW, LESSON_ROW], 0, 81))
     api.topics.mockResolvedValue([
@@ -77,7 +78,7 @@ describe('AdminClassesPage', () => {
     api.path.mockResolvedValue(adminPath([adminUnit(3, 'First sentences')]))
   })
 
-  it('lists classes and lessons with their type, class, status and date, each opening its page (A3.01)', async () => {
+  it('lists classes and lessons with their type, class, status and date, each opening its page', async () => {
     const { wrapper, router } = await mountPage()
 
     expect(api.list).toHaveBeenCalledWith({ keyword: undefined, type: undefined, status: undefined, page: 0, size: 10 })
@@ -238,7 +239,7 @@ describe('AdminClassesPage', () => {
     expect(wrapper.get<HTMLSelectElement>('[data-testid="admin-classes-status"]').element.selectedIndex).toBe(0)
   })
 
-  it('says when a search finds nothing and offers Clear search (A3.02)', async () => {
+  it('says when a search finds nothing and offers Clear search', async () => {
     api.list.mockResolvedValueOnce(pageOf([]))
     const { wrapper, router } = await mountAtRoute(AdminClassesPage, '/admin/content?q=Calligraphy', {
       attachTo: document.body,
@@ -281,7 +282,7 @@ describe('AdminClassesPage', () => {
     expect(dialog(wrapper).get('h2').text()).toBe('New class')
   })
 
-  it('creates a draft class from New class and opens it (A3.03)', async () => {
+  it('creates a draft class from New class and opens it', async () => {
     api.create.mockResolvedValue(adminClassPage({ id: 9 }))
     const { wrapper, router } = await mountPage()
 
@@ -314,7 +315,7 @@ describe('AdminClassesPage', () => {
     expect(router.currentRoute.value.fullPath).toBe('/admin/content/classes/9')
   })
 
-  it('asks for a title before it creates the class, and holds Create class back until there is one (A3.04)', async () => {
+  it('asks for a title before it creates the class, and holds Create class back until there is one', async () => {
     const { wrapper } = await mountPage()
 
     await wrapper.get('[data-testid="admin-classes-new"]').trigger('click')

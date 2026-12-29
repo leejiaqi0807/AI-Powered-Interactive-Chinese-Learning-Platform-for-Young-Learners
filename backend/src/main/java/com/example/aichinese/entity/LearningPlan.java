@@ -43,17 +43,17 @@ public class LearningPlan extends BaseEntity {
     private Integer version;
 
     @Column(name = "active", nullable = false)
-    private boolean active = true;
+    private boolean active;
 
     /**
      * False while the plan is a setup draft. Starting it activates it, and skipping or rebuilding removes the draft.
      */
     @Column(name = "confirmed", nullable = false)
-    private boolean confirmed = true;
+    private boolean confirmed;
 
     /** First required path level when this version was composed. Earlier levels are optional review. */
     @Column(name = "path_start_level", nullable = false, updatable = false)
-    private int pathStartLevel = 1;
+    private int pathStartLevel;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "plan_reason", nullable = false, length = 20)
@@ -88,21 +88,18 @@ public class LearningPlan extends BaseEntity {
     @Column(name = "placed_level", nullable = false, length = 20)
     private MandarinLevel placedLevel;
 
-    @Column(name = "head_start", nullable = false)
-    private boolean headStart;
-
     @Column(name = "known_skills", nullable = false, length = 200)
-    private String knownSkills = "";
+    private String knownSkills;
 
     @Column(name = "new_skills", nullable = false, length = 200)
-    private String newSkills = "";
+    private String newSkills;
 
     /** When the level check was taken; null for a self-selected level. */
     @Column(name = "level_checked_at")
     private LocalDateTime levelCheckedAt;
 
     @Column(name = "level_check_answered", nullable = false)
-    private Integer levelCheckAnswered = 0;
+    private Integer levelCheckAnswered;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "target_level", nullable = false, length = 20)

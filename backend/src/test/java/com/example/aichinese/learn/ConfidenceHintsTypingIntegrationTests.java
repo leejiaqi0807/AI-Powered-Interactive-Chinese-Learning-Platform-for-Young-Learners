@@ -19,6 +19,7 @@ import com.example.aichinese.entity.enums.PracticeType;
 import com.example.aichinese.service.learn.PracticeCatalog;
 import com.example.aichinese.support.ApiIntegrationTest;
 import tools.jackson.databind.JsonNode;
+
 /**
  * Answers given with how sure the student is (and what that does to Revision and the week's counts), hints by level
  * and by the student's setting, and pinyin typing that only offers words for a complete spelling.
@@ -111,27 +112,27 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
      */
     @Test
     void nudgedRetryHintTimestampDoesNotDemoteLaterUnhintedCheck() throws Exception {
-        String nudgedEmail = uniqueEmail("nudged-hint-check");
-        String nudgedStudent = api.registerStudent(nudgedEmail);
+        String email = uniqueEmail("nudged-hint-check");
+        String token = api.registerStudent(email);
         PracticeActivityContent set = practiceSet(PracticeType.LISTENING, "At the Café");
-        PracticeCatalog.Item nudgedItem = practiceCatalog.content(set).items().getFirst();
+        PracticeCatalog.Item item = practiceCatalog.content(set).items().getFirst();
         String path = LISTENING + set.getId() + "/check";
-        JsonNode nudgedRun = api.read(LISTENING + set.getId(), nudgedStudent);
+        JsonNode run = api.read(LISTENING + set.getId(), token);
 
-        mockMvc.perform(api.playCurrent(LISTENING + set.getId() + "/hint", nudgedStudent, practiceHint(nudgedItem, nudgedRun)))
+        mockMvc.perform(api.playCurrent(LISTENING + set.getId() + "/hint", token, practiceHint(item, run)))
                 .andExpect(status().isOk());
         int nudgedRows = jdbc.update("""
                 update served_hints set created_at = date_add(created_at, interval 2 second)
                 where student_id = ? and item_ref = ?
-                """, studentProfile(nudgedEmail).getId(), "PRACTICE#LISTENING#" + set.getId() + "#" + nudgedItem.key());
+                """, studentProfile(email).getId(), "PRACTICE#LISTENING#" + set.getId() + "#" + item.key());
         assertThat(nudgedRows).isEqualTo(1);
-        mockMvc.perform(api.playCurrent(path, nudgedStudent, answer(nudgedItem, nudgedItem.gradable().answer(), "SURE")))
+        mockMvc.perform(api.playCurrent(path, token, answer(item, item.gradable().answer(), "SURE")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.effectiveConfidence").value("GUESS"));
-        mockMvc.perform(api.playCurrent(path, nudgedStudent, answer(nudgedItem, nudgedItem.gradable().answer(), "SURE")))
+        mockMvc.perform(api.playCurrent(path, token, answer(item, item.gradable().answer(), "SURE")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.effectiveConfidence").value("SURE"));
-        mockMvc.perform(api.authGet("/api/v1/students/progress/answers", nudgedStudent))
+        mockMvc.perform(api.authGet("/api/v1/students/progress/answers", token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.hintsUsed").value(1))
                 .andExpect(jsonPath("$.data.sureAndRight").value(1))
@@ -270,7 +271,7 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isNotFound());
     }
 
-    /** A hint is one step (A5.05); an HSK 1 student's says as much as the second rung of the item's ladder. */
+    /** A hint is one step; an HSK 1 student's says as much as the second rung of the item's ladder. */
     @Test
     void aHintIsOneStepAsFullAsTheLevelGivesAndStopsWhenTheStudentTurnsHintsOff() throws Exception {
         String token = api.registerStudent(uniqueEmail("hints"));
@@ -410,8 +411,8 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
     }
 
     /**
-     * A Matching board is one question with one hint, the pair of one word: a client that asks for every word gets no
-     * more pairs than the stock player shows.
+     * A Matching board is one question with one hint, the pair of one word, although HSK 1 has no limit of hints per
+     * set: a client that asks for every word gets no more pairs than the stock player shows.
      */
     @Test
     void aMatchingBoardGetsThePairOfOneWordOnly() throws Exception {
@@ -420,35 +421,32 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
         List<PracticeCatalog.Item> words = practiceCatalog.content(set).items();
         String path = "/api/v1/students/practice/matching/sets/" + set.getId();
         assertThat(words.size()).isGreaterThan(2);
-        try (HintRules rules = HintRules.saved(mockMvc, api)) {
-            rules.setHsk1(0);
-            JsonNode run = api.read(path, student);
-            JsonNode otherTab = api.read(path, student);
-            JsonNode first = api.okData(api.playCurrent(path + "/hint", student, practiceHint(words.get(0), run)));
-            assertThat(first.path("kind").asString()).isEqualTo("PAIR");
-            assertThat(first.path("words").get(0).asString()).isEqualTo(words.get(0).data().hanzi());
-            mockMvc.perform(api.playCurrent(path + "/hint", student, practiceHint(words.get(1), run)))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.message").value("There is no further hint for this item."));
-            // The word already given is given again.
-            mockMvc.perform(api.playCurrent(path + "/hint", student, practiceHint(words.get(0), run)))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.kind").value("PAIR"))
-                    .andExpect(jsonPath("$.data.words[0]").value(words.get(0).data().hanzi()));
+        JsonNode run = api.read(path, student);
+        JsonNode otherTab = api.read(path, student);
+        JsonNode first = api.okData(api.playCurrent(path + "/hint", student, practiceHint(words.get(0), run)));
+        assertThat(first.path("kind").asString()).isEqualTo("PAIR");
+        assertThat(first.path("words").get(0).asString()).isEqualTo(words.get(0).data().hanzi());
+        mockMvc.perform(api.playCurrent(path + "/hint", student, practiceHint(words.get(1), run)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("There is no further hint for this item."));
+        // The word already given is given again.
+        mockMvc.perform(api.playCurrent(path + "/hint", student, practiceHint(words.get(0), run)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.kind").value("PAIR"))
+                .andExpect(jsonPath("$.data.words[0]").value(words.get(0).data().hanzi()));
 
-            // The pair checked after its hint is an answer after a hint.
-            mockMvc.perform(api.playCurrent(path + "/check", student,
-                            Map.of("itemKey", words.get(0).key(), "answer", words.get(0).gradable().answer())))
-                    .andExpect(jsonPath("$.data.correct").value(true));
-            mockMvc.perform(api.authGet("/api/v1/students/progress/answers", student))
-                    .andExpect(jsonPath("$.data.hintsUsed").value(1))
-                    .andExpect(jsonPath("$.data.mostHintsIn").value("MATCHING"));
+        // The pair checked after its hint is an answer after a hint.
+        mockMvc.perform(api.playCurrent(path + "/check", student,
+                        Map.of("itemKey", words.get(0).key(), "answer", words.get(0).gradable().answer())))
+                .andExpect(jsonPath("$.data.correct").value(true));
+        mockMvc.perform(api.authGet("/api/v1/students/progress/answers", student))
+                .andExpect(jsonPath("$.data.hintsUsed").value(1))
+                .andExpect(jsonPath("$.data.mostHintsIn").value("MATCHING"));
 
-            mockMvc.perform(api.playCurrent(path + "/hint", student, practiceHint(words.get(2), otherTab)))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.kind").value("PAIR"))
-                    .andExpect(jsonPath("$.data.words[0]").value(words.get(2).data().hanzi()));
-        }
+        mockMvc.perform(api.playCurrent(path + "/hint", student, practiceHint(words.get(2), otherTab)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.kind").value("PAIR"))
+                .andExpect(jsonPath("$.data.words[0]").value(words.get(2).data().hanzi()));
     }
 
     @Test
@@ -478,5 +476,4 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
     private static Map<String, Object> answer(PracticeCatalog.Item item, String answer, String confidence) {
         return Map.of("itemKey", item.key(), "answer", answer, "confidence", confidence);
     }
-
 }

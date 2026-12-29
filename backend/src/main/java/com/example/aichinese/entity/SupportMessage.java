@@ -1,5 +1,8 @@
 package com.example.aichinese.entity;
 
+import java.time.Duration;
+import java.time.LocalDateTime;
+
 import com.example.aichinese.entity.base.BaseEntity;
 import com.example.aichinese.entity.enums.SupportDeliveryStatus;
 
@@ -22,6 +25,9 @@ import lombok.Setter;
 @Entity
 @Table(name = "support_messages")
 public class SupportMessage extends BaseEntity {
+
+    /** The mail server answers well within this time (spring.mail.properties: 5 seconds a step). */
+    private static final Duration DELIVERY_LIMIT = Duration.ofMinutes(2);
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "request_id", nullable = false, updatable = false)
@@ -46,4 +52,13 @@ public class SupportMessage extends BaseEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "attachment_file_id", updatable = false)
     private UploadedFile attachment;
+
+    /**
+     * The delivery as of {@code now}. A reply still PENDING after the limit lost its outcome (the server stopped while
+     * mailing it): nobody will confirm it, so staff can publish it or send it again like any other UNCONFIRMED one.
+     */
+    public SupportDeliveryStatus deliveryStatusAt(LocalDateTime now) {
+        boolean overdue = deliveryStatus == SupportDeliveryStatus.PENDING && getCreatedAt().isBefore(now.minus(DELIVERY_LIMIT));
+        return overdue ? SupportDeliveryStatus.UNCONFIRMED : deliveryStatus;
+    }
 }

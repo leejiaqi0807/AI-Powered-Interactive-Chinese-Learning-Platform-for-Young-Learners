@@ -31,7 +31,7 @@ class MySqlMigrationSmokeTests {
     @Test
     void buildsTheSchemaWithItsReferenceData() {
         assertThat(Arrays.stream(flyway.info().applied()).map(migration -> migration.getVersion().getVersion()))
-                .containsExactly("1");
+                .containsExactly("1", "2", "3");
         assertThat(flyway.info().pending()).isEmpty();
         assertThat(count("""
                 select count(*) from information_schema.columns
@@ -45,7 +45,7 @@ class MySqlMigrationSmokeTests {
                 .containsExactly("ADMIN", "STUDENT");
         assertThat(jdbcTemplate.queryForList("select name from learning_categories order by sort_order", String.class))
                 .containsExactly("Travel", "Work and career", "Study or exchange", "Daily life", "Personal interest");
-        assertThat(jdbcTemplate.queryForList("select name from badges where active = 1 order by name", String.class))
+        assertThat(jdbcTemplate.queryForList("select name from badges order by name", String.class))
                 .containsExactlyInAnyOrder(
                         "10-day Streak", "300 XP", "First Steps", "Lesson Finisher", "Quiz Star", "Streak Explorer",
                         "Unit Champion", "XP Starter");
@@ -66,7 +66,8 @@ class MySqlMigrationSmokeTests {
 
     /**
      * Constraints the data depends on and indexes of the hot paths: Hibernate validation does not read them, so the
-     * built schema is checked directly.
+     * built schema is checked directly. {@link #enforcesDatabaseConstraintsAndColumnContracts()} covers the constraints
+     * missing from this list.
      */
     @Test
     void keepsIntegrityConstraintsAndHotPathIndexes() {
@@ -81,34 +82,14 @@ class MySqlMigrationSmokeTests {
                         "uk_refresh_tokens_token_hash",
                         "uk_ai_usage_quota_counters_user",
                         "uk_quiz_attempt_answers_attempt_question",
-                        "uk_admin_invites_unaccepted_email",
-                        "uk_lessons_revision_of",
-                        "fk_learning_modules_class",
-                        "uk_learning_modules_class_order",
-                        "uk_recorded_videos_active_lesson",
                         "uk_flashcards_lesson",
                         "uk_matching_games_lesson",
                         "uk_tracing_exercises_lesson",
                         "uk_quizzes_lesson",
-                        "chk_learning_modules_order",
                         "uk_password_reset_tokens_token_hash",
-                        "chk_course_packages_archived_at",
-                        "chk_lessons_status_before_archive",
-                        "chk_support_messages_delivery_status",
-                        "chk_notifications_read_state",
-                        "chk_notification_undo_read",
-                        "chk_ai_practice_checks_pronunciation",
-                        "chk_admin_invites_not_accepted_and_cancelled",
-                        "chk_quiz_attempts_wide_score_bounds",
-                        "chk_quiz_questions_question_type",
-                        "chk_ai_chat_messages_sender_role",
-                        "chk_ai_usage_logs_status",
                         "chk_ai_response_reports_status",
-                        "chk_ai_response_reports_reason_category",
                         "chk_ai_response_reports_review_consistency",
                         "chk_ai_response_reports_snapshot_source",
-                        "chk_ai_practice_checks_scores",
-                        "fk_ai_feature_configs_updated_by",
                         "fk_learn_questions_source_unit");
         // An admin's saved AI provider settings outlive the admin account that saved them.
         assertThat(jdbcTemplate.queryForObject("""
@@ -127,7 +108,6 @@ class MySqlMigrationSmokeTests {
                 String.class))
                 .contains(
                         "idx_audit_logs_target_created",
-                        "idx_mistake_rotation",
                         "idx_ai_response_reports_student_created",
                         "idx_notifications_user_created_id",
                         "idx_notifications_user_status_created_id",
@@ -155,22 +135,16 @@ class MySqlMigrationSmokeTests {
                         "idx_learn_lesson_completions_student_first",
                         "idx_quiz_attempts_student_quiz_submitted",
                         "idx_ai_practice_checks_student_deleted_created",
-                        "idx_admin_invites_pending",
-                        "idx_support_requests_status_updated",
                         "idx_support_requests_status_solved",
                         "idx_support_requests_status_waiting",
                         "idx_support_requests_requester_email",
                         "idx_ai_usage_logs_feature_status",
                         "idx_refresh_tokens_family_active",
                         "idx_refresh_tokens_user_revoked",
-                        "idx_served_hints_student_run",
-                        "idx_ai_chat_sessions_user_id",
-                        // Composite covering FK / ordering indexes.
-                        "idx_drag_drop_items_activity_order",
-                        "idx_matching_game_items_game_order",
-                        "idx_quiz_questions_quiz_order",
-                        "idx_quiz_options_question_order",
-                        "idx_email_change_tokens_user_open")
+                        "idx_refresh_tokens_expires_at",
+                        "idx_operation_receipts_created_at",
+                        "idx_practice_answers_created_student",
+                        "idx_ai_chat_sessions_user_id")
                 .doesNotContain("idx_ai_chat_messages_session_role_id", "idx_ai_chat_messages_session_created",
                         "idx_support_messages_request_created");
         // A practice check keeps its overall score; a recording's measurements are in its pronunciation JSON.
@@ -200,6 +174,8 @@ class MySqlMigrationSmokeTests {
                 order by seq_in_index
                 """, String.class)).containsExactly(
                         "student_id:A", "cleared_at:A", "last_reviewed_at:A", "sure_wrong:D", "last_wrong_at:A", "id:A");
+        assertThat(indexColumns("learning_mistakes", "idx_learning_mistakes_item_cleared"))
+                .containsExactly("item_ref", "cleared_at");
         assertThat(indexColumns("ai_chat_messages", "idx_ai_chat_messages_session_id"))
                 .containsExactly("session_id", "id");
         assertThat(indexColumns("support_messages", "idx_support_messages_request_id"))
@@ -234,7 +210,7 @@ class MySqlMigrationSmokeTests {
         try (MySqlSchema schema = MySqlSchema.recreate("_schema_check")) {
             JdbcTemplate jdbc = schema.jdbc();
             Flyway baseline = Flyway.configure().dataSource(schema.dataSource()).load();
-            assertThat(baseline.migrate().migrationsExecuted).isOne();
+            assertThat(baseline.migrate().migrationsExecuted).isEqualTo(3);
             assertThat(jdbc.queryForObject("select @@session.foreign_key_checks", Integer.class)).isOne();
             seedLearner(jdbc, at);
             assertNotificationConstraints(jdbc, at);
@@ -251,6 +227,115 @@ class MySqlMigrationSmokeTests {
             assertAiTableConstraints(jdbc, at);
             assertSupportMessageConstraints(jdbc, at);
         }
+    }
+
+    /** A database of the first release gets the new schema and the corrected texts. Other wording stays as it is. */
+    @Test
+    void upgradesAnInstallationOfTheFirstRelease() {
+        LocalDateTime at = LocalDateTime.of(2026, 12, 1, 9, 30);
+        try (MySqlSchema schema = MySqlSchema.recreate("_schema_check")) {
+            JdbcTemplate jdbc = schema.jdbc();
+            assertThat(Flyway.configure().dataSource(schema.dataSource()).target("1").load().migrate().migrationsExecuted).isOne();
+            seedLearner(jdbc, at);
+            seedSuppliedTexts(jdbc, at);
+            jdbc.update("insert into badges (id, name, active, created_at, updated_at) values (1, 'First Steps', b'1', ?, ?)", at, at);
+            jdbc.update("insert into operation_receipts (operation_id, actor_user_id, request_hash) values (uuid(), 1, repeat('0', 64))");
+
+            Flyway current = Flyway.configure().dataSource(schema.dataSource()).load();
+            assertThat(current.migrate().migrationsExecuted).isEqualTo(2);
+            current.validate();
+
+            String corrected = "[{\"text\":\"may (permission)\"},{\"text\":\"can (able to now)\"},{\"text\":\"to help\"}]";
+            for (String table : List.of("learn_questions", "learning_mistakes")) {
+                assertThat(jdbc.queryForList("select concat_ws('|', meaning, choices, answer, explanation) from " + table
+                        + " order by id", String.class)).as(table).containsExactly(
+                                "may (permission)|" + corrected + "|may (permission)|可以 (kěyǐ) means “may (permission)”.",
+                                "can|[{\"text\":\"can\"}]|can|My own note");
+            }
+            assertThat(jdbc.queryForList("select right_text from matching_game_items order by id", String.class))
+                    .containsExactly("stop the car", "receipt", "invoice");
+            assertThat(jdbc.queryForList("select option_text from quiz_options order by id", String.class))
+                    .containsExactly("stop the car", "receipt", "invoice");
+            assertThat(jdbc.queryForList("select explanation from quiz_questions order by id", String.class))
+                    .containsExactly("发票 (fāpiào) — receipt", "An invoice asks for payment.");
+            assertThat(jdbc.queryForList("select explanation from level_check_options order by id", String.class))
+                    .containsExactly("The first syllable ends in -ng: míng, then a light zi", "Listen again");
+            // Receipts of the first release have no time of their own. They are kept from the upgrade on.
+            assertThat(jdbc.queryForObject("select created_at > now() - interval 1 minute from operation_receipts", Boolean.class))
+                    .isTrue();
+            assertThat(jdbc.queryForObject("select name from badges", String.class)).isEqualTo("First Steps");
+        }
+    }
+
+    /** Each supplied text in its old wording, followed by a similar one that somebody else wrote. */
+    private static void seedSuppliedTexts(JdbcTemplate jdbc, LocalDateTime at) {
+        jdbc.update("""
+                insert into learn_units (id, position, path_level, title, title_zh, hsk_level, icon_key, publish_status,
+                    created_at, updated_at)
+                values (1, 1, 1, 'Asking', '请问', 1, 'route', 'PUBLISHED', ?, ?)
+                """, at, at);
+        jdbc.update("""
+                insert into learn_lessons (id, unit_id, position, title, lesson_kind, minutes, xp_reward, created_at, updated_at)
+                values (1, 1, 1, 'May I', 'LESSON', 5, 10, ?, ?)
+                """, at, at);
+        String choices = "[{\"text\":\"may, can\"},{\"text\":\"can (able to now)\"},{\"text\":\"to help\"}]";
+        jdbc.update("""
+                insert into learn_questions (id, lesson_id, position, question_kind, hanzi, meaning, choices, answer,
+                    explanation, created_at, updated_at)
+                values (1, 1, 1, 'MEANING', '可以', 'may, can', ?, 'may, can', '可以 (kěyǐ) means “may, can”.', ?, ?),
+                       (2, 1, 2, 'MEANING', '能', 'can', '[{"text":"can"}]', 'can', 'My own note', ?, ?)
+                """, choices, at, at, at, at);
+        jdbc.update("""
+                insert into learning_mistakes (id, student_id, mistake_source, item_ref, source_title, answer_kind,
+                    question_kind, hanzi, meaning, choices, answer, explanation, wrong_count, last_wrong_at, sure_wrong,
+                    still_learning, created_at, updated_at)
+                select id, 1, 'LEARN', concat('LEARN#', id), 'May I', 'CHOICE', question_kind, hanzi, meaning, choices, answer,
+                    explanation, 1, ?, b'0', b'0', ?, ? from learn_questions
+                """, at, at, at);
+        jdbc.update("""
+                insert into course_packages (id, created_at, updated_at, title, content_status)
+                values (1, ?, ?, 'Taxi', 'PUBLISHED')
+                """, at, at);
+        jdbc.update("""
+                insert into learning_modules (id, created_at, updated_at, title, course_package_id, sort_order)
+                values (1, ?, ?, 'Unit 1', 1, 1)
+                """, at, at);
+        jdbc.update("""
+                insert into lessons (id, module_id, created_at, updated_at, title, content_status, unit_position)
+                values (1, 1, ?, ?, 'Take a taxi', 'PUBLISHED', 1), (2, 1, ?, ?, 'Office', 'PUBLISHED', 2)
+                """, at, at, at, at);
+        jdbc.update("""
+                insert into matching_games (id, lesson_id, title, content_status, xp_reward, created_at, updated_at)
+                values (1, 1, 'Match', 'PUBLISHED', 0, ?, ?), (2, 2, 'Match', 'PUBLISHED', 0, ?, ?)
+                """, at, at, at, at);
+        jdbc.update("""
+                insert into matching_game_items (id, matching_game_id, sort_order, left_text, right_text, created_at, updated_at)
+                values (1, 1, 1, '停车', 'stop the car', ?, ?), (2, 1, 2, '发票', 'invoice', ?, ?), (3, 2, 1, '发票', 'invoice', ?, ?)
+                """, at, at, at, at, at, at);
+        jdbc.update("""
+                insert into quizzes (id, lesson_id, title, content_status, hints_allowed, created_at, updated_at)
+                values (1, 1, 'Quiz', 'PUBLISHED', b'0', ?, ?), (2, 2, 'Quiz', 'PUBLISHED', b'0', ?, ?)
+                """, at, at, at, at);
+        jdbc.update("""
+                insert into quiz_questions (id, quiz_id, points, sort_order, question_type, question_text, explanation,
+                    ai_draft, created_at, updated_at)
+                values (1, 1, 1, 1, 'CHOOSE_PINYIN', 'Which pinyin matches “发票”?', '发票 (fāpiào) — invoice', b'0', ?, ?),
+                       (2, 2, 1, 1, 'MULTIPLE_CHOICE', 'Which asks for payment?', 'An invoice asks for payment.', b'0', ?, ?)
+                """, at, at, at, at);
+        jdbc.update("""
+                insert into quiz_options (id, question_id, option_text, correct_option, sort_order, created_at, updated_at)
+                values (1, 1, 'stop the car', b'1', 1, ?, ?), (2, 1, 'invoice', b'0', 2, ?, ?), (3, 2, 'invoice', b'1', 1, ?, ?)
+                """, at, at, at, at, at, at);
+        jdbc.update("""
+                insert into level_check_questions (id, prompt, hanzi, skill, difficulty, mandarin_level, publish_status,
+                    answered_count, correct_count, created_at, updated_at)
+                values (1, 'Choose the pinyin for 名字', '名字', 'PINYIN', 'MEDIUM', 'BEGINNER_1', 'PUBLISHED', 0, 0, ?, ?)
+                """, at, at);
+        jdbc.update("""
+                insert into level_check_options (id, question_id, position, option_text, correct, explanation, created_at, updated_at)
+                values (1, 1, 1, 'mǐnzì', b'0', 'Check the tones: míng, then a light zi', ?, ?),
+                       (2, 1, 2, 'mǐnzì', b'0', 'Listen again', ?, ?)
+                """, at, at, at, at);
     }
 
     private static void assertColumnWidth(JdbcTemplate jdbc, String table, String column, int expected) {
@@ -397,15 +482,19 @@ class MySqlMigrationSmokeTests {
                 values (2, 1, 1, b'1', 10, 5, ?, ?, ?)
                 """, at, at, at);
 
-        // served_hints: every hint names its ASCII run ID.
+        // served_hints: every hint names its run.
         jdbc.update("""
                 insert into served_hints (created_at, updated_at, student_id, item_ref, run_id)
                 values (?, ?, 1, 'LESSON#1#2', '01234567-89ab-cdef-0123-456789abcdef')
                 """, at, at);
+        assertRejected(jdbc, "run_id", """
+                insert into served_hints (created_at, updated_at, student_id, item_ref)
+                values (?, ?, 1, 'LESSON#1#2')
+                """, at, at);
     }
 
     private static void assertAiTableConstraints(JdbcTemplate jdbc, LocalDateTime at) {
-        // Case-sensitive AI enum CHECK constraints and active-only check_type + pronunciation JSON.
+        // Enum columns take only the exact values the application writes: another case or an unknown value is refused.
         jdbc.update("""
                 insert into ai_chat_sessions (id, user_id, created_at, updated_at)
                 values (1, 1, ?, ?)

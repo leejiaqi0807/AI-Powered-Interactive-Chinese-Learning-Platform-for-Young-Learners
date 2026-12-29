@@ -31,7 +31,7 @@ describe('audit action labels', () => {
       ADMIN_PLATFORM_SETTINGS_UPDATED: 'AI settings updated',
       ADMIN_AI_PROVIDER_UPDATE: 'AI provider settings changed',
       ADMIN_AI_PROVIDER_APPLY_ALL: 'AI provider settings copied to all text features',
-      // A decision on a report names itself (A5.08).
+      // A decision on a report names itself.
       AI_RESPONSE_REPORT_RESOLVED: 'AI report resolved',
       AI_RESPONSE_REPORT_DISMISSED: 'AI report dismissed',
     }),
@@ -70,7 +70,7 @@ describe('audit action labels', () => {
       LEVEL_CHECK_QUESTION_PUBLISH: 'Level check question published',
       LEVEL_CHECK_QUESTION_UNPUBLISH: 'Level check question unpublished',
     }),
-  )('names the learning content changes as the audit log rules call them (A5.08) (%s)', (action, label) => {
+  )('names the learning content changes as the audit log rules call them (%s)', (action, label) => {
     expect(auditActionLabel(message, action)).toBe(label)
   })
 

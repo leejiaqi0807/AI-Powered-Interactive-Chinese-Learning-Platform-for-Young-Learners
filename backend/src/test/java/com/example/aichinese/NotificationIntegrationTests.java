@@ -87,7 +87,7 @@ class NotificationIntegrationTests extends ApiIntegrationTest {
     @Test
     void dualRoleInboxKeepsLearnerReceiptsWhenAdminTasksAreWithdrawn() throws Exception {
         String email = uniqueEmail("two-workspaces");
-        api.registerStudent(email);
+        api.registerStudentAccount(email);
         var admin = principalFor(ADMIN_EMAIL);
         try (var ignored = temporaryAdminRole(user(email).getId())) {
             var learner = principalFor(email);
@@ -626,26 +626,9 @@ class NotificationIntegrationTests extends ApiIntegrationTest {
                     .andExpect(jsonPath("$.data.counts.read").value(1))
                     .andExpect(jsonPath("$.data.counts.unread").value(2));
         }
-    }
-
-    @Test
-    void notificationsCanBeFilteredByReadState() throws Exception {
-        String email = uniqueEmail("notify-filter");
-        String learnerToken = api.registerStudent(email);
-        notify(user(email), 2);
-
-        mockMvc.perform(api.authGet(NOTIFICATIONS + "?status=UNREAD", learnerToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.totalItems").value(2))
+        mockMvc.perform(api.authGet(NOTIFICATIONS, token).param("status", "UNREAD"))
                 .andExpect(jsonPath("$.data.items[*].status").value(everyItem(is("UNREAD"))));
-        mockMvc.perform(api.authPatch(NOTIFICATIONS + "/read-all", learnerToken)).andExpect(status().isOk());
-        mockMvc.perform(api.authGet(NOTIFICATIONS + "?status=UNREAD", learnerToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.totalItems").value(0));
-        mockMvc.perform(api.authGet(NOTIFICATIONS + "?status=READ", learnerToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.totalItems").value(2));
-        mockMvc.perform(api.authGet(NOTIFICATIONS + "?status=SOMETIMES", learnerToken))
+        mockMvc.perform(api.authGet(NOTIFICATIONS, token).param("status", "SOMETIMES"))
                 .andExpect(status().isBadRequest());
     }
 

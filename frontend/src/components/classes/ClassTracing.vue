@@ -20,9 +20,10 @@
         <span class="page-eyebrow">{{ t('classPlayer.tracing.model') }}</span>
         <!-- Keyed: the next character comes in like the next flashcard. -->
         <strong :key="`glyph-${index}`" class="hanzi class-tracing-glyph" lang="zh-CN">{{ current.character }}</strong>
-        <span :key="`meaning-${index}`" class="class-tracing-meaning">{{
-          [current.pinyin, current.meaning].filter(Boolean).join(' · ')
-        }}</span>
+        <span :key="`meaning-${index}`" class="class-tracing-meaning">
+          <span v-if="current.pinyin" lang="zh-Latn">{{ current.pinyin }}</span>
+          <template v-if="current.pinyin && current.meaning"> · </template>{{ current.meaning }}
+        </span>
         <!-- Keyed by position: a word such as 谢谢 traces the same character twice. -->
         <span v-for="(character, position) in traced" :key="position" class="type-caption class-tracing-done">
           {{ t('classPlayer.tracing.traced', { character }) }}<IconGlyph name="check" :size="12" />
@@ -119,7 +120,7 @@ function clear(): void {
 }
 
 function next(): void {
-  if (!current.value || !strokes.value.length) return
+  if (!strokes.value.length) return
   if (index.value < props.characters.length - 1) {
     index.value++
     clear()

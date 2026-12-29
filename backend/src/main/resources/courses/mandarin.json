@@ -679,7 +679,7 @@
               { "chinese": "地址", "pinyin": "dìzhǐ", "meaning": "address" },
               { "chinese": "多久", "pinyin": "duōjiǔ", "meaning": "how long" },
               { "chinese": "停车", "pinyin": "tíngchē", "meaning": "stop the car" },
-              { "chinese": "发票", "pinyin": "fāpiào", "meaning": "invoice" }
+              { "chinese": "发票", "pinyin": "fāpiào", "meaning": "receipt" }
             ],
             "trace": [
               { "chinese": "车", "pinyin": "chē", "meaning": "vehicle" },

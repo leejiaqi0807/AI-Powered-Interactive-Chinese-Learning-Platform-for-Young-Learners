@@ -85,8 +85,9 @@ public class AuditLogService {
     }
 
     /**
-     * Older accounts can have a verified address without an audit entry. Before the first change overwrites
-     * that evidence, keep the original verification time for account deletion. The caller holds the account lock.
+     * Seeded accounts and invited admins have a verified address without an audit entry. Before the first change
+     * overwrites that evidence, keep the original verification time for account deletion. The caller holds the account
+     * lock.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void preserveInitialEmailConfirmation(User user) {

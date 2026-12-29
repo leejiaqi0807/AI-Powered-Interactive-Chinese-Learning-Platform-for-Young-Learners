@@ -18,6 +18,7 @@ export const learnerPages = [
   'support',
   'notifications',
   'account',
+  // Last, because it starts an attempt: 10-desktop goes on from this page to discard it.
   'quiz/1',
 ].map((path) => '/student/' + path)
 export const adminPages = [

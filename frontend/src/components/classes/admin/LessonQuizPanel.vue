@@ -85,7 +85,7 @@
               >
                 <IconGlyph name="trash" :size="16" />
               </button>
-              <!-- An unchecked AI draft: Keep checks it as it is; saving an edit checks it too (A3.28 → A3.37). -->
+              <!-- An unchecked AI draft: Keep checks it as it is; saving an edit checks it too. -->
               <button
                 v-if="question.aiDraft"
                 type="button"
@@ -293,12 +293,12 @@ const quizCreation = retryableSubmission()
 const manualQuestion = retryableSubmission()
 const draftQuestion = retryableSubmission()
 const pendingDraft = ref<QuestionPayload[] | null>(null)
-const questionError = (reason: unknown) => {
+const questionError = (overtakenKey: string) => (reason: unknown) => {
   if (questionsLocked(reason)) return t('lessonEditor.question.locked')
-  if (reason instanceof LessonOvertakenError) return t('lessonEditor.concurrentEdit')
+  if (reason instanceof LessonOvertakenError) return t(overtakenKey)
   return resolveApiError(reason, t('lessonEditor.question.error'))
 }
-const { failure: draftFailure, error: draftError } = useRequestFailure(questionError)
+const { failure: draftFailure, error: draftError } = useRequestFailure(questionError('lessonEditor.changedElsewhere'))
 const retryDraftButton = ref<HTMLButtonElement | null>(null)
 const discardButton = ref<HTMLButtonElement | null>(null)
 const discardReadFailed = ref(false)
@@ -343,7 +343,7 @@ const generating = ref(false)
 const working = computed(() => busy.value || generating.value)
 /** An edit must use the version the drawer opened on, even if the page refreshes meanwhile. */
 const drawer = shallowRef<{ lesson: LessonEditor; question: EditorQuestion | null } | null>(null)
-const { failure: drawerFailure, error: drawerError } = useRequestFailure(questionError)
+const { failure: drawerFailure, error: drawerError } = useRequestFailure(questionError('lessonEditor.changedInDrawer'))
 const addQuestionButton = ref<HTMLButtonElement | null>(null)
 const draftPanel = ref<InstanceType<typeof AdminQuizDraftPanel> | null>(null)
 const hintsSwitch = ref<HTMLInputElement | null>(null)
@@ -381,10 +381,11 @@ async function runBusyAction(
     await work()
   } catch (reason) {
     if (!isCurrent()) return
-    if (questionsLocked(reason)) {
-      // The questions close at once, with the note that says how to correct them.
-      if (reason instanceof LessonOvertakenError) emit('updated', reason.latest)
-      else await readAgain()
+    // The page shows what overtook this change. Questions that are locked now close at once, with the note that says how
+    // to correct them.
+    if (reason instanceof LessonOvertakenError) emit('updated', reason.latest)
+    else if (questionsLocked(reason)) {
+      await readAgain()
       if (!isCurrent()) return
     }
     if (isWriteOutcomeUnknown(reason)) options.unanswered?.()
@@ -429,7 +430,7 @@ function fileName(url: string): string {
 
 /** Gives the lesson its quiz, unless another tab gave it one meanwhile. */
 function addQuiz(current: LessonEditor, hints: boolean): Promise<LessonEditor> {
-  const payload = { title: current.title, hintsAllowed: hints }
+  const payload = { hintsAllowed: hints }
   return sendLessonChange(
     current,
     {
@@ -562,7 +563,7 @@ async function saveQuestion(payload: QuestionPayload): Promise<void> {
       const next = question ? await sendEditedQuestion(lesson, question, payload) : await sendNewQuestion(payload)
       if (!next || !isCurrent()) return
       emit('updated', next)
-      // X1.18: one confirmation for a new question and an edited one.
+      // One confirmation for a new question and an edited one.
       emit('notice', t('lessonEditor.question.saved'))
       questionChanges.reset()
       drawer.value = null

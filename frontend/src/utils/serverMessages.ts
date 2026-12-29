@@ -21,11 +21,9 @@ import { LEARN_MESSAGES } from './serverMessageRows/learn'
 import { SERVER_MESSAGE } from './serverMessageRows/matched'
 import { OPS_MESSAGES } from './serverMessageRows/ops'
 import { PLAN_MESSAGES } from './serverMessageRows/plan'
-import type { MessageRow } from './serverMessageRows/types'
+import type { MessageRow, Translations } from './serverMessageRows/types'
 
 export { SERVER_MESSAGE }
-
-type TranslatedLocale = Exclude<AppLanguage, 'en'>
 
 /** The generic answers of FriendlyErrorMessageResolver and the sign-in, password and AI limit messages a user meets most. */
 const GENERAL_MESSAGES: readonly MessageRow[] = [
@@ -224,9 +222,9 @@ export function messageKey(message: string): string {
   return collapseWhitespace(message).toLowerCase().replace(/[.]$/, '')
 }
 
-let fixedMessages: Map<string, Readonly<Record<TranslatedLocale, string>>> | null = null
+let fixedMessages: Map<string, Translations> | null = null
 
-function translationsOf(message: string): Readonly<Record<TranslatedLocale, string>> | undefined {
+function translationsOf(message: string): Translations | undefined {
   if (!fixedMessages) {
     fixedMessages = new Map()
     for (const row of MESSAGE_ROWS) {

@@ -110,7 +110,7 @@ import PlanReportLink from './PlanReportLink.vue'
  * "Your plan is ready!", two equal cards. Left, where the learner stands: the level ladder and the level, then the topics
  * they answered correctly (or how their self-selected level guides the plan) and what they will
  * learn, shown at once. Right, where they are going: the goal and its date, SparkBot's summary to confirm (a date too
- * close for the plan gets a first milestone instead), and their typical week: the daily time, the daily goal (S1.09)
+ * close for the plan gets a first milestone instead), and their typical week: the daily time, the daily goal
  * and the focus.
  */
 const props = defineProps<{ plan: LearningPlan }>()

@@ -20,6 +20,8 @@ import java.util.List;
 import javax.sql.DataSource;
 
 import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.MigrationInfo;
+import org.flywaydb.core.api.MigrationInfoService;
 import org.flywaydb.core.api.configuration.Configuration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -27,6 +29,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.flyway.autoconfigure.FlywayMigrationInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.mock.env.MockEnvironment;
+
+import com.example.aichinese.support.MySqlSchema;
 
 import jakarta.persistence.EntityManagerFactory;
 
@@ -100,9 +104,43 @@ class DatasourceGuardTests {
         when(flyway.getConfiguration()).thenReturn(config);
         var migrations = database("MySQL", 26, 10);
         when(config.getDataSource()).thenReturn(migrations);
-        new DatasourceGuard(prodEnv(ENCRYPTED_PROD_URL))
-                .persistentMigrations(database("MySQL", 26, 10)).migrate(flyway);
+        when(config.getTable()).thenReturn("history");
+        var info = mock(MigrationInfoService.class);
+        when(flyway.info()).thenReturn(info);
+        when(info.current()).thenReturn(mock(MigrationInfo.class));
+        when(info.pending()).thenReturn(new MigrationInfo[] { mock(MigrationInfo.class) });
+        var application = database("MySQL", 26, 10);
+        new DatasourceGuard(prodEnv(ENCRYPTED_PROD_URL)).persistentMigrations(application).migrate(flyway);
         verify(flyway).migrate();
+        // The account that migrates needs the permission. The application's own may be limited to data.
+        verify(migrations.getConnection().createStatement()).execute("ALTER TABLE `history`");
+        verify(application.getConnection().createStatement(), never()).execute(anyString());
+    }
+
+    /** A failed migration in the history would block every later start, also with an account that has the permission. */
+    @Test
+    void anAccountThatCannotChangeTheStructureLeavesTheHistoryAlone() {
+        var guard = new DatasourceGuard(prodEnv(ENCRYPTED_PROD_URL));
+        try (MySqlSchema schema = MySqlSchema.recreate("_guard_check")) {
+            var source = schema.dataSource();
+            var flyway = Flyway.configure().dataSource(source).load();
+            Flyway.configure().dataSource(source).target("1").load().migrate();
+
+            // The server refuses structure changes in a read-only session, as it does without the permission.
+            schema.jdbc().execute("set session transaction_read_only = on");
+            assertThatThrownBy(() -> guard.persistentMigrations(source).migrate(flyway))
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("migration account");
+            schema.jdbc().execute("set session transaction_read_only = off");
+            assertThat(schema.jdbc().queryForList("select version from flyway_schema_history", String.class))
+                    .containsExactly("1");
+
+            guard.persistentMigrations(source).migrate(flyway);
+            assertThat(flyway.info().pending()).isEmpty();
+
+            // Once up to date, every start works without the permission.
+            schema.jdbc().execute("set session transaction_read_only = on");
+            guard.persistentMigrations(source).migrate(flyway);
+        }
     }
 
     private static MockEnvironment prodEnv(String datasourceUrl) {

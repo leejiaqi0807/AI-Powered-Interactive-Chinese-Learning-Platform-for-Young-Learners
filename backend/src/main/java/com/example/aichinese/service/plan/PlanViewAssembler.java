@@ -222,7 +222,7 @@ class PlanViewAssembler {
         List<PlanResponses.Step> steps = steps(live);
         PlanResponses.Weeks weeks = weeks(plan, live.today());
         PlanResponses.Progress progress = progress(plan, steps, live);
-        // The class the learner picked comes first (S3.19/S3.20); the others keep the plan's order.
+        // The class the learner picked comes first; the others keep the plan's order.
         Long picked = plan.getPickedClassId();
         PlanResponses.OptionalClass optionalClass = steps.stream()
                 .filter(step -> step.status() == PlanResponses.StepStatus.OPTIONAL)

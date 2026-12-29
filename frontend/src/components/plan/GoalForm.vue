@@ -1,5 +1,16 @@
 <template>
   <div class="plan-goal-form" :class="{ 'is-compact': compact }">
+    <p
+      v-if="model.deadline === undefined && deadlinePassed(savedDeadline, options.today)"
+      class="callout is-compact"
+      role="status"
+      data-testid="deadline-passed"
+    >
+      <IconGlyph name="calendar" :size="16" /><span>{{
+        t(savedDeadline === options.today ? 'plan.page.deadlineToday' : 'plan.page.deadlinePassed')
+      }}</span>
+    </p>
+
     <section
       v-if="show('reason')"
       class="plan-form-section"
@@ -29,7 +40,6 @@
           class="input"
           :maxlength="REASON_TEXT_MAX"
           :required="reasonTextRequired"
-          :aria-required="reasonTextRequired ? 'true' : undefined"
           :placeholder="t('plan.setup.otherPlaceholder')"
           :aria-describedby="`${baseId}-reason-text-hint`"
         />
@@ -68,14 +78,14 @@
           v-model="goalText"
           class="textarea"
           rows="3"
-          :maxlength="options.goalTextMax"
+          :maxlength="GOAL_TEXT_MAX"
           :placeholder="t('plan.setup.ownWordsPlaceholder')"
           :aria-describedby="`${baseId}-own-words-hint`"
         />
         <div class="field-foot">
           <p :id="`${baseId}-own-words-hint`" class="field-hint">{{ t('plan.setup.ownWordsHint') }}</p>
           <p class="field-hint field-counter">
-            {{ t('plan.setup.counter', { count: model.goalText.length, max: options.goalTextMax }) }}
+            {{ t('plan.setup.counter', { count: model.goalText.length, max: GOAL_TEXT_MAX }) }}
           </p>
         </div>
       </div>
@@ -163,13 +173,13 @@ import { computed, ref, useId } from 'vue'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { planSetupBundle } from '@/plugins/planSetupMessages'
+import { planPathBundle } from '@/plugins/planPathMessages'
 import type { PlanFocus, PlanGoal, PlanOptions, PlanPace, PlanReason } from '@/types/plan'
 import { formText } from '@/utils/formText'
 import { daysBetween, formatWeekdayLongDate } from '@/utils/format'
 
 import GoalDatePicker from './GoalDatePicker.vue'
-import { toggledFocus, toggledGoals, type GoalDraft } from './goalDraft'
+import { deadlinePassed, toggledFocus, toggledGoals, type GoalDraft } from './goalDraft'
 import PlanChoiceGrid, { type PlanChoice } from './PlanChoiceGrid.vue'
 import { studyFormula } from './planFormat'
 import { FOCUS_ICONS, PACES, REASON_ICONS } from './planLabels'
@@ -178,6 +188,8 @@ export type Section = 'reason' | 'goals' | 'deadline' | 'pace' | 'focus'
 
 /** The longest "Something else" reason the server keeps (`GoalInput.MAX_REASON_TEXT`). */
 const REASON_TEXT_MAX = 120
+/** The longest goal in the learner's own words (`GoalInput.MAX_GOAL_TEXT`). */
+const GOAL_TEXT_MAX = 200
 
 /**
  * The goal's fields: the setup shows one or two sections per step (as cards), "Edit my goal" and "Update my goal" show
@@ -191,11 +203,13 @@ const props = defineProps<{
   compact?: boolean
   /** The focus the level check suggests ("listening was new to you"). */
   suggestedFocus?: PlanFocus | null
+  /** The date of the goal being edited: once it has passed, the form says why no date is chosen. */
+  savedDeadline?: string | null
 }>()
 
 const model = defineModel<GoalDraft>({ required: true })
 
-const { t, locale } = useLocalMessages({ plan: planSetupBundle })
+const { t, locale } = useLocalMessages({ plan: planPathBundle })
 const baseId = useId()
 const focusLimit = ref(false)
 const calendarOpen = ref(false)

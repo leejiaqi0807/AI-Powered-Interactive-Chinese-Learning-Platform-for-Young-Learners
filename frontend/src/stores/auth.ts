@@ -128,7 +128,7 @@ export const useAuthStore = defineStore('auth', () => {
       const status = apiErrorStatus(reason)
       if (status !== 401 && status !== 403) {
         // A visitor has no confirmed account yet. Let the next refresh follow whichever account signs in.
-        if (!currentUser.value) setAccessToken(null)
+        setAccessToken(null)
         throw reason
       }
     }
@@ -142,7 +142,7 @@ export const useAuthStore = defineStore('auth', () => {
       return
     }
     // A visitor adopting a cookie starts a new session. A late account recovery must not log it out.
-    if (!currentUser.value) setAccessToken(token)
+    setAccessToken(token)
     currentUser.value = user
     pendingSignIn.value = null
     sessionGeneration += 1
@@ -263,9 +263,9 @@ export const useAuthStore = defineStore('auth', () => {
         const preferredLanguage = queue.next
         queue.next = null
         const id = currentUser.value.id
-        const version = getAuthSessionVersion()
         const saved = await accountOpsApi.updateProfile({ preferredLanguage }).catch(() => null)
-        if (version !== getAuthSessionVersion() || currentUser.value?.id !== id) continue
+        // A password change meanwhile rotates the token of this same session: the answer still counts.
+        if (queue !== languageQueue || currentUser.value?.id !== id) continue
         if (saved?.id === id && saved.preferredLanguage === preferredLanguage) {
           // Keep any name saved meanwhile on the Account page.
           unconfirmedLanguage.value = null

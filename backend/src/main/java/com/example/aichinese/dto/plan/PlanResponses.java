@@ -5,7 +5,6 @@ import static com.example.aichinese.dto.DtoNormalization.sizeOrZero;
 
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Map;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
@@ -18,7 +17,6 @@ import com.example.aichinese.entity.enums.PlanFocus;
 import com.example.aichinese.entity.enums.PlanGoal;
 import com.example.aichinese.entity.enums.PlanPace;
 import com.example.aichinese.entity.enums.PlanReason;
-import com.example.aichinese.entity.enums.PlanSelfLevel;
 import com.example.aichinese.entity.enums.PlanStepKind;
 import com.example.aichinese.entity.enums.PracticeType;
 
@@ -50,14 +48,11 @@ public final class PlanResponses {
 
     /**
      * {@code today} is the platform's day (LearnClock), the one a goal date is checked against: the goal form counts its
-     * spans ("in 2 weeks") and its earliest and latest dates from it, not from the browser's day. {@code checkStarts}
-     * maps each self-reported level to the adaptive check's starting level as a single source of truth.
+     * spans ("in 2 weeks") and its earliest and latest dates from it, not from the browser's day.
      */
     public record Options(
             List<ReasonOption> reasons,
             List<PaceBand> paces,
-            Map<PlanSelfLevel, MandarinLevel> checkStarts,
-            int goalTextMax,
             LocalDate today) {
     }
 

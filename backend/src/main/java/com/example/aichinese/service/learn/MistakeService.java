@@ -37,7 +37,6 @@ import com.example.aichinese.service.OperationReceipts;
 import com.example.aichinese.service.RewardRules;
 import com.example.aichinese.service.StudentLearningAccessService;
 import com.example.aichinese.util.PaginationUtils;
-import com.example.aichinese.util.TextUtils;
 
 import lombok.RequiredArgsConstructor;
 
@@ -142,7 +141,7 @@ public class MistakeService {
         mistake.setChoices(item.choicesJson());
         mistake.setAnswer(item.answer());
         mistake.setExplanation(item.explanation());
-        mistake.setYourAnswer(TextUtils.trimToNull(yourAnswer));
+        mistake.setYourAnswer(yourAnswer);
     }
 
     /**

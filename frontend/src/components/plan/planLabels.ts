@@ -28,7 +28,7 @@ export const PACES: Readonly<
   HOURS_2_PLUS: { label: 'plan.pace.HOURS_2_PLUS', icon: 'flash' },
 }
 
-/** The four focuses the setup offers, in the prototype's order. None picked means a balanced plan. */
+/** The four focuses the setup offers, in this order. None picked means a balanced plan. */
 export const FOCUS_ICONS: Readonly<Record<PlanFocus, IconName>> = {
   LISTENING: 'listening',
   SPEAKING: 'mic',

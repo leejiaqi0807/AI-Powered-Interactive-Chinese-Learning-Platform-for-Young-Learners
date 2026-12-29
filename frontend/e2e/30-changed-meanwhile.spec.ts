@@ -13,6 +13,8 @@ import {
   CONNECTION_RESET,
   createDraftLesson,
   expect,
+  failedWith,
+  postponeSetup,
   registerStudent,
   requireFixture,
   resultOf,
@@ -57,15 +59,44 @@ test('a lesson draft is saved over changes made elsewhere in the lesson, but nev
   await page.getByTestId('save-draft').click()
   await expect(page.locator('h1')).toHaveText('Saved first')
   await peer.getByTestId('save-draft').click()
-  await expect(peer.locator('.data-notice')).toContainText('Copy your edits before reloading the page.')
+  await expect(peer.locator('.data-notice')).toContainText('Review the saved version.')
   await expect(peer.getByTestId('retry-save')).toHaveCount(0)
   await expect(peer.locator('#lesson-title')).toHaveValue('Typed in the second tab')
+  await peer.getByTestId('review-saved').click()
+  await expect(peer.locator('#lesson-title')).toHaveValue('Saved first')
+  await expect(peer.locator('.data-notice')).toHaveCount(0)
   await page.reload()
   await expect(title).toHaveValue('Saved first')
   await peer.close({ runBeforeUnload: false })
   await bestEffortApi(request, E2E_ACCOUNTS.admin, (admin) =>
     request.delete(`${API_BASE_URL}/admin/classes/${classId}`, { headers: admin }),
   )
+})
+
+test('a class that another admin deleted says so on the next action and leads back to Classes', async ({
+  page,
+  request,
+  expectedConsoleErrors,
+}) => {
+  expectedConsoleErrors.push(failedWith(404))
+  const headers = await apiAuthHeaders(request, E2E_ACCOUNTS.admin)
+  const { classId } = await createDraftLesson(request, headers, {
+    title: 'Deleted meanwhile',
+    description: null,
+    categoryId: null,
+    unit: 'Only unit',
+    lesson: 'Only lesson',
+  })
+  await signIn(page, E2E_ACCOUNTS.admin, `/admin/content/classes/${classId}`)
+  await expect(page.getByTestId('class-lesson')).toHaveCount(1)
+  await resultOf(request.delete(`${API_BASE_URL}/admin/classes/${classId}`, { headers }))
+  await page.getByRole('button', { name: 'Add lesson to Only unit' }).click()
+  await page.getByRole('dialog').getByRole('textbox').fill('One more')
+  await page.getByTestId('unit-dialog-confirm').click()
+  await expect(page.locator('.state-panel')).toContainText('Class was not found.')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.locator('.state-panel').getByRole('link').click()
+  await expect(page).toHaveURL('/admin/content')
 })
 
 test('a question corrected before anyone took the quiz goes into the copy once a learner was faster', async ({
@@ -112,9 +143,7 @@ test('a question corrected before anyone took the quiz goes into the copy once a
   await resultOf(request.post(`${classes}/${classId}/join`, { headers, params: { requestId: randomUUID() } }))
   const { quiz } = await resultOf<StudentLesson>(request.get(`${classes}/lessons/${lessonId}`, { headers }))
   await submitClassQuiz(request, headers, requireFixture(quiz, 'published quiz').id)
-  await page.getByTestId('setup-secondary').click()
-  await page.getByTestId('confirm-dialog-confirm').click()
-  await expect(page).toHaveURL('/student/home')
+  await postponeSetup(page)
   await signOut(page, learner)
 
   // The published question stays, and the page says where the correction is.

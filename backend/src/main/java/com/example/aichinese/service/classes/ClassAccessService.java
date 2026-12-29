@@ -81,7 +81,7 @@ public class ClassAccessService {
         if (found.joined()) {
             return found;
         }
-        if (ClassContentSupport.isLessonLive(found.lesson()) && found.coursePackage().getContentStatus() == ContentStatus.PUBLISHED) {
+        if (ClassContentSupport.isLive(found.lesson()) && found.coursePackage().getContentStatus() == ContentStatus.PUBLISHED) {
             throw new ResponseStatusException(CONFLICT, "Join this class to open its lessons.");
         }
         throw new ResponseStatusException(NOT_FOUND, ClassContentSupport.LESSON_NOT_FOUND);
@@ -92,9 +92,8 @@ public class ClassAccessService {
      * available). Never a draft or a working copy.
      */
     static boolean isVisibleToJoinedStudents(Lesson lesson) {
-        return lesson.getRevisionOf() == null && (lesson.getContentStatus() == ContentStatus.PUBLISHED
-                || (lesson.getContentStatus() == ContentStatus.ARCHIVED
-                        && lesson.getStatusBeforeArchive() == ContentStatus.PUBLISHED));
+        return ClassContentSupport.isLive(lesson) || (lesson.getContentStatus() == ContentStatus.ARCHIVED
+                && lesson.getStatusBeforeArchive() == ContentStatus.PUBLISHED);
     }
 
     /**
@@ -104,7 +103,7 @@ public class ClassAccessService {
     @Transactional(readOnly = true)
     public StudentLesson requireOpenLesson(StudentProfile student, Long lessonId) {
         StudentLesson found = requireStudentLesson(student, lessonId);
-        if (!ClassContentSupport.isLessonLive(found.lesson())) {
+        if (!ClassContentSupport.isLive(found.lesson())) {
             throw new ResponseStatusException(CONFLICT, LESSON_UNAVAILABLE);
         }
         if (found.coursePackage().getContentStatus() == ContentStatus.ARCHIVED) {

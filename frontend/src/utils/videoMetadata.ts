@@ -1,4 +1,4 @@
-const DEFAULT_TIMEOUT_MS = 5000
+const METADATA_TIMEOUT_MS = 5000
 const MAX_DURATION_SECONDS = 2_147_483_647
 
 interface VideoMetadata {
@@ -23,7 +23,7 @@ export function probeVideoMetadata(file: File, signal?: AbortSignal): Promise<Vi
     const probe = document.createElement('video')
     let settled = false
     const cancel = () => finish(null)
-    const timeout = window.setTimeout(cancel, DEFAULT_TIMEOUT_MS)
+    const timeout = window.setTimeout(cancel, METADATA_TIMEOUT_MS)
     signal?.addEventListener('abort', cancel)
     function finish(metadata: VideoMetadata | null): void {
       if (settled) return

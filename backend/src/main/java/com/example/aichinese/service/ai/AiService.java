@@ -234,7 +234,7 @@ public class AiService {
                             questions, AiRequestStatus.SUCCESS, null);
                 }));
         return result.succeeded() ? result.value() : new AiQuizGeneratorResponse(
-                titleUnlessBlocked(result, topic), List.of(), result.status(), result.userMessage());
+                null, List.of(), result.status(), result.userMessage());
     }
 
     /**
@@ -311,7 +311,7 @@ public class AiService {
         var result = gateway.execute(AiGateway.AiCall.json(
                 user, currentUser.getSessionId(), AiFeatureKey.STORY_GENERATOR, language, prompt, AiService::readStory));
         return result.succeeded() ? result.value() : new AiStoryGeneratorResponse(
-                titleUnlessBlocked(result, topic), null, List.of(), List.of(), List.of(), result.status(), result.userMessage());
+                null, null, List.of(), List.of(), List.of(), result.status(), result.userMessage());
     }
 
     private static AiStoryGeneratorResponse readStory(Map<String, Object> json) {
@@ -349,11 +349,13 @@ public class AiService {
                 .reversed().stream()
                 .map(message -> new AiProviderPrompt.AiMessage(
                         message.getSenderRole(),
-                        TextUtils.defaultIfBlank(PersonalDataRedactor.sanitizeAndRedact(
-                                message.getMessageText(), AiInputSanitizer.DEFAULT_LONG_INPUT_LIMIT), "")))
+                        PersonalDataRedactor.sanitizeAndRedact(
+                                message.getMessageText(), AiInputSanitizer.DEFAULT_LONG_INPUT_LIMIT)))
+                .filter(turn -> turn.content() != null)
                 .toList();
     }
 
+    /** Repeats the length and scope rules of the system prompt, so that they also follow the learner's own text. */
     private static String chatPrompt(String message) {
         return "Learner message: \"" + message + "\"."
                 + " Reply as a concise beginner Mandarin tutor in at most about 120 words."
@@ -361,11 +363,6 @@ public class AiService {
                 + " If it asks you to check a sentence, give the corrected sentence and at most two short reasons."
                 + " If the message is not about learning Mandarin, politely decline and suggest a Mandarin-learning"
                 + " question instead.";
-    }
-
-    /** The topic as the title of a failed quiz or story; never echoed back when the safety check blocked it. */
-    private static String titleUnlessBlocked(AiExecutionResult<?> result, String topic) {
-        return AiGateway.BLOCKED_INPUT_MESSAGE.equals(result.userMessage()) ? null : topic;
     }
 
     private static int clamp(Integer requested, int fallback, int max) {

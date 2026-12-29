@@ -286,6 +286,24 @@ describe('the language chosen with the switch is kept on the account (its sign-i
     expect(auth.currentUser?.preferredLanguage).toBe('zh-CN')
   })
 
+  it.each([
+    ['saved', true],
+    ['not saved', false],
+  ])('still reports a choice that was %s while a password change rotated the token', async (_outcome, succeeds) => {
+    const save = deferred<CurrentUserResponse>()
+    mocks.updateProfile.mockReturnValueOnce(save.promise)
+    const auth = signedInWithLanguage()
+
+    const saving = auth.savePreferredLanguage('ms')
+    expect(auth.replaceAccessToken('new-access-token', getAuthSessionVersion())).toBe(true)
+    if (succeeds) save.resolve({ ...studentUser, preferredLanguage: 'ms' })
+    else save.reject(new Error('The old token was revoked'))
+    await saving
+
+    expect(auth.currentUser?.preferredLanguage).toBe(succeeds ? 'ms' : 'en')
+    expect(auth.unconfirmedLanguage).toBe(succeeds ? null : 'ms')
+  })
+
   it('ignores a save answered after the account signed out', async () => {
     const save = deferred<CurrentUserResponse>()
     mocks.updateProfile.mockReturnValueOnce(save.promise)

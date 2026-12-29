@@ -212,11 +212,6 @@ export async function finishCourse(page: Page, title: string, lessonCount: numbe
     await expect(page.getByTestId('lesson-next')).toHaveAttribute('href', course)
     await page.getByTestId('lesson-next').click()
     await expect(page.locator('.student-class-unit a').filter({ hasText: 'Completed' })).toHaveCount(i + 1)
-    process.stdout.write(
-      'COURSE_AUDIT ' +
-        [lesson, count, strokes, pairs.length, questions.length, i + 1, courseId, words.length].join(' ') +
-        '\n',
-    )
   }
   await page.reload()
   await expect(page.getByTestId('continue-class')).toHaveCount(0)

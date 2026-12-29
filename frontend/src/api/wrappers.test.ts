@@ -63,7 +63,10 @@ describe('REST API envelope handling', () => {
 describe('shared REST API wrappers', () => {
   it('map auth, public, notification, shell and system calls to their endpoints', async () => {
     await expectRequests([
-      [() => authApi.login({ email: 'student@example.com', password: PASSWORD }), 'POST /auth/login'],
+      [
+        () => authApi.login({ email: 'student@example.com', password: PASSWORD, keepSignedIn: false }),
+        'POST /auth/login',
+      ],
       [
         () =>
           authApi.registerStudent({
@@ -71,6 +74,7 @@ describe('shared REST API wrappers', () => {
             email: 'student@example.com',
             password: PASSWORD,
             confirmPassword: PASSWORD,
+            preferredLanguage: 'en',
             consent: true,
           }),
         'POST /auth/register/student',

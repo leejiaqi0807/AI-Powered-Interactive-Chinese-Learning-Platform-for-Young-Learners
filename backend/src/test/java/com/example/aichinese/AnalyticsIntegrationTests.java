@@ -271,7 +271,7 @@ class AnalyticsIntegrationTests extends ApiIntegrationTest {
         long classId = api.draftClass(admin, "Quiz analytics " + uniqueSuffix());
         long lessonId = api.draftLesson(admin, api.unit(admin, classId, "Unit"), "Lesson");
         long quizId = api.okData(api.jsonPost("/api/v1/admin/lessons/" + lessonId + "/quizzes",
-                admin, Map.of("title", "Quiz"))).required("quiz").path("id").asLong();
+                admin, Map.of("hintsAllowed", false))).required("quiz").path("id").asLong();
         String first = uniqueEmail("analytics-first");
         String second = uniqueEmail("analytics-second");
         String boundary = uniqueEmail("analytics-boundary");

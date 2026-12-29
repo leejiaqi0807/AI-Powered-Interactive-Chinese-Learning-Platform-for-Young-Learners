@@ -514,6 +514,7 @@ describe('StudentClassPage', () => {
   })
 
   it('shows an archived class read-only: the banner with its date, no next step and no Leave', async () => {
+    vi.setSystemTime(new Date(2026, 5, 1))
     api.classPage.mockResolvedValue({
       ...joined(),
       archived: true,

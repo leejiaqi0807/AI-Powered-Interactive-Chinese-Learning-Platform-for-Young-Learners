@@ -2,14 +2,12 @@ import type { Page } from '@playwright/test'
 
 import type { RewardSummaryResponse } from '../src/types/api'
 import type { TodaySummary } from '../src/types/learn'
-import { signInAmira } from './studentSupport'
+import { selectPracticeSet, signInAmira } from './studentSupport'
 import { CONNECTION_RESET, expect, expectLeaveStep, requireFixture, resetNextRequest, test, vary } from './support'
 
 async function openSet(page: Page, slug: string, title: string) {
   await signInAmira(page, '/student/practice/' + slug)
-  const sets = page.getByRole('navigation', { name: 'Practice sets' })
-  await sets.getByRole('searchbox').fill(title)
-  await sets.getByRole('link', { name: new RegExp('^' + title + ' ') }).click()
+  await selectPracticeSet(page, title)
   await expect(page).toHaveURL(new RegExp('/student/practice/' + slug + '\\?set=\\d+$'))
   await expect(page.locator('.practice-stage h2').first()).toContainText(title)
 }

@@ -296,7 +296,7 @@ describe('StudentQuizPage', () => {
       { questionId: 1, optionId: 102 },
       { questionId: 2, optionId: 201 },
     ])
-    // S11.15: this attempt's score, then the best one, both as answers and a percentage.
+    // This attempt's score, then the best one, both as answers and a percentage.
     const head = wrapper.get('[data-testid="quiz-result"]')
     expect(head.get('h1').text()).toBe('You scored 1 out of 2 (50%)')
     expect(head.text()).toContain(`Submitted ${formatDateTime(result.submittedAt)} · Your best is 4 out of 5 (80%)`)
@@ -590,7 +590,7 @@ describe('StudentQuizPage', () => {
     expect(card.text()).toContain('SparkBot hint')
     expect(card.text()).toContain('叫 means “to be called”. Say 我叫 + your name.')
     expect(card.text()).toContain('AI can make mistakes.')
-    // S11.21: in focus mode the footnote is plain text, so the quiz is not left by accident.
+    // In focus mode the footnote is plain text, so the quiz is not left by accident.
     expect(card.get('[data-testid="class-hint-settings"]').text()).toBe('You can change hints in Account.')
     expect(card.find('a[href="/student/account"]').exists()).toBe(false)
 
@@ -1097,7 +1097,7 @@ describe('StudentQuizPage', () => {
     expect(wrapper.get('.state-panel a').attributes('href')).toBe('/student/classes/find')
   })
 
-  it('says in the footer when the quiz could not be submitted, and submits again from there (S11.26)', async () => {
+  it('says in the footer when the quiz could not be submitted, and submits again from there', async () => {
     api.startQuiz.mockResolvedValue(answeredSession())
     api.submitQuiz.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(result)
     const { wrapper } = await mountQuiz()

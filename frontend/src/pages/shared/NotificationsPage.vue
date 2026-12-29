@@ -26,8 +26,9 @@
 
     <section v-else v-hold-height="loadingList" class="panel notifications-feed" aria-labelledby="notifications-title">
       <h2 id="notifications-title" class="sr-only">{{ t('notifications.allNotifications') }}</h2>
-      <div ref="toolbar" class="notifications-toolbar">
+      <div class="notifications-toolbar">
         <FilterChips
+          ref="filterChips"
           :model-value="filter"
           :label="t('notifications.filterLabel')"
           :options="filterOptions"
@@ -154,11 +155,10 @@
 import { computed, inject, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
-import { getAuthSessionVersion } from '@/api/http'
 import { notificationsApi } from '@/api/services'
 import AppToast from '@/components/common/AppToast.vue'
 import DataNotice from '@/components/common/DataNotice.vue'
-import FilterChips from '@/components/common/FilterChips.vue'
+import FilterChips, { type FilterChipsHandle } from '@/components/common/FilterChips.vue'
 import IconGlyph, { type IconName } from '@/components/common/IconGlyph.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
@@ -248,12 +248,12 @@ function markReadBusy(id: number): boolean {
   return batchBusy.value || markingIds.has(id)
 }
 const { failure: actionFailure, error: actionError } = useRequestFailure()
-const toolbar = ref<HTMLElement | null>(null)
+const filterChips = ref<FilterChipsHandle | null>(null)
 const markAllButton = ref<HTMLButtonElement | null>(null)
 
-/** The pressed filter chip, where focus goes when the control it was on is gone. */
-function selectedFilterChip(): HTMLElement | null | undefined {
-  return toolbar.value?.querySelector<HTMLElement>('[aria-pressed="true"]')
+/** Focus goes to the pressed filter chip when the control it was on is gone. */
+function focusSelectedFilter(): void {
+  filterChips.value?.focusSelected()
 }
 
 const resource = useResource(() =>
@@ -438,7 +438,7 @@ function selectFilter(value: NotificationFilter): void {
 /**
  * Shows `ids` as read (or unread again) at once, and the counts follow. The rows stay where they are, even on Unread:
  * a row read there loses its badge and button but leaves the list only when the list is read again, on another tab or
- * page (S3.18), so nothing jumps under the pointer and Undo has its row to come back to.
+ * page, so nothing jumps under the pointer and Undo has its row to come back to.
  */
 function showStatus(ids: readonly number[], status: NotificationStatus): void {
   const data = resource.data.value
@@ -459,8 +459,8 @@ function showStatus(ids: readonly number[], status: NotificationStatus): void {
   }
 }
 
-function finishWrite(session: number): void {
-  if (session !== getAuthSessionVersion()) return
+function finishWrite(sessionEnded: () => boolean): void {
+  if (sessionEnded()) return
   notifyOtherTabs('notifications')
   // A different page or a reopened feed now owns the bell. Let it read its own rows and totals.
   if (isUnmounted()) refreshNotifications()
@@ -479,7 +479,7 @@ async function refreshFeed() {
  * as read") come back with a fresh read of the list; a failed undo reads everything again to show the truth.
  */
 async function markUnread(ids: readonly number[]): Promise<void> {
-  const { session, isStale } = captureSession()
+  const { sessionEnded, isStale } = captureSession()
   pendingUndos.value += 1
   actionFailure.value = null
   let start = 0
@@ -488,7 +488,7 @@ async function markUnread(ids: readonly number[]): Promise<void> {
     for (; start < ids.length; start += UNREAD_BATCH_SIZE) {
       const batch = ids.slice(start, start + UNREAD_BATCH_SIZE)
       const restored = await notificationsApi.markUnread(batch)
-      if (session !== getAuthSessionVersion()) return
+      if (sessionEnded()) return
       if (isUnmounted()) continue // Finish the remaining batches without patching the new page's count.
       // A partial result can mean another tab already restored a row. Read the authoritative totals once.
       refreshList ||=
@@ -510,13 +510,13 @@ async function markUnread(ids: readonly number[]): Promise<void> {
     }
   } finally {
     pendingUndos.value -= 1
-    finishWrite(session)
+    finishWrite(sessionEnded)
   }
 }
 
 async function markRead(item: NotificationResponse, quiet = false): Promise<boolean> {
   if (markReadBusy(item.id)) return false
-  const { session, isStale } = captureSession()
+  const { sessionEnded, isStale } = captureSession()
   markingIds.add(item.id)
   actionFailure.value = null
   try {
@@ -556,7 +556,7 @@ async function markRead(item: NotificationResponse, quiet = false): Promise<bool
     return false
   } finally {
     markingIds.delete(item.id)
-    finishWrite(session)
+    finishWrite(sessionEnded)
   }
 }
 
@@ -569,13 +569,13 @@ async function markReadInRow(item: NotificationResponse, event: Event): Promise<
     succeeded ? null : button,
     row?.querySelector<HTMLElement>('button'),
     row,
-    selectedFilterChip(),
+    focusSelectedFilter,
   ])
 }
 
 async function markAllRead(): Promise<void> {
   if (markAllBusy.value) return
-  const { session, isStale } = captureSession()
+  const { sessionEnded, isStale } = captureSession()
   markingAll.value = true
   hideToast()
   actionFailure.value = null
@@ -601,9 +601,9 @@ async function markAllRead(): Promise<void> {
     }
   } finally {
     markingAll.value = false
-    finishWrite(session)
+    finishWrite(sessionEnded)
   }
-  await restoreFocusIfDropped(() => (unreadTotal.value === 0 ? selectedFilterChip() : markAllButton.value))
+  await restoreFocusIfDropped(() => (unreadTotal.value === 0 ? focusSelectedFilter : markAllButton.value))
 }
 
 /** Opening a notification also reads it. An unknown or unsafe path gets no Open button. */

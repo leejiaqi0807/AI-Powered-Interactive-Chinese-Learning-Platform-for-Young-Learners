@@ -48,6 +48,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class LevelCheckService {
 
+    /** Where a new learner's check starts. A retake starts at the level of the plan. */
+    public static final MandarinLevel DEFAULT_START = MandarinLevel.BEGINNER_1;
     public static final String FINISH_FIRST_MESSAGE = "Finish the level check first.";
     private static final String UNEXPECTED_QUESTION_MESSAGE = "This question is not part of the level check.";
 
@@ -82,7 +84,7 @@ public class LevelCheckService {
     @Transactional
     public LevelCheckNextResponse next(SecurityUserDetails currentUser, LevelCheckNextRequest request) {
         Long studentId = accessService.requireStudentForSubmission(currentUser, null).getId();
-        MandarinLevel startLevel = request.startLevel() == null ? MandarinLevel.BEGINNER_1 : request.startLevel();
+        MandarinLevel startLevel = request.startLevel() == null ? DEFAULT_START : request.startLevel();
         List<LevelCheckNextRequest.Answer> answers = request.answers();
         RunState state = startOrVerify(studentId, startLevel, request);
         var bank = questionRepository.findCandidatesAndIssued(answeredIds(answers), state.nextQuestionId());
@@ -139,7 +141,6 @@ public class LevelCheckService {
     }
 
     /** Recompute the result from the same server-signed marks shown to the learner. No live answer keys are reread. */
-    @Transactional(readOnly = true)
     public Placement evaluate(
             Long studentId,
             MandarinLevel startLevel,

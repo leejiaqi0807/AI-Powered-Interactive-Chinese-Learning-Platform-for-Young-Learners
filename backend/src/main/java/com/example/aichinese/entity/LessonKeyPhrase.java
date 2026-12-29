@@ -32,5 +32,5 @@ public class LessonKeyPhrase extends BaseEntity {
     private String meaning;
 
     @Column(name = "sort_order", nullable = false)
-    private Integer sortOrder = 0;
+    private Integer sortOrder;
 }

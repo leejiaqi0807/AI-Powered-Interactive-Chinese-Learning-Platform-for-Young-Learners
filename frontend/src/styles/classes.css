@@ -290,7 +290,6 @@
 .class-catalogue-results {
   display: grid;
   gap: var(--space-5);
-  min-width: 0;
 }
 
 .class-catalogue-grid {
@@ -669,7 +668,7 @@ a.student-lesson-activity,
   width: 14px;
   height: 14px;
   margin-top: -4px;
-  border: 2px solid var(--surface-card);
+  border: var(--border-width-thick) solid var(--surface-card);
   border-radius: var(--radius-round);
   background: var(--color-primary-600);
   box-shadow: var(--shadow-xs);
@@ -680,7 +679,7 @@ a.student-lesson-activity,
   box-sizing: border-box;
   width: 14px;
   height: 14px;
-  border: 2px solid var(--surface-card);
+  border: var(--border-width-thick) solid var(--surface-card);
   border-radius: var(--radius-round);
   background: var(--color-primary-600);
   box-shadow: var(--shadow-xs);
@@ -746,7 +745,6 @@ a.student-lesson-activity,
   align-items: center;
   justify-content: center;
   gap: var(--space-4);
-  min-width: 0;
 }
 
 .class-focus-band-mark {
@@ -959,20 +957,12 @@ a.student-lesson-activity,
   gap: var(--space-3) var(--space-6);
 }
 
+/* Share the heading and each tile row across columns. A long meaning only enlarges its own row. */
 .class-matching-column {
   display: grid;
-  grid-template-rows: auto;
-  grid-auto-rows: 1fr;
+  grid-row: span calc(var(--pair-count) + 1);
+  grid-template-rows: subgrid;
   gap: var(--space-3);
-  min-width: 0;
-}
-
-/* Share the heading and each tile row across columns. A long meaning only enlarges its own row. */
-@supports (grid-template-rows: subgrid) {
-  .class-matching-column {
-    grid-row: span calc(var(--pair-count) + 1);
-    grid-template-rows: subgrid;
-  }
 }
 
 .class-matching-item {

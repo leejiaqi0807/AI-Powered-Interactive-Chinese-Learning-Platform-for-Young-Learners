@@ -245,8 +245,7 @@ public final class LearningApiTestClient {
                                 Map.of("chinese", "你好", "pinyin", "nǐ hǎo", "meaning", "hello"),
                                 Map.of("chinese", "再见", "pinyin", "zàijiàn", "meaning", "goodbye")))))
                 .andExpect(status().isOk());
-        JsonNode editor = okData(jsonPost(base + "/quizzes", adminToken,
-                Map.of("title", "Lesson quiz", "hintsAllowed", hintsAllowed)));
+        JsonNode editor = okData(jsonPost(base + "/quizzes", adminToken, Map.of("hintsAllowed", hintsAllowed)));
         long quizId = editor.required("quiz").required("id").asLong();
         for (Map<String, ?> question : quizQuestions(hint)) {
             editor = okData(jsonPost(base + "/quizzes/" + quizId + "/questions", adminToken, question));

@@ -15,7 +15,7 @@ import jakarta.validation.constraints.Size;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
- * The hint rules per level, as the admin edits them on AI Settings (A5.05). A hint is one step; how much it says follows
+ * The hint rules per level, as the admin edits them on AI Settings. A hint is one step; how much it says follows
  * the level and is not an admin setting ({@code HintPolicyService}).
  */
 public final class HintPolicyDto {

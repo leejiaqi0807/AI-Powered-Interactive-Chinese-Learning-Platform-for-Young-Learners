@@ -372,7 +372,7 @@ describe('AdminLearningPathPage', () => {
     expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
   })
 
-  it('saves a new level check question as a draft to publish, on a second try too, and opens it again (A4.06)', async () => {
+  it('saves a new level check question as a draft to publish, on a second try too, and opens it again', async () => {
     api.saveQuestion.mockRejectedValueOnce(new Error('Connection lost')).mockResolvedValue({ ...storedDraft, id: 9 })
     const wrapper = await mountPage()
 
@@ -514,7 +514,7 @@ describe('AdminLearningPathPage', () => {
     expect(toast(wrapper).find('.toast-action').exists()).toBe(false)
   })
 
-  it('publishes a draft question from its row, without opening it (A4.16)', async () => {
+  it('publishes a draft question from its row, without opening it', async () => {
     api.questions.mockResolvedValue(pageOf([question, draftQuestion]))
     const publishedAt = '2026-05-12T08:15:00.123456+08:00'
     api.setQuestionPublished.mockResolvedValueOnce({ ...storedDraft, status: 'PUBLISHED', updatedAt: publishedAt })

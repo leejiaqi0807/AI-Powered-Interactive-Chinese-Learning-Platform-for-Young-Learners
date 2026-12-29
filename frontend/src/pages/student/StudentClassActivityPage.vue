@@ -195,10 +195,8 @@ const lessonRoute = computed(() =>
     ? classLessonRoute(classId.value, lessonId.value)
     : { name: 'student-classes' },
 )
-const needsEnrollment = computed(
-  () =>
-    resource.errorStatus.value === 409 &&
-    hasServerMessage(resource.errorReason.value, SERVER_MESSAGE.JOIN_CLASS_TO_OPEN_LESSONS),
+const needsEnrollment = computed(() =>
+  hasServerMessage(resource.errorReason.value, SERVER_MESSAGE.JOIN_CLASS_TO_OPEN_LESSONS),
 )
 const loadError = resource.error
 const loading = computed(() => resource.loading.value || (needsEnrollment.value && !redirectFailed.value))

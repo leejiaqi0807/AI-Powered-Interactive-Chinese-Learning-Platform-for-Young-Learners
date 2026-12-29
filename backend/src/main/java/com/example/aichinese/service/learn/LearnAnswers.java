@@ -32,22 +32,17 @@ public final class LearnAnswers {
     private static final Pattern PUNCTUATION = Pattern.compile("\\p{P}");
 
     /**
-     * The translations that say the same with the tiles of one exercise: the time phrase before or after the subject,
-     * another place for 了, or a word Chinese may leave out without losing any of the English (是 before a date, 在, 就,
-     * a final 呢, 钱 after 块). A sentence that drops a meaning or stresses another word is not listed.
+     * The translations that say the same with the tiles of one exercise, where the time rule below does not: a time with
+     * 以前 or 以后 before or after the subject, another place for 了, or a word Chinese may leave out without losing any of
+     * the English (是 before a date, 在, 就, a final 呢, 钱 after 块). A sentence that drops a meaning or stresses another
+     * word is not listed.
      */
     private static final List<List<String>> EQUAL_TRANSLATIONS = List.of(
-            List.of("我昨天很忙", "昨天我很忙"),
-            List.of("今天下午我去学校", "我今天下午去学校"),
             List.of("我昨天去了学校", "昨天我去了学校", "我昨天去学校了", "昨天我去学校了"),
             List.of("下课以后我回家", "我下课以后回家"),
             List.of("上课以前我喝咖啡", "我上课以前喝咖啡"),
             List.of("我刚才吃了饭", "刚才我吃了饭", "我刚才吃饭了", "刚才我吃饭了"),
-            List.of("我今天不能去", "今天我不能去"),
-            List.of("我九点才到车站", "九点我才到车站"),
-            List.of("我八点上课", "八点我上课"),
             List.of("我们七点见", "七点我们见", "七点见"),
-            List.of("你明天有空吗", "明天你有空吗"),
             List.of("我们一起看电影吧", "一起看电影吧"),
             List.of("我住在宿舍", "我在宿舍住", "我住宿舍"),
             List.of("食堂在哪儿", "哪儿是食堂"),
@@ -68,7 +63,7 @@ public final class LearnAnswers {
             .flatMap(equal -> equal.stream().map(sentence -> Map.entry(sentence, equal)))
             .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
 
-    // Any other sentence may name its time before or after its subject too: 九点我起床 says the same as 我九点起床. The rule
+    // Any sentence may name its time before or after its subject: 九点我起床 says the same as 我九点起床. The rule
     // knows pronouns and clear time words only, and leaves alone what belongs to one of them (我的朋友, 九点以前).
     private static final String PRONOUN = "(?>[我你他她它咱]们|大家|[我你您他她它])";
     private static final String NUMBER = "[\\d零〇一二两三四五六七八九十]++";

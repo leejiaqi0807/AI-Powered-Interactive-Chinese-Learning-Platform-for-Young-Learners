@@ -232,7 +232,7 @@ public class StudentClassService {
             int unitLessonCount = 0;
             for (Lesson lesson : lessonsByUnit.getOrDefault(unit.getId(), List.of())) {
                 ClassProgressService.LessonState state = states.get(lesson.getId());
-                boolean live = ClassContentSupport.isLessonLive(lesson);
+                boolean live = ClassContentSupport.isLive(lesson);
                 if (!live && (state == null || !state.started())) {
                     continue;
                 }
@@ -306,7 +306,7 @@ public class StudentClassService {
      * archived class shows its key phrases, activities and quiz results, and its video without a link to play it.
      */
     private LessonResponses.StudentLesson lessonView(StudentProfile student, CoursePackage coursePackage, Lesson lesson) {
-        boolean available = ClassContentSupport.isLessonLive(lesson);
+        boolean available = ClassContentSupport.isLive(lesson);
         boolean archived = coursePackage.getContentStatus() == ContentStatus.ARCHIVED;
         ClassProgressService.LessonState state = progress.lessonState(student, lesson);
         if (!available) {

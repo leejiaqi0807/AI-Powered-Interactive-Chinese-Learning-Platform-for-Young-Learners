@@ -5,7 +5,7 @@ import type { AuditEntry } from '../src/types/ops'
 import type { PageResponse } from '../src/types/api'
 import { E2E_ACCOUNTS } from './accounts'
 import { fixtureSql } from './localDatabase'
-import { downloadCsvRows, expect, requireFixture, resultOf, signIn, switchLanguage, test } from './support'
+import { downloadCsvRows, expect, requireFixture, resultOf, saveLanguage, signIn, test } from './support'
 
 const series = `WITH RECURSIVE n AS (SELECT 1 AS i UNION ALL SELECT i+1 FROM n WHERE i<101),
     sample AS (SELECT (a.i-1)*101+b.i AS num FROM n a CROSS JOIN n b),
@@ -139,7 +139,6 @@ test('filtered AI and audit downloads keep the newest 10000 and 5000 rows with n
   expect(more.page).toBe(1)
   await expect(row.first()).toContainText('Volume_target 4995')
   const entries = await downloadCsvRows(page)
-  expect(entries.some((line) => line.includes('private-marker'))).toBe(false)
   expect(entries).toHaveLength(5001)
   expect(
     entries
@@ -153,7 +152,7 @@ test('filtered AI and audit downloads keep the newest 10000 and 5000 rows with n
   const current = page.url()
   await page.keyboard.press('Escape')
   await expect(panel).toBeHidden()
-  await switchLanguage(page, '中文')
+  await saveLanguage(page, '中文', 'zh-CN')
   await page.goto(current)
   await expect(panel.getByTestId('admin-audit-recorded')).toHaveText('Volume line 4995')
   await page.keyboard.press('Escape')
@@ -170,9 +169,7 @@ test('filtered AI and audit downloads keep the newest 10000 and 5000 rows with n
     'AUDIT_LOG_EXPORTED',
     'AI_USAGE_LOG_EXPORTED',
   ])
-  const restored = page.waitForResponse('**/api/v1/users/me/profile')
-  await switchLanguage(page, 'EN')
-  expect((await restored).ok()).toBe(true)
+  await saveLanguage(page, 'EN', 'en')
 })
 
 test('every directory filter and observed audit action matches the returned page and displayed rows, including clearing', async ({
@@ -251,7 +248,6 @@ test('every directory filter and observed audit action matches the returned page
           expect(list.totalItems).toBe(all.totalItems)
           expect(list.items.map((r) => r.id)).toEqual(all.items.map((r) => r.id))
         }
-        process.stdout.write(`FILTER_AUDIT ${field} ${value || 'ALL'} ${list.totalItems}\n`)
       })
     }
     expect(total, field).toBe(all.totalItems)

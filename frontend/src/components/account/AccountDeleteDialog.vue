@@ -111,7 +111,7 @@ watch(confirmText, () => {
 })
 
 async function deleteAccount(): Promise<void> {
-  if (!confirmed.value || busy.value || unconfirmedVersion.value !== null) return
+  if (!confirmed.value || busy.value) return
   busy.value = true
   failure.value = null
   const { session, sessionEnded, isStale } = captureSession()
@@ -134,7 +134,7 @@ async function deleteAccount(): Promise<void> {
 }
 
 async function goToSignIn(): Promise<void> {
-  if (busy.value || unconfirmedVersion.value === null) return
+  if (busy.value) return
   if (unconfirmedVersion.value !== getAuthSessionVersion()) {
     emit('close')
     return

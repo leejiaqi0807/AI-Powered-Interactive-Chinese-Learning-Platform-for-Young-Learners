@@ -228,7 +228,7 @@ test.describe('Notifications, AI Helper, and Progress', () => {
 
   test('every AI Helper tab says the AI helpers are unavailable and offers nothing to send', async ({ page }) => {
     await signInAmira(page)
-    // S9.12: with every AI feature away (the e2e backend keeps AI off), each tab's banner says so and what still
+    // With every AI feature away (the e2e backend keeps AI off), each tab's banner says so and what still
     // works, with the way to Practice, and promises no time to try again. A single mode that is away names itself
     // instead (see the Quick quiz test).
     const AWAY = 'SparkBot and Xiaomei can’t answer right now.'

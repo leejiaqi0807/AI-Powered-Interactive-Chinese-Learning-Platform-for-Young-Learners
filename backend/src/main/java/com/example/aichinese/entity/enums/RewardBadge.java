@@ -1,7 +1,5 @@
 package com.example.aichinese.entity.enums;
 
-import java.util.Locale;
-
 /**
  * The badges students can earn, in the order the Progress page shows them. This is the single source of truth for
  * the badge catalogue: {@code DataSeeder} seeds exactly these rows and {@code XpService} awards them from real
@@ -32,10 +30,5 @@ public enum RewardBadge {
 
     public String description() {
         return description;
-    }
-
-    /** The icon name stored with the badge, e.g. "first-steps". */
-    public String iconKey() {
-        return name().toLowerCase(Locale.ROOT).replace('_', '-');
     }
 }

@@ -8,11 +8,6 @@ export const PICTURE_LINK_MESSAGE =
 
 /** Backend messages of the classes module, translated like the rows in utils/serverMessages.ts. */
 export const CLASSES_MESSAGES: readonly MessageRow[] = [
-  [
-    'This activity changed. Reload it to start again.',
-    'Aktiviti ini telah berubah. Muat semula untuk bermula semula.',
-    '活动内容已更新，请重新加载后再开始。',
-  ],
   // Classes and units (admin class authoring)
   [
     'This content has changed. Reload the page to review the latest version.',
@@ -74,6 +69,11 @@ export const CLASSES_MESSAGES: readonly MessageRow[] = [
     '该课时没有可放弃的更改。',
   ],
   ['There are no unpublished changes to publish.', 'Tiada perubahan baharu untuk diterbitkan.', '没有可发布的新更改。'],
+  [
+    'This lesson is already the first of its unit.',
+    'Pelajaran ini sudah menjadi yang pertama dalam unitnya.',
+    '这个课时已经是所在单元的第一个。',
+  ],
   ['Lesson title is required.', 'Tajuk pelajaran diperlukan.', '请填写课时标题。'],
   [
     'Chinese is required for every key phrase.',
@@ -173,13 +173,17 @@ export const CLASSES_MESSAGES: readonly MessageRow[] = [
     '只能配对本活动中的词语。',
   ],
   ['Hints are not available in this activity.', 'Petunjuk tidak tersedia dalam aktiviti ini.', '该活动不提供提示。'],
+  [
+    'This activity changed. Reload it to start again.',
+    'Aktiviti ini telah berubah. Muat semula untuk bermula semula.',
+    '活动内容已更新，请重新加载后再开始。',
+  ],
 
   // Lesson quizzes
   ['Quiz was not found.', 'Kuiz tidak ditemui.', '找不到该测验。'],
   [SERVER_MESSAGE.QUIZ_ATTEMPT_GONE, 'Cubaan kuiz tidak ditemui.', '找不到该测验作答记录。'],
   ['Requested quiz was not found.', 'Kuiz yang diminta tidak ditemui.', '找不到请求的测验。'],
   ['Requested quiz question was not found.', 'Soalan kuiz yang diminta tidak ditemui.', '找不到请求的测验题目。'],
-  ['Quiz title is required.', 'Tajuk kuiz diperlukan.', '请填写测验标题。'],
   ['Question text is required.', 'Teks soalan diperlukan.', '请填写题目文本。'],
   ['Option text is required.', 'Teks pilihan diperlukan.', '请填写选项文本。'],
   [
@@ -305,10 +309,5 @@ export const CLASSES_MESSAGES: readonly MessageRow[] = [
     "An archived class can't be left. You can still open its lessons and your results.",
     'Kelas yang diarkibkan tidak boleh ditinggalkan. Anda masih boleh membuka pelajarannya dan keputusan anda.',
     '已归档的课堂无法退出。你仍可以打开其课时并查看自己的成绩。',
-  ],
-  [
-    'This lesson is already the first of its unit.',
-    'Pelajaran ini sudah menjadi yang pertama dalam unitnya.',
-    '这个课时已经是所在单元的第一个。',
   ],
 ]

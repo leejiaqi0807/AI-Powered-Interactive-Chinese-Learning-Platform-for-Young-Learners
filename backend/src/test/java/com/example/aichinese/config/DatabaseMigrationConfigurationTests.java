@@ -108,10 +108,10 @@ class DatabaseMigrationConfigurationTests {
     }
 
     @Test
-    void everyProfileStartsFromTheSingleSchemaBaseline() throws IOException {
+    void everyProfileStartsFromThePublishedBaselineAndItsFollowUps() throws IOException {
         try (var files = Files.list(Path.of("src/main/resources/db/migration"))) {
             assertThat(files.map(path -> path.getFileName().toString()).sorted())
-                    .containsExactly("V1__schema.sql");
+                    .containsExactly("V1__schema.sql", "V2__retention_and_query_indexes.sql", "V3__correct_supplied_texts.sql");
         }
     }
 

@@ -1,6 +1,10 @@
 package com.example.aichinese.support;
 
+import static com.example.aichinese.support.LearningApiTestClient.USER_PASSWORD;
+import static com.example.aichinese.support.LearningApiTestClient.fromRemoteAddress;
+import static com.example.aichinese.support.LearningApiTestClient.nextClientIp;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
@@ -132,6 +136,21 @@ public abstract class ApiIntegrationTest {
         String email = LearningApiTestClient.uniqueEmail(label);
         api.registerStudentAccount(email);
         return new Learner(studentProfile(email), principalFor(email));
+    }
+
+    /**
+     * Five failed sign-ins for {@code email} from a new address, which is returned: there even the right password is
+     * refused for 15 minutes.
+     */
+    protected String lockOutDevice(String email) throws Exception {
+        String clientIp = nextClientIp();
+        for (int attempt = 0; attempt < 5; attempt++) {
+            mockMvc.perform(api.loginRequest(email, "Not-this-one-1").with(fromRemoteAddress(clientIp)))
+                    .andExpect(status().isUnauthorized());
+        }
+        mockMvc.perform(api.loginRequest(email, USER_PASSWORD).with(fromRemoteAddress(clientIp)))
+                .andExpect(status().isTooManyRequests());
+        return clientIp;
     }
 
     /** Give a test learner a second role until the enclosing try-with-resources block ends. */

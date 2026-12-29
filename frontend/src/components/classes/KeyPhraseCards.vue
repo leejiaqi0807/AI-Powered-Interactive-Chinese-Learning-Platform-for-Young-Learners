@@ -3,7 +3,7 @@
     <li v-for="(phrase, index) in phrases" :key="`${phrase.chinese}-${index}`" class="key-phrase-row">
       <span class="key-phrase-copy">
         <strong class="hanzi key-phrase-chinese" lang="zh-CN">{{ phrase.chinese }}</strong>
-        <span class="row-list-meta">{{ phrase.pinyin }}</span>
+        <span class="row-list-meta" lang="zh-Latn">{{ phrase.pinyin }}</span>
       </span>
       <span class="key-phrase-meaning">{{ phrase.meaning }}</span>
       <button

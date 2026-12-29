@@ -27,7 +27,7 @@ describe('AiNotice', () => {
     expect(wrapper.find('a').exists()).toBe(false)
   })
 
-  it('opens the seven sections of the guidance in a drawer, and closes it again (X2.22)', async () => {
+  it('opens the seven sections of the guidance in a drawer, and closes it again', async () => {
     mocks.platformSettings.mockResolvedValue(publicSettings({ pronunciationAvailable: true }))
     const wrapper = mountNotice()
 

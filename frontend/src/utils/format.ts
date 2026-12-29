@@ -95,7 +95,7 @@ export function formatClock(totalSeconds: number): string {
 }
 
 /** "512 B", "210 KB", "1.4 MB": a file size for a person, in the interface language. */
-export function formatFileSize(bytes: number, locale?: AppLanguage): string {
+export function formatFileSize(bytes: number, locale?: AppLanguage, roundUp = false): string {
   const units = ['B', 'KB', 'MB', 'GB']
   let value = bytes
   let unit = 0
@@ -104,8 +104,15 @@ export function formatFileSize(bytes: number, locale?: AppLanguage): string {
     value /= 1024
     unit += 1
   }
-  const digits = unit === 0 || value >= 10 ? 0 : 1
-  return `${getNumberFormat(locale, { maximumFractionDigits: digits }).format(value)} ${units[unit]}`
+  const digits = unit === 0 || (value >= 10 && !roundUp) ? 0 : 1
+  const rounding = roundUp ? ({ roundingMode: 'ceil' } as const) : undefined
+  return `${getNumberFormat(locale, { maximumFractionDigits: digits, ...rounding }).format(value)} ${units[unit]}`
+}
+
+/** The size of a file over the limit, never the limit itself: "10.5 MB", not "10 MB", when the limit is 10 MB. */
+export function formatOversize(bytes: number, limit: number, locale?: AppLanguage): string {
+  const size = formatFileSize(bytes, locale)
+  return size === formatFileSize(limit, locale) ? formatFileSize(bytes, locale, true) : size
 }
 
 // Dates and times
@@ -220,9 +227,17 @@ export function formatDate(value: DateValue, options: DateParts = LONG_DATE, loc
   return createDateFormatter(options, locale)(date)
 }
 
-/** "18 May" */
+/** From this many days on, a date without its year could be taken for the same day of another year. */
+const NAME_YEAR_FROM_DAYS = 300
+
+function isFar(date: Date): boolean {
+  return Math.abs(date.getTime() - Date.now()) >= NAME_YEAR_FROM_DAYS * DAY_MS
+}
+
+/** "18 May", or "18 May 2024" when it is far away. */
 export function formatShortDate(value: string | Date, locale?: AppLanguage): string {
-  return formatDate(value, SHORT_DATE, locale)
+  const date = parseDate(value)
+  return formatDate(date, date && isFar(date) ? LONG_DATE : SHORT_DATE, locale)
 }
 
 /** "Mon 18 May" */
@@ -235,9 +250,6 @@ export function formatWeekdayLongDate(value: string | Date, locale?: AppLanguage
   return formatDate(value, WEEKDAY_LONG_DATE, locale)
 }
 
-/** From this many days on, a date without its year could be taken for the same day of another year. */
-const NAME_YEAR_FROM_DAYS = 300
-
 /** A date of a plan as seen on `today`: "Mon 18 May", or "Mon 18 May 2028" when it is far away. */
 export function formatPlanDate(value: string, today: string, locale: AppLanguage): string {
   const far = Math.abs(daysBetween(today, value)) >= NAME_YEAR_FROM_DAYS
@@ -247,8 +259,7 @@ export function formatPlanDate(value: string, today: string, locale: AppLanguage
 /** "18 May, 3:05 PM", or "18 May 2024, 3:05 PM" when it is far away. */
 export function formatDateTime(value: string | Date, locale?: AppLanguage): string {
   const date = parseDate(value)
-  const far = date && Math.abs(date.getTime() - Date.now()) >= NAME_YEAR_FROM_DAYS * DAY_MS
-  return far ? formatFullDateTime(date, locale) : formatDate(date, DATE_TIME, locale)
+  return date && isFar(date) ? formatFullDateTime(date, locale) : formatDate(date, DATE_TIME, locale)
 }
 
 /** "18 May 2026, 3:05 PM" */

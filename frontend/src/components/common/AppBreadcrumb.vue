@@ -1,5 +1,5 @@
 <template>
-  <nav class="breadcrumb-nav" :aria-label="t('common.breadcrumb')">
+  <nav :aria-label="t('common.breadcrumb')">
     <ol class="breadcrumb">
       <li v-for="(item, index) in items" :key="index">
         <RouterLink v-if="item.to && index < items.length - 1" :to="item.to">{{ item.label }}</RouterLink>

@@ -26,7 +26,7 @@ import com.example.aichinese.service.PlatformSettingsService;
 import com.example.aichinese.service.account.CurrentAccount;
 
 /**
- * Unit coverage of what Xiaomei may remember (S7.14): a short fact the learner shared, never one with the learner's name,
+ * Unit coverage of what Xiaomei may remember: a short fact the learner shared, never one with the learner's name,
  * a contact detail, an unsafe word or more than 80 characters; and of what she is told in a chat: the goal of the active
  * plan unless the learner forgot it, and the facts she still remembers. {@code XiaomeiMemoryIntegrationTests} covers the
  * stored notes, "Forget" and its Undo through the API.

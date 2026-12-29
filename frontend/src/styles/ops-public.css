@@ -258,7 +258,7 @@ body:has(.public-nav) .toast-region {
 /* The mark of the current section, as in the signed-in sidebar; it stays on the first line of a long title. */
 .public-rail-link.is-active::before {
   position: absolute;
-  inset-block-start: 10px;
+  inset-block-start: var(--space-2-5);
   inset-inline-start: 0;
   width: 3px;
   height: var(--space-4);
@@ -495,7 +495,7 @@ body:has(.public-nav) .toast-region {
 }
 
 .auth-side .brand-mark {
-  padding: 2px;
+  padding: var(--space-0-5);
   border-radius: var(--radius-sm);
   background: var(--color-white);
 }

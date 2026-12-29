@@ -10,6 +10,7 @@ import {
   registerStudent,
   resetNextRequest,
   resultOf,
+  saveLanguage,
   sidebar,
   signIn,
   signOut,
@@ -21,7 +22,7 @@ import {
 
 /** Checks the sidebar links, in order; a link may carry a count badge ("Practice 6"). */
 async function expectSidebarItems(page: Page, labels: readonly string[]): Promise<void> {
-  const pattern = (label: string) => new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\d*$`)
+  const pattern = (label: string) => new RegExp(`^${label}\\s*\\d*$`)
   await expect(sidebar(page).getByRole('link')).toHaveText(labels.map(pattern))
 }
 
@@ -191,16 +192,10 @@ test('saving a name in an open tab keeps the language chosen in another tab', as
   const otherTab = await context.newPage()
   await otherTab.goto('/student/account')
   await expect(otherTab.locator('#account-name')).toHaveValue('Siti Hassan')
-  const profileSaved = (tab: Page) =>
-    tab.waitForResponse(
-      (response) => response.url().endsWith('/api/v1/users/me/profile') && response.request().method() === 'PUT',
-    )
-  const languageSaved = profileSaved(otherTab)
-  await switchLanguage(otherTab, 'BM')
-  expect((await languageSaved).ok()).toBe(true)
+  await saveLanguage(otherTab, 'BM', 'ms')
 
   await name.fill('Siti Aminah')
-  const nameSaved = profileSaved(page)
+  const nameSaved = page.waitForResponse('**/api/v1/users/me/profile')
   await page.getByTestId('account-save').click()
   expect(await resultOf(nameSaved)).toMatchObject({ fullName: 'Siti Aminah', preferredLanguage: 'ms' })
   const updatedAccountLink = page.getByRole('banner').getByRole('link', { name: 'Account: Siti Aminah', exact: true })

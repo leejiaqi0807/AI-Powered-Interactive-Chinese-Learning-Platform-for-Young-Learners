@@ -7,7 +7,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 /**
- * An answer of a quiz question; {@code feedback} is what a learner who picks it reads in the quiz review (A3.19:
+ * An answer of a quiz question; {@code feedback} is what a learner who picks it reads in the quiz review (for example,
  * Noodles -> "That's 面"), optional.
  */
 public record QuizOptionRequest(

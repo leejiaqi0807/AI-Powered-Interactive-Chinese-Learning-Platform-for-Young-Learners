@@ -1,7 +1,7 @@
 <template>
   <div class="page-stack">
     <h1 class="sr-only">{{ t('nav.classes') }}</h1>
-    <!-- New class sits at the right end of the tab row, like New activity and Invite admin (A3.01). -->
+    <!-- New class sits at the right end of the tab row, like New activity and Invite admin. -->
     <AdminContentTabs :skip="filtered ? undefined : 'classes'">
       <button class="btn btn-primary" type="button" data-testid="admin-classes-new" @click="openNewClass">
         <IconGlyph name="plus" :size="16" />{{ t('adminClasses.newClass.title') }}

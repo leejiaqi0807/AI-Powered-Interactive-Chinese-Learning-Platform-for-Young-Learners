@@ -44,20 +44,20 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class AiGateway {
 
-    public static final String BLOCKED_INPUT_MESSAGE =
+    static final String BLOCKED_INPUT_MESSAGE =
             "This request was not sent to the AI helper because it may contain unsafe content. "
                     + "Please keep AI requests to Mandarin learning.";
 
     /** The platform's own check or the provider's rules held this answer back. Other questions are still answered. */
-    public static final String BLOCKED_OUTPUT_MESSAGE =
+    static final String BLOCKED_OUTPUT_MESSAGE =
             "The AI reply was withheld by the safety check. Please rephrase your Mandarin-learning question.";
 
     /** The provider answered, but not with something to show. It is working, so trying again at once is worth it. */
     private static final String INCOMPLETE_ANSWER_MESSAGE = "The AI answer came back incomplete. Please try again.";
 
-    public static final String BLOCKED_INPUT_LOG = "Blocked by the AI safety check before the provider call.";
+    static final String BLOCKED_INPUT_LOG = "Blocked by the AI safety check before the provider call.";
 
-    public static final String BLOCKED_OUTPUT_LOG = "AI reply withheld by the AI safety check.";
+    static final String BLOCKED_OUTPUT_LOG = "AI reply withheld by the AI safety check.";
 
     private static final String QUOTA_EXCEEDED_ERROR = "The user reached their own AI request limit.";
     private static final String INVALID_JSON_ERROR = "Provider response was not valid JSON.";

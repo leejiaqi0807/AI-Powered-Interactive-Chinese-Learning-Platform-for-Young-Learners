@@ -5,6 +5,7 @@ import { setAccessToken } from '@/api/http'
 import type { learnApi, xpApi } from '@/api/learn'
 import { receiveDataChange } from '@/composables/dataChanges'
 import { i18n } from '@/plugins/i18n'
+import { deferred } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
 import { learnPath, lessonResult, pathStop, today, xpResult } from '@/test/learnFixtures'
 import type { LearnPath, LessonResult, PathLevel, PathUnit } from '@/types/learn'
@@ -566,6 +567,23 @@ describe('StudentLearnPage (Learn level map)', () => {
     const wrapper = await mountPage()
 
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('Checkpoint passed: +10 XP.')
+  })
+
+  it('keeps the map on screen with a retry when a path refresh fails', async () => {
+    const wrapper = await mountPage()
+    const map = wrapper.get('.learn-path-scroll').element
+    api.path.mockRejectedValueOnce(new Error('offline'))
+    receiveDataChange()
+    await flushPromises()
+    expect(wrapper.get('.learn-path-scroll').element).toBe(map)
+    const latest = deferred<LearnPath>()
+    api.path.mockReturnValueOnce(latest.promise)
+    await wrapper.get('.data-notice button').trigger('click')
+    expect(wrapper.get('.learn-path-scroll').element).toBe(map)
+    latest.resolve(learnPath())
+    await flushPromises()
+    expect(wrapper.find('.data-notice').exists()).toBe(false)
+    expect(wrapper.get('.learn-path-scroll').element).toBe(map)
   })
 
   it('keeps today visible with a retry when a progress refresh fails', async () => {

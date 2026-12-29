@@ -48,7 +48,7 @@ describe('StudentFindClassesPage', () => {
     api.catalogueMembership.mockResolvedValue({ joinedCount: 2, plannedClassIds: [2, 5] })
     const wrapper = await mountPage()
 
-    // S10.04: the Find classes tab already counts the classes, so All has no count of its own.
+    // The Find classes tab already counts the classes, so All has no count of its own.
     expect(wrapper.findAll('.filter-chip').map((chip) => chip.text().replace(/\s+/g, ' '))).toEqual([
       'All',
       'Travel · 2',
@@ -79,6 +79,25 @@ describe('StudentFindClassesPage', () => {
     await wrapper.get('.state-panel a.btn-primary').trigger('click')
     await flushPromises()
     expect(wrapper.vm.$router.currentRoute.value.fullPath).toBe('/student/classes')
+  })
+
+  it('still says that every class was joined while a failed membership refresh is retried', async () => {
+    api.catalogueMembership
+      .mockResolvedValueOnce({ joinedCount: 2, plannedClassIds: [] })
+      .mockRejectedValueOnce(new Error('offline'))
+    const wrapper = await mountPage()
+    receiveDataChange('study')
+    await flushPromises()
+    expect(wrapper.text()).toContain('You have joined every class')
+
+    const updated = deferred<{ joinedCount: number; plannedClassIds: number[] }>()
+    api.catalogueMembership.mockReturnValueOnce(updated.promise)
+    await wrapper.get('.data-notice button').trigger('click')
+    expect(wrapper.text()).toContain('You have joined every class')
+    updated.resolve({ joinedCount: 3, plannedClassIds: [] })
+    await flushPromises()
+    expect(wrapper.find('.data-notice').exists()).toBe(false)
+    expect(wrapper.get('.route-tab-count').text()).toBe('3')
   })
 
   it('stops fetching personal catalogue pages when the account changes', async () => {

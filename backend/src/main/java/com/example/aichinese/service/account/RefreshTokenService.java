@@ -72,7 +72,9 @@ public class RefreshTokenService {
             if (now.isBefore(current.getRotatedAt().plus(ROTATION_GRACE_WINDOW))) {
                 // The first replacement stays valid too, as the browser may keep either cookie. Signing out or changing
                 // the password has ended the sign-in in the meantime when none of its tokens is active.
-                if (!AccountGuards.isAvailable(user) || !isSessionActive(userId, current.getFamilyId())) {
+                if (!AccountGuards.isAvailable(user)
+                        || !refreshTokenRepository.existsByUserIdAndFamilyIdAndRevokedAtIsNullAndExpiresAtAfter(
+                                userId, current.getFamilyId(), now)) {
                     throw unauthorizedRefresh();
                 }
                 return new RefreshSession(user,
@@ -110,13 +112,6 @@ public class RefreshTokenService {
     @Transactional
     public int endSession(User user, String sessionId) {
         return refreshTokenRepository.revokeActiveTokenFamilyOfUser(user.getId(), sessionId, LocalDateTime.now());
-    }
-
-    /** Whether the browser session an access token names is still signed in (not signed out, not expired). */
-    @Transactional(readOnly = true)
-    public boolean isSessionActive(Long userId, String sessionId) {
-        return refreshTokenRepository.existsByUserIdAndFamilyIdAndRevokedAtIsNullAndExpiresAtAfter(
-                userId, sessionId, LocalDateTime.now());
     }
 
     /** When the browser session started: the first token of its rotation chain; null once its tokens were removed. */

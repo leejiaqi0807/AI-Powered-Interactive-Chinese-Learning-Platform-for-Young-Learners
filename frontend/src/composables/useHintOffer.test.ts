@@ -14,8 +14,9 @@ describe('useHintOffer', () => {
   function offerHint() {
     const settings = ref(hintSettings())
     const itemKey = ref(1)
-    const { result } = withSetup(() => useHintOffer({ settings, itemKey, open: ref(true) }))
-    return { settings, itemKey, offered: result.offered }
+    const open = ref(true)
+    const { result } = withSetup(() => useHintOffer({ settings, itemKey, open }))
+    return { settings, itemKey, open, offered: result.offered }
   }
 
   it('waits for the delay, and again for the next item', async () => {
@@ -27,6 +28,21 @@ describe('useHintOffer', () => {
     itemKey.value = 2
     await nextTick()
     expect(offered.value).toBe(false)
+  })
+
+  it('stops waiting while no hint can be given, and starts again afterwards', async () => {
+    const { offered, open } = offerHint()
+    vi.advanceTimersByTime(10_000)
+    open.value = false
+    await nextTick()
+    vi.advanceTimersByTime(15_000)
+    expect(offered.value).toBe(false)
+    open.value = true
+    await nextTick()
+    vi.advanceTimersByTime(14_000)
+    expect(offered.value).toBe(false)
+    vi.advanceTimersByTime(1_000)
+    expect(offered.value).toBe(true)
   })
 
   it('keeps the offer when the same settings are read again, and follows a real change', async () => {

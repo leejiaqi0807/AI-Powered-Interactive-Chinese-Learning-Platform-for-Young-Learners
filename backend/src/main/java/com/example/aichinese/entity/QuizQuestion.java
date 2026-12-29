@@ -56,10 +56,10 @@ public class QuizQuestion extends BaseEntity {
     private String imageUrl;
 
     @Column(name = "points", nullable = false)
-    private Integer points = 1;
+    private Integer points;
 
     @Column(name = "sort_order", nullable = false)
-    private Integer sortOrder = 0;
+    private Integer sortOrder;
 
     /**
      * Added from the AI quiz draft and not checked yet: an admin keeps it as it is or edits it. A lesson is not

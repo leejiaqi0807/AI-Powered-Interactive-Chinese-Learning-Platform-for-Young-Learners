@@ -546,13 +546,15 @@ describe('AdminSupportPage', () => {
     supportApi.get
       .mockResolvedValueOnce(repliedTo(visitor, 'Your account is ready.', 'PENDING'))
       .mockResolvedValue(repliedTo(visitor, 'Your account is ready.', 'ACCEPTED'))
-    const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=42')
+    const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=42', { attachTo: document.body })
     expect(wrapper.text()).toContain('Waiting for email confirmation.')
     await buttonNamed(wrapper, 'Refresh delivery status').trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('Email accepted by the mail server.')
     expect(wrapper.text()).not.toContain('Waiting for email confirmation.')
     expect(supportApi.reply).not.toHaveBeenCalled()
+    // The button has gone with the outcome.
+    expect(document.activeElement).toBe(replyInput(wrapper).element)
   })
 
   it.each([
@@ -769,7 +771,7 @@ describe('AdminSupportPage', () => {
     ]
     supportApi.get.mockResolvedValue(detail)
     vi.spyOn(window, 'open').mockReturnValue(null)
-    const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
+    const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41', { attachTo: document.body })
     const buttons = wrapper.findAll('button.admin-support-attachment')
     await buttons[0]!.trigger('click')
     await buttons[1]!.trigger('click')
@@ -778,6 +780,8 @@ describe('AdminSupportPage', () => {
     first.reject(new Error('First download failed'))
     await flushPromises()
     expect(buttons.map((button) => button.attributes('aria-busy'))).toEqual(['false', 'true'])
+    // Disabled while it downloaded, the button dropped the focus.
+    expect(document.activeElement).toBe(buttons[0]!.element)
 
     i18n.global.locale.value = 'zh-CN'
     await flushPromises()
@@ -928,7 +932,7 @@ describe('AdminSupportPage', () => {
     expect(detail.find('a[href="/admin/users?user=90"]').exists()).toBe(true)
   })
 
-  it('waits for a reply before Send reply works, then confirms it by the request’s number (A1.03, A1.04)', async () => {
+  it('waits for a reply before Send reply works, then confirms it by the request’s number', async () => {
     supportApi.reply.mockResolvedValue(detailOf(summary({ status: 'ANSWERED' })))
     const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
     const send = () => wrapper.get('[data-testid="admin-support-send"]')
@@ -1125,13 +1129,17 @@ describe('AdminSupportPage', () => {
 
   it('keeps a visitor reply editable while mail is paused and checks availability without sending it', async () => {
     platformSettings.mockResolvedValueOnce(publicSettings({ emailDeliveryAvailable: false }))
-    const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=42')
+    const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=42', { attachTo: document.body })
     await replyInput(wrapper).setValue('First draft')
     const send = wrapper.get('[data-testid="admin-support-send"]')
     expect(send.attributes('disabled')).toBeDefined()
     expect(wrapper.get('[data-testid="admin-support-solve"]').text()).toBe('Solve without sending')
-    await wrapper.get('#support-email-paused button').trigger('click')
+    const check = wrapper.get<HTMLButtonElement>('#support-email-paused button')
+    check.element.focus()
+    await check.trigger('click')
     await flushPromises()
+    // The notice took its button with it.
+    expect(document.activeElement).toBe(replyInput(wrapper).element)
     expect(replyInput(wrapper).element.value).toBe('First draft')
     expect(send.attributes('disabled')).toBeUndefined()
     expect(supportApi.reply).not.toHaveBeenCalled()
@@ -1169,7 +1177,7 @@ describe('AdminSupportPage', () => {
     expect(supportApi.queue).toHaveBeenCalledTimes(reads + 1)
   })
 
-  it('speaks of a visitor by email and marks the request solved with Undo (A1.08)', async () => {
+  it('speaks of a visitor by email and marks the request solved with Undo', async () => {
     supportApi.solve.mockResolvedValue(solved(visitor))
     supportApi.reopen.mockResolvedValue(detailOf(visitor))
     const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=42')
@@ -1200,6 +1208,28 @@ describe('AdminSupportPage', () => {
     expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
     expect(replyInput(wrapper).element.value).toBe('')
     expect(supportApi.queue).toHaveBeenCalledTimes(3)
+  })
+
+  it('undoes a solve while the open request is being refreshed', async () => {
+    const closed = solved(summary())
+    closed.request.updatedAt = later
+    supportApi.solve.mockResolvedValue(closed)
+    supportApi.reopen.mockResolvedValue(detailOf(summary({ status: 'ANSWERED' })))
+    const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
+
+    await wrapper.get('[data-testid="admin-support-solve"]').trigger('click')
+    await flushPromises()
+    const refresh = deferred<SupportRequestDetail>()
+    supportApi.get.mockReturnValueOnce(refresh.promise)
+    await wrapper.get('[data-testid="admin-support-refresh"]').trigger('click')
+    await wrapper.get('[data-testid="toast"] .toast-action').trigger('click')
+    await flushPromises()
+    expect(supportApi.reopen).toHaveBeenCalledWith(41, later)
+
+    // The refresh was sent before the undo: its answer still has the request solved.
+    refresh.resolve(closed)
+    await flushPromises()
+    expect(wrapper.find('[data-testid="admin-support-reply"]').exists()).toBe(true)
   })
 
   it('undoes a solve without replacing another request opened since', async () => {

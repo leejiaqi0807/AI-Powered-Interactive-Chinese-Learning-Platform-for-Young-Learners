@@ -6,6 +6,7 @@ import { useRequestFailure } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import type { AnswerCheck, PracticeItemAnswer, PracticeResult, PracticeSet } from '@/types/learn'
 import { apiErrorStatus, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
+import { restoreFocusIfDropped } from '@/utils/focus'
 import { retryableSubmission } from '@/utils/retryableSubmission'
 
 /** The parent replaces a stale player with one recovery action for grades, hints and typing lookups. */
@@ -54,6 +55,7 @@ export function usePracticeRun(set: PracticeSet, t: (key: string) => string) {
 
   async function submit<T>(action: PracticeItemAnswer | 'result', call: () => Promise<T>): Promise<T | null> {
     if (locked.value || isStale()) return null
+    const pressed = document.activeElement
     state.value = 'busy'
     clearError()
     try {
@@ -68,6 +70,12 @@ export function usePracticeRun(set: PracticeSet, t: (key: string) => string) {
       if (isStale()) return null
       if (uncertain) unresolved.value = action
       failure.value = { reason }
+      // A disabled button loses the focus. Give it back for the retry.
+      if (pressed instanceof HTMLElement)
+        void restoreFocusIfDropped(
+          () => pressed,
+          () => !isStale(),
+        )
       return null
     } finally {
       if (busy.value) state.value = 'ready'

@@ -28,7 +28,7 @@
           :disabled="signingOut"
           :aria-busy="signingOut"
           data-testid="account-sign-out"
-          @click="signOut('/')"
+          @click="askToSignOut('/')"
         >
           <IconGlyph name="logout" :size="16" />
           {{ t('account.signOut') }}
@@ -143,7 +143,6 @@
                     ref="dailyGoalRetryButton"
                     class="btn btn-link"
                     type="button"
-                    :disabled="dailyGoalResource.loading.value"
                     data-testid="account-goal-retry"
                     @click="retryDailyGoal"
                   >
@@ -229,7 +228,7 @@
             :disabled="savingProfile || savingSummary || pendingBusy || !!hintCard?.saving"
             @saving="trackSave"
             @changed="onPasswordChanged"
-            @sign-in="signOut('/auth')"
+            @sign-in="askToSignOut('/auth')"
           />
 
           <section class="panel account-card" aria-labelledby="account-device-title">
@@ -254,7 +253,7 @@
                 :disabled="signingOut"
                 :aria-busy="signingOut"
                 data-testid="account-sign-out"
-                @click="profileChanged ? askToLeave(() => void signOut('/')) : signOut('/')"
+                @click="askToSignOut('/')"
               >
                 <IconGlyph name="logout" :size="16" />
                 {{ t('account.signOut') }}
@@ -515,20 +514,19 @@ const { leaveDialog, askToLeave, trackSave } = useEditorLeaveGuard(
   computed(() => profileChanged.value && auth.isAuthenticated),
 )
 const profileFeedback = computed(() => {
-  const { name, goal } = profileResult.value
-  if ((!name || name.status === 'saved') && (!goal || goal.status === 'saved')) return []
   const fields = [
-    [t('account.name'), name],
-    [t('common.dailyGoal'), goal],
+    [t('account.name'), profileResult.value.name, nameToSave.value],
+    [t('common.dailyGoal'), profileResult.value.goal, goalToSave.value],
   ] as const
-  return fields.flatMap(([field, result]) => {
-    if (!result) return []
-    return result.status === 'saved'
-      ? withRewards(t('account.fieldSaved', { field }), result.change)
-      : t(result.status === 'refused' ? 'account.fieldRefused' : 'account.fieldUnconfirmed', {
-          field,
-          detail: resolveApiError(result.reason),
-        })
+  // A refused change that was taken back leaves nothing to retry. An unconfirmed one still has to be saved.
+  if (!fields.some(([, result, toSave]) => result && result.status !== 'saved' && toSave !== null)) return []
+  return fields.flatMap(([field, result, toSave]) => {
+    if (result?.status === 'saved') return withRewards(t('account.fieldSaved', { field }), result.change)
+    if (!result || toSave === null) return []
+    return t(result.status === 'refused' ? 'account.fieldRefused' : 'account.fieldUnconfirmed', {
+      field,
+      detail: resolveApiError(result.reason),
+    })
   })
 })
 const { error: nameError, validate: checkName } = useFieldCheck(displayName, (name) =>
@@ -585,13 +583,23 @@ async function writeProfile(): Promise<boolean> {
     name: name === null ? undefined : fieldResult(nameResult, profileResult.value.name),
     goal: goal === null ? undefined : fieldResult(goalResult, profileResult.value.goal, change),
   }
-  const saved = !profileFeedback.value.length && !profileChanged.value
-  if (saved) showToast(withRewards(t('account.changesSaved'), change))
+  if (!profileChanged.value) {
+    const saved = [
+      name !== null && nameResult.status === 'fulfilled' && t('account.name'),
+      goal !== null && goalResult.status === 'fulfilled' && t('common.dailyGoal'),
+    ].filter(Boolean)
+    const refused = nameResult.status === 'rejected' || goalResult.status === 'rejected'
+    // Of two changes one can be refused and taken back before the answer: only the other was saved then.
+    if (saved.length) {
+      showToast(withRewards(refused ? t('account.fieldSaved', { field: saved[0] }) : t('account.changesSaved'), change))
+    }
+  }
   void restoreFocusIfDropped(
     () => [saveProfileButton.value, document.getElementById('account-name')],
     () => !isStale(),
   )
-  return saved
+  // A refused change may have been taken back meanwhile. Whoever is leaving then has nothing left to stay for.
+  return !profileChanged.value
 }
 
 // The admin's daily summary
@@ -696,8 +704,7 @@ async function changePendingEmail(action: 'resend' | 'cancel'): Promise<void> {
         : await accountOpsApi.cancelEmailChange(changeId)
     if (sessionEnded()) return
     setPendingChange(change)
-    if (!isUnmounted())
-      showToast(t(action === 'resend' ? 'account.emailLinkSentAgain' : 'account.emailChangeCancelled'))
+    showToast(t(action === 'resend' ? 'account.emailLinkSentAgain' : 'account.emailChangeCancelled'))
   } catch (reason) {
     if (sessionEnded()) return
     const latest =
@@ -706,9 +713,7 @@ async function changePendingEmail(action: 'resend' | 'cancel'): Promise<void> {
         : null
     if (sessionEnded()) return
     if (latest) setPendingChange(latest)
-    else if (action === 'resend' && hasServerMessage(reason, SERVER_MESSAGE.NO_PENDING_EMAIL_CHANGE)) {
-      setPendingChange(null)
-    }
+    else if (hasServerMessage(reason, SERVER_MESSAGE.NO_PENDING_EMAIL_CHANGE)) setPendingChange(null)
 
     if (isUnmounted()) return
     if (latest && !latest.pendingEmail) showToast({ text: t('account.noPendingEmailChange'), tone: 'info' })
@@ -738,6 +743,12 @@ async function signOut(destination: '/' | '/auth'): Promise<void> {
   } finally {
     if (!isUnmounted()) signingOut.value = false
   }
+}
+
+/** Signing out leaves the page too, so it asks first while the profile has unsaved changes. */
+async function askToSignOut(destination: '/' | '/auth'): Promise<void> {
+  if (profileChanged.value) askToLeave(() => void signOut(destination))
+  else await signOut(destination)
 }
 
 const deleteDialogOpen = ref(false)

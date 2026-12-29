@@ -70,6 +70,7 @@ describe('PublicClassDetailPage', () => {
       'Meeting Classmates',
       'Finding Places',
     ])
+    expect(inside.findAll('.pub-class-lesson .lucide-lock')).toHaveLength(2)
   })
 
   it('directs a signed-in learner to the class without assuming their membership', async () => {
@@ -77,6 +78,7 @@ describe('PublicClassDetailPage', () => {
     const wrapper = await mountClass(campusLife)
 
     expect(wrapper.get(LOCKED_NOTE).text()).toBe('Open the class to join or continue learning.')
+    expect(wrapper.find('.pub-class-lesson .lucide-lock').exists()).toBe(false)
   })
 
   it('returns visitors to the catalogue when there are no published lessons to preview', async () => {

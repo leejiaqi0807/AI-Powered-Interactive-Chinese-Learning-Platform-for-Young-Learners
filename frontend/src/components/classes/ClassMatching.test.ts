@@ -84,7 +84,7 @@ describe('ClassMatching', () => {
     const wrapper = mountMatching()
     api.checkMatching.mockResolvedValueOnce(BOTH_WRONG)
     await pair(wrapper, 1, 'dad')
-    // S11.08: no Check button; nothing is sent before the board is full.
+    // No Check button; nothing is sent before the board is full.
     expect(wrapper.find('[data-testid="activity-finish"]').exists()).toBe(false)
     expect(api.checkMatching).not.toHaveBeenCalled()
     await pair(wrapper, 2, 'mum')
@@ -237,7 +237,7 @@ describe('ClassMatching', () => {
     expect(card.text()).toContain('SparkBot hint')
     expect(card.text()).toContain('妈妈 means “mum”.')
     expect(card.text()).toContain('AI can make mistakes.')
-    // S11.12: a plain footnote; a link would leave the activity.
+    // A plain footnote; a link would leave the activity.
     const footnote = card.get('[data-testid="class-hint-settings"]')
     expect(footnote.text()).toBe('You can change hints in Account.')
     expect(footnote.element.tagName).toBe('P')

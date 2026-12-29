@@ -1,3 +1,5 @@
+import type { Locator } from '@playwright/test'
+
 import { E2E_ACCOUNTS } from './accounts'
 import { expect, requiredAttribute, saveAndWait, signIn, test } from './support'
 
@@ -20,6 +22,12 @@ test('learner preferences persist, daily XP is shared with Practice and unit gui
   await page.reload()
   await expect(goal).toHaveAttribute('aria-pressed', 'true')
   await expect(hints.locator('[aria-pressed=true]')).toHaveText(next)
+  // Windows high contrast replaces the page's own colours. The chosen option must still stand out by its fill.
+  await page.emulateMedia({ forcedColors: 'active' })
+  const fill = (option: Locator) =>
+    option.evaluate((node) => node.ownerDocument.defaultView!.getComputedStyle(node).backgroundColor)
+  expect(await fill(goal)).not.toBe(await fill(page.getByTestId('account-goal-20')))
+  await page.emulateMedia({ forcedColors: 'none' })
   await page.goto('/student/practice/revision')
   await expect(page.getByTestId('daily-goal')).toContainText(/\/\s*10 XP/)
   await page.goto('/student/learn')
@@ -76,9 +84,7 @@ test('administrator preferences, public AI notice and hint rules are saved indep
   const notice = page.getByLabel(/^AI notice text/)
   const text = 'Check translations and pronunciation with a teacher.'
   await notice.fill(text)
-  const save = page.locator('.admin-ai-save')
-  await save.click()
-  await expect(save).toHaveAttribute('aria-busy', 'false')
+  await saveAndWait(page.locator('.admin-ai-save'))
   const select = page.locator('tr[data-testid^=hint-rule-] select').nth(1)
   const limit = (await select.inputValue()) === '3' ? '4' : '3'
   await select.selectOption(limit)

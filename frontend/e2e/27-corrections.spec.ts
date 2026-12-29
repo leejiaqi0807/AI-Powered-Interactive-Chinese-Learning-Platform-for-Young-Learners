@@ -18,6 +18,7 @@ import {
   signIn,
   signOut,
   test,
+  toast,
 } from './support'
 
 /** Registers a learner and takes them through the setup to Home with an everyday plan at their own level. */
@@ -51,8 +52,7 @@ async function startPlan(
 async function finishUnit(request: APIRequestContext, headers: Record<string, string>, unitNumber: number) {
   const { levels } = await resultOf<LearnPath>(request.get(API_BASE_URL + '/students/learn/path', { headers }))
   const unit = levels.flatMap((level) => level.units).find((item) => item.number === unitNumber)
-  if (!unit) throw new Error(`Missing learning path unit ${unitNumber}`)
-  for (const stop of unit.lessons) {
+  for (const stop of requireFixture(unit, `learning path unit ${unitNumber}`).lessons) {
     await skipLessonQuestions(request, headers, stop.id)
   }
 }
@@ -79,7 +79,7 @@ test('a wrong answer in a taken quiz is corrected in a copy that takes the place
   await page.getByTestId('copy-lesson').click()
   await expect(page).toHaveURL((url) => url.pathname.endsWith('/quiz') && !url.pathname.startsWith(original + '/'))
   const copy = await numberIn(new URL(page.url()).pathname, /lessons\/(\d+)\/quiz$/)
-  await expect(page.getByRole('status').filter({ hasText: 'Copied as a draft.' })).toBeVisible()
+  await expect(toast(page, 'Copied as a draft.')).toBeVisible()
   await expect(page.getByTestId('quiz-question')).toHaveCount(5)
 
   await page.getByRole('button', { name: 'Edit question 1', exact: true }).click()

@@ -20,12 +20,12 @@ function learnersStarted(t: Translate, unit: AdminUnitRow): string[] {
   return [t('adminLearning.learnersStarted', { count: formatNumber(unit.studentsStarted) }, unit.studentsStarted)]
 }
 
-/** A unit row of the Learning path (A4.01): "7 lessons + bonus chest · 8 learners started". */
+/** A unit row of the Learning path: "7 lessons + bonus chest · 8 learners started". */
 export function unitRowMeta(t: Translate, unit: AdminUnitRow): string {
   return [unitLessonsLabel(t, unit), ...learnersStarted(t, unit)].join(' · ')
 }
 
-/** The unit drawer's line under its title (A4.02): "HSK 1 · 8 learners started · Published". */
+/** The unit drawer's line under its title: "HSK 1 · 8 learners started · Published". */
 export function unitDrawerMeta(t: Translate, unit: AdminUnitRow): string {
   return [t('hsk.number', { level: unit.hskLevel }), ...learnersStarted(t, unit), t(STATUS_KEYS[unit.status])].join(
     ' · ',

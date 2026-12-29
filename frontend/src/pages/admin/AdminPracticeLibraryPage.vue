@@ -100,7 +100,7 @@
                 <td><StatusPill :label="t(STATUS_KEYS[row.status])" :tone="contentStatusTone(row.status)" /></td>
                 <td class="admin-cell-date">{{ formatShortDate(row.updatedAt) }}</td>
                 <td class="col-actions">
-                  <!-- An archived set is brought back from its row (A4.14, A4.19); every other row opens. -->
+                  <!-- An archived set is brought back from its row; every other row opens. -->
                   <button
                     v-if="row.status === 'ARCHIVED'"
                     class="btn btn-secondary btn-sm"
@@ -384,8 +384,6 @@ const saveSet: typeof adminLearningApi.savePracticeSet = async (type, id, payloa
   const session = editor.value
   if (!session) throw new Error('The practice editor is closed.')
   const { sessionEnded } = captureSession()
-  const key = id === null ? null : setKeyString({ type, id })
-  if (key !== null) busyKeys.add(key)
   try {
     const set =
       session.existing === null
@@ -400,7 +398,6 @@ const saveSet: typeof adminLearningApi.savePracticeSet = async (type, id, payloa
     if (sessionEnded()) return set
     if (id === null) void reloadAfterCreation()
     else void library.reload()
-    if (!isUnmounted() && inDrawer(set)) details.replace(set)
     return set
   } catch (reason) {
     const conflict = id !== null && apiErrorStatus(reason) === 409
@@ -409,8 +406,6 @@ const saveSet: typeof adminLearningApi.savePracticeSet = async (type, id, payloa
       if (id === null && isUnmounted()) void reloadAfterCreation()
     }
     throw reason
-  } finally {
-    if (key !== null) busyKeys.delete(key)
   }
 }
 
@@ -436,7 +431,7 @@ function setKeyString(set: SetKey): string {
   return `${set.type}:${set.id}`
 }
 
-/** What became of the set, as its toast says it (A4.13, A4.14, A4.18, A4.19). */
+/** What became of the set, as its toast says it. */
 function outcome(action: PracticeSetAction, set: AdminPracticeSetDetail): string {
   const title = set.title
   switch (action) {

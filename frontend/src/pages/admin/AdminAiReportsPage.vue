@@ -286,7 +286,7 @@ const { items, displayedPage, totalPages, goToPage } = useServerPage(reportsReso
   onPageChange: () => syncQuery({ query: { ...route.query, page: pageQuery(page.value) } }),
 })
 // The queue has no filter. Its page follows the address: "Reports" in the menu opens the first one again.
-usePageFilters([], page, reportsResource, { keys: [], restore: () => undefined, onEdit: () => undefined })
+usePageFilters([], page, reportsResource)
 const detailPanel = ref<HTMLElement | null>(null)
 const linkedId = computed(() => (route.name === 'admin-ai-reports' ? parseRecordId(route.query.report) : null))
 const selectedId = ref<number | null>(null)
@@ -327,15 +327,14 @@ const selected = computed(() => {
 const snapshotLabels = computed(
   () => (selected.value && SNAPSHOT_LABELS[selected.value.featureKey]) ?? DEFAULT_SNAPSHOT_LABELS,
 )
-/** Who decided a reviewed report, with the time when it is known: "Resolved by Olivia · 18 May, 2:00 PM". */
+/** Who decided a reviewed report, and when: "Resolved by Olivia · 18 May, 2:00 PM". */
 const decisionLine = computed(() => {
   const report = selected.value
-  if (!report) return ''
-  const resolved = report.status === 'RESOLVED'
-  const name = report.reviewerName ?? t('roles.ADMIN')
-  return report.reviewedAt
-    ? t(resolved ? 'adminAi.resolvedBy' : 'adminAi.dismissedBy', { name, time: formatDateTime(report.reviewedAt) })
-    : t(resolved ? 'adminAi.resolvedByNoTime' : 'adminAi.dismissedByNoTime', { name })
+  if (!report?.reviewedAt) return ''
+  return t(report.status === 'RESOLVED' ? 'adminAi.resolvedBy' : 'adminAi.dismissedBy', {
+    name: report.reviewerName ?? t('roles.ADMIN'),
+    time: formatDateTime(report.reviewedAt),
+  })
 })
 const {
   draft: note,

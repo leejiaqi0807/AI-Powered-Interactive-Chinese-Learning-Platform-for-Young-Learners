@@ -6,8 +6,6 @@ import java.util.List;
 import java.util.Objects;
 
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Transactional;
 
 import com.example.aichinese.entity.Flashcard;
 import com.example.aichinese.entity.Lesson;
@@ -45,7 +43,7 @@ import lombok.RequiredArgsConstructor;
  * publishing takes the class write lock to serialize with in-flight learner submits); changed questions of any
  * other quiz invalidate only their own saved answers. Corrections that such an attempt has overtaken stay in the
  * working copy until a new draft of the lesson takes them over or the admin discards them. A working copy only
- * adds or edits activities and the quiz.
+ * adds or edits activities and the quiz. Callers hold the class lock in their own transaction.
  */
 @Service
 @RequiredArgsConstructor
@@ -67,14 +65,12 @@ public class LessonRevisionService {
     private final VideoProgressRepository videoProgressRepository;
     private final FileStorageService fileStorage;
 
-    /** Creates the first working copy of a published lesson under the editor's class lock. */
-    @Transactional
+    /** Creates the first working copy of a published lesson. */
     Lesson createRevision(Lesson lesson) {
         return copyLesson(lesson, lesson, lesson.getUnitPosition());
     }
 
     /** A new draft lesson of the same unit with the content of {@code lesson} (a lesson or its working copy). */
-    @Transactional
     Lesson copyAsDraft(Lesson lesson, int unitPosition) {
         return copyLesson(lesson, null, unitPosition);
     }
@@ -172,7 +168,6 @@ public class LessonRevisionService {
      * Publishes the unpublished changes of a lesson: applies its working copy to it, then deletes the copy, unless it
      * holds question corrections that cannot go live.
      */
-    @Transactional(isolation = Isolation.READ_COMMITTED)
     Applied applyRevision(LessonSteps steps) {
         Lesson revision = steps.lesson();
         Lesson lesson = revision.getRevisionOf();
@@ -342,8 +337,7 @@ public class LessonRevisionService {
      * Deletes a lesson that learners never saw (a working copy, or a lesson of a deleted draft class) with every part of it.
      * Quizzes and activities that were moved to another lesson are no longer found here.
      */
-    @Transactional
-    public void deleteLessonTree(Lesson lesson) {
+    void deleteLessonTree(Lesson lesson) {
         keyPhraseRepository.deleteByLessonId(lesson.getId());
         removeDraftVideos(lesson);
         for (LessonActivity activity : content.activities(lesson.getId())) {

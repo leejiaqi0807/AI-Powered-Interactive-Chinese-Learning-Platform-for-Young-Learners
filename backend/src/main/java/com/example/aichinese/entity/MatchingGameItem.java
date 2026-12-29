@@ -31,5 +31,5 @@ public class MatchingGameItem extends BaseEntity {
     private String pinyin;
 
     @Column(name = "sort_order", nullable = false)
-    private Integer sortOrder = 0;
+    private Integer sortOrder;
 }

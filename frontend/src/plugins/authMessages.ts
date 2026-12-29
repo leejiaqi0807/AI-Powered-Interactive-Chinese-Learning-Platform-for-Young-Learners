@@ -28,6 +28,7 @@ export const authMessages = {
     errorSummary: 'Check the highlighted field. | Check the highlighted fields.',
     emailTaken: 'This email is already registered. Sign in or use another email.',
     passwordRequired: 'Enter a password.',
+    confirmPasswordRequired: 'Enter the password again.',
     consentRequired: 'Tick the box to create your account.',
     registerUnconfirmed:
       'We couldn’t confirm whether your account was created. Try signing in with {email} and the password you entered, or try creating the account again.',
@@ -62,6 +63,7 @@ export const authMessages = {
     errorSummary: 'Betulkan medan yang ditandakan.',
     emailTaken: 'E-mel ini sudah didaftarkan. Log masuk atau gunakan e-mel lain.',
     passwordRequired: 'Masukkan kata laluan.',
+    confirmPasswordRequired: 'Masukkan kata laluan sekali lagi.',
     consentRequired: 'Tandakan kotak ini untuk mencipta akaun anda.',
     registerUnconfirmed:
       'Kami belum dapat mengesahkan sama ada akaun anda telah dicipta. Cuba log masuk dengan {email} dan kata laluan yang anda masukkan, atau cuba cipta akaun sekali lagi.',
@@ -95,6 +97,7 @@ export const authMessages = {
     errorSummary: '请修改标出的项目。',
     emailTaken: '该邮箱已注册。请登录或使用其他邮箱。',
     passwordRequired: '请输入密码。',
+    confirmPasswordRequired: '请再次输入密码。',
     consentRequired: '请勾选此项以创建账号。',
     registerUnconfirmed: '暂时无法确认账号是否已创建。你可以使用 {email} 和刚才填写的密码登录，也可以重新提交注册。',
     registerFailed: '账号未创建，请重试。',

@@ -221,11 +221,11 @@ final class PracticeSetContent {
                         typingWord("Two (of something)", "两", "liǎng", "量 亮 凉"))),
                 set(PracticeType.TYPING, "Food", SCAFFOLDED, 1, List.of(
                         typingWord("Tea", "茶", "chá", "查 差 叉"),
-                        typingWord("Rice", "米饭", "mǐfàn", "米 迷饭 米范"),
+                        typingWord("Rice", "米饭", "mǐfàn", "迷饭 米范 米反"),
                         typingWord("Water", "水", "shuǐ", "谁 睡 税"),
                         typingWord("Menu", "菜单", "càidān", "菜 才单 彩单"),
                         typingWord("Coffee", "咖啡", "kāfēi", "卡飞 咖 卡"),
-                        typingWord("Noodles", "面条", "miàntiáo", "面 免条 棉条"))),
+                        typingWord("Noodles", "面条", "miàntiáo", "免条 棉条 面跳"))),
                 set(PracticeType.TYPING, "Campus", SCAFFOLDED, 2, List.of(
                         typingWord("Library", "图书馆", "túshūguǎn", "图书 涂书馆 图"),
                         typingWord("Canteen", "食堂", "shítáng", "实堂 食 时堂"),

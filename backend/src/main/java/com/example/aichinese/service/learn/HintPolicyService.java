@@ -42,7 +42,7 @@ import lombok.RequiredArgsConstructor;
 /**
  * Hints by level: how long a student is stuck before a hint is offered and how many a set may use. The admin edits one
  * rule per level on AI Settings ({@code student_hint_policy}); a student's level is the one their learning plan placed
- * them at, so beginners get fuller and earlier hints. A hint is one step (A5.05): how much it says follows the level,
+ * them at, so beginners get fuller and earlier hints. A hint is one step: how much it says follows the level,
  * not a setting. Level checks and AI Helper stories never have hints.
  */
 @Service
@@ -57,7 +57,7 @@ public class HintPolicyService {
             new HintPolicyDto.Level("HSK3", 45, 1));
     private static final List<String> TIERS = DEFAULT_LEVELS.stream().map(HintPolicyDto.Level::tier).toList();
     /**
-     * How far down an item's ladder ({@link HintBuilder}) a level's one hint reaches (A5.05 "What a hint gives"): HSK 1
+     * How far down an item's ladder ({@link HintBuilder}) a level's one hint reaches: HSK 1
      * rules out an answer and gives the clue; HSK 2 and HSK 3 get the first nudge only.
      */
     private static final Map<String, Integer> HINT_DEPTH = Map.of("HSK1", 2, "HSK2", 1, "HSK3", 1);

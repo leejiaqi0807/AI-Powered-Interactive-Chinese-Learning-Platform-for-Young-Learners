@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test'
 
 import type { PracticeResult, PracticeSet, RevisionSession } from '../src/types/learn'
-import { GOAL_BONUS_XP, passRankUp, sidebarStatus, signInAmira } from './studentSupport'
+import { GOAL_BONUS_XP, passRankUp, selectPracticeSet, sidebarStatus, signInAmira } from './studentSupport'
 import {
   CONNECTION_RESET,
   deliverTwice,
@@ -13,8 +13,8 @@ import {
   requiredAttribute,
   requireFixture,
   resultOf,
+  saveLanguage,
   sidebar,
-  switchLanguage,
   test,
   vary,
 } from './support'
@@ -59,7 +59,7 @@ test.describe('Practice', () => {
     await sidebar(page)
       .getByRole('link', { name: /^Practice/ })
       .click()
-    // Practice has no hub: its first tab opens, under the seven tabs (six activities and Revision). No Quizzes.
+    // Practice has no hub: its first tab opens, under the seven tabs (six activities and Revision).
     await expect(page).toHaveURL(/\/student\/practice\/flashcards$/)
     await expect(page.getByRole('heading', { name: 'Practice', level: 1 })).toBeAttached()
     await expect(activities(page).getByRole('link')).toHaveText([
@@ -204,12 +204,6 @@ test.describe('Practice', () => {
     await expect(page.getByRole('link', { name: 'Next set: Greetings' })).toBeVisible()
   })
 
-  async function selectPracticeSet(page: Page, title: string): Promise<void> {
-    const sets = page.getByRole('navigation', { name: 'Practice sets' })
-    await sets.getByRole('searchbox').fill(title)
-    await sets.getByRole('link', { name: new RegExp('^' + title) }).click()
-  }
-
   async function pairWords(page: Page, pairs: [string, string][]): Promise<void> {
     const words = page.getByRole('list', { name: 'Words' })
     const meanings = page.getByRole('list', { name: 'Meanings' })
@@ -305,16 +299,12 @@ test.describe('Practice', () => {
     await tab.click()
     await expect(page).toHaveTitle('Revision | MandarinSpark')
     const count = await numberIn(tab.innerText(), /(\d+)/)
-    for (const [language, title] of [
-      ['中文', '复习'],
-      ['BM', 'Ulang kaji'],
-      ['EN', 'Revision'],
+    for (const [label, language, title] of [
+      ['中文', 'zh-CN', '复习'],
+      ['BM', 'ms', 'Ulang kaji'],
+      ['EN', 'en', 'Revision'],
     ] as const) {
-      const saved = page.waitForResponse(
-        (response) => response.url().endsWith('/api/v1/users/me/profile') && response.request().method() === 'PUT',
-      )
-      await switchLanguage(page, language)
-      expect((await saved).ok()).toBe(true)
+      await saveLanguage(page, label, language)
       await expect(page).toHaveTitle(`${title} | MandarinSpark`)
       await expect(page.getByRole('heading', { level: 1, name: title, exact: true })).toBeAttached()
       await expect(tab).toHaveText(new RegExp(`^${title}\\s*${count}$`))

@@ -62,7 +62,13 @@
 
       <DataNotice v-if="detailsConflict" :error="actionError ?? t('adminClasses.details.conflict')">
         <template #actions>
-          <button type="button" class="btn btn-secondary btn-sm" :disabled="saving" @click="reviewSavedDetails">
+          <button
+            ref="reviewSavedButton"
+            type="button"
+            class="btn btn-secondary btn-sm"
+            :disabled="saving"
+            @click="reviewSavedDetails"
+          >
             {{ t('adminClasses.details.reviewSaved') }}
           </button>
         </template>
@@ -338,7 +344,7 @@ const editable = computed(() => page.value !== null && page.value.status !== 'AR
 
 /**
  * "Study or exchange · 5 lessons · 12 learners joined"; a class without lessons yet shows its theme alone, and a draft not
- * given a theme yet says so (A3.47). Nobody can join a draft.
+ * given a theme yet says so. Nobody can join a draft.
  */
 const meta = computed(() => {
   const current = page.value
@@ -377,6 +383,7 @@ const tabs = computed<RouteTab[]>(() => [
 const formId = useId()
 const detailsFields = ref<InstanceType<typeof ClassDetailsFields> | null>(null)
 const saveDetailsButton = ref<HTMLButtonElement | null>(null)
+const reviewSavedButton = ref<HTMLButtonElement | null>(null)
 const archiveClassButton = ref<HTMLButtonElement | null>(null)
 const publishClassButton = ref<HTMLButtonElement | null>(null)
 const deleteClassButton = ref<HTMLButtonElement | null>(null)
@@ -423,6 +430,12 @@ watch(page, (current, previous) => {
   }
 })
 
+/** A details conflict has its own review. */
+function overtakenElsewhere(reason: unknown): boolean {
+  const status = apiErrorStatus(reason)
+  return status === 404 || (status === 409 && !detailsConflict.value)
+}
+
 /** The class a write answered with, on the page; the details typed but not saved stay in the form. */
 function showPage(next: AdminClassPage): void {
   if (next.id !== classId.value) return
@@ -440,13 +453,25 @@ function requireClassReview(): void {
   actionFailure.value = { reason: null, fallback: () => t('adminClasses.page.classChanged') }
 }
 
-/** A 409 on an unchanged class has a specific reason. Keep that error in the dialog. */
+/**
+ * Reads the class again after a refusal. True when it was changed elsewhere, and the page shows and says that; a 409 on
+ * an unchanged class has a specific reason, which stays where it is. A class deleted elsewhere leaves nothing to act on:
+ * the page says so, unless it still holds typed details that the admin may want to copy.
+ */
 async function showLatest(): Promise<boolean> {
   const id = classId.value
   if (id === null) return false
   const isCurrent = guardClass()
-  const latest = await adminClassesApi.classPage(id).catch(() => null)
-  if (!latest || !isCurrent() || latest.updatedAt === page.value?.updatedAt) return false
+  let latest: AdminClassPage
+  try {
+    latest = await adminClassesApi.classPage(id)
+  } catch (reason) {
+    if (!isCurrent() || apiErrorStatus(reason) !== 404 || detailsDirty.value) return false
+    dialog.value = null
+    await resource.clearAndReload()
+    return true
+  }
+  if (!isCurrent() || latest.updatedAt === page.value?.updatedAt) return false
   showPage(latest)
   requireClassReview()
   return true
@@ -504,7 +529,7 @@ async function run(
     return isCurrent()
   } catch (reason) {
     if (!isCurrent()) return false
-    if (apiErrorStatus(reason) === 409 && !detailsConflict.value && (await showLatest())) return false
+    if (overtakenElsewhere(reason) && (await showLatest())) return false
     if (!isCurrent()) return false
     const failure = fromDialog && dialog.value !== null ? dialogFailure : actionFailure
     failure.value = { reason, fallback: () => t(errorKey) }
@@ -538,6 +563,7 @@ async function writeDetails(id: number, isCurrent: () => boolean, expectedUpdate
 }
 
 async function reviewSavedDetails(): Promise<void> {
+  const canRestoreFocus = guardClass()
   await run('adminClasses.details.error', async ({ id }, isCurrent) => {
     const latest = await adminClassesApi.classPage(id)
     if (!isCurrent()) return
@@ -554,9 +580,10 @@ async function reviewSavedDetails(): Promise<void> {
       bestAfterUnit: merged('bestAfterUnit'),
     }
   })
+  void restoreFocusIfDropped(() => [reviewSavedButton.value, () => detailsFields.value?.focusTitle()], canRestoreFocus)
 }
 
-/** Saved at once, also on a published class: learners see the new details right away (X1.01). */
+/** Saved at once, also on a published class: learners see the new details right away. */
 async function saveDetails(): Promise<void> {
   if (!editable.value || saving.value || detailsConflict.value || !detailsDirty.value) return
   if (!validateTitle()) {
@@ -575,7 +602,7 @@ async function saveDetails(): Promise<void> {
 
 // Publish, archive, restore, delete
 
-/** What the publish dialog confirms (the format of a lesson's publish checklist, A3.33). */
+/** What the publish dialog confirms (the format of a lesson's publish checklist). */
 const publishChecklist = computed(() => {
   const units = page.value?.units ?? []
   const lessons = units.flatMap((unit) => unit.lessons)
@@ -623,7 +650,7 @@ async function changeStatus(action: 'publish' | 'archive'): Promise<void> {
 }
 
 /**
- * Restoring is undone by archiving again, so it runs at once (X1.14). The class comes back published; one archived
+ * Restoring is undone by archiving again, so it runs at once. The class comes back published; one archived
  * as a draft before classes were authored here comes back a draft, and the toast says which.
  */
 async function restore(): Promise<void> {

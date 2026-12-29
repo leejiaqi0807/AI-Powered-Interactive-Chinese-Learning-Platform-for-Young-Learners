@@ -200,8 +200,7 @@ function restoreActionFocus(started: number): Promise<void> {
   return restoreFocusIfDropped(
     () =>
       actionsRef.value?.querySelector<HTMLElement>('button:not(:disabled)') ??
-      actionsRef.value?.querySelector<HTMLElement>('a.btn-primary[href]') ??
-      actionsRef.value?.querySelector<HTMLElement>('a[href]'),
+      actionsRef.value?.querySelector<HTMLElement>('a.btn-primary[href]'),
     () => started === visit,
   )
 }

@@ -218,7 +218,7 @@ describe('StudentHomePage', () => {
     expect(todayPlan.get('h2').text()).toBe('Daily goal')
     expect(todayPlan.text()).toContain('20 / 30 XP')
     expect(todayPlan.text()).toContain('Review 6 items')
-    // S3.01: where the review is, about half a minute a mistake, and what it pays.
+    // Where the review is, about half a minute a mistake, and what it pays.
     expect(todayPlan.text()).toContain('Practice · 3 min · First item cleared each day earns +10 XP')
     expect(todayPlan.text()).toContain('Talk with Xiaomei')
     expect(todayPlan.text()).not.toContain('Live')
@@ -402,7 +402,7 @@ describe('StudentHomePage', () => {
     const { wrapper } = await mountPage()
 
     expect(wrapper.get('h1').text()).toBe('Welcome to MandarinSpark, Amira')
-    // The same strip as any other day (S3.03), and no goal card in the rail.
+    // The same strip as any other day, and no goal card in the rail.
     const goal = wrapper.get('.home-strip[data-testid="home-goal"]')
     expect(goal.text()).toContain('Travel to Shanghai · by Sat 18 Jul')
     expect(goal.get('[data-testid="home-goal-status"]').text()).toBe('Week 1 of 9 · just started')
@@ -490,7 +490,7 @@ describe('StudentHomePage', () => {
 
     const build = wrapper.get('[data-testid="home-build"]')
     expect(build.text()).toContain('Build your learning plan')
-    // No duration: the three minutes are the whole setup, not the level check (S3.04).
+    // No duration: the three minutes are the whole setup, not the level check.
     expect(build.text()).toContain('Tell us your goal and choose your Mandarin level.')
     expect(build.text()).not.toContain('minutes')
     expect(wrapper.get('[data-testid="home-next"]').text()).toContain('Start here · Learn · Unit 1')

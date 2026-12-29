@@ -34,7 +34,7 @@ import com.example.aichinese.support.ApiIntegrationTest;
 import tools.jackson.databind.JsonNode;
 
 /**
- * What Talk with Xiaomei remembers, through the API with the AI provider off (S7.14, S7.15): the summary lists the goal of
+ * What Talk with Xiaomei remembers, through the API with the AI provider off: the summary lists the goal of
  * the learner's plan also when SparkBot cannot write the rest, "Forget" takes a note away at once and its Undo brings it
  * back while the Undo window lasts, the plan's goal follows a new goal, and nobody reaches another learner's notes.
  * {@code AiProviderIntegrationTests} covers the facts SparkBot finds in a chat.

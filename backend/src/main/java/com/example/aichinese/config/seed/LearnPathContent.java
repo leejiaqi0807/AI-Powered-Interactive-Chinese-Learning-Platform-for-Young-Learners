@@ -78,7 +78,6 @@ final class LearnPathContent {
             int level,
             String title,
             String titleZh,
-            int hsk,
             String icon,
             PublishStatus status,
             List<Phrase> phrases,
@@ -98,7 +97,7 @@ final class LearnPathContent {
     // Level 1 · Beginner 1 · HSK 1 basics
 
     private static UnitSpec unit1() {
-        return new UnitSpec(1, 1, "Pinyin and tones", "拼音", 1, "hand", PublishStatus.PUBLISHED,
+        return new UnitSpec(1, 1, "Pinyin and tones", "拼音", "hand", PublishStatus.PUBLISHED,
                 List.of(
                         p("妈", "mā", "First tone · high and level"),
                         p("麻", "má", "Second tone · rising"),
@@ -157,7 +156,7 @@ final class LearnPathContent {
     }
 
     private static UnitSpec unit2() {
-        return new UnitSpec(2, 1, "Characters and first words", "汉字", 1, "classes", PublishStatus.PUBLISHED,
+        return new UnitSpec(2, 1, "Characters and first words", "汉字", "classes", PublishStatus.PUBLISHED,
                 List.of(
                         p("你好", "nǐ hǎo", "hello"),
                         p("谢谢", "xièxie", "thank you"),
@@ -203,7 +202,7 @@ final class LearnPathContent {
     }
 
     private static UnitSpec unit3() {
-        return new UnitSpec(3, 1, "First sentences", "是 不 吗", 1, "map", PublishStatus.PUBLISHED,
+        return new UnitSpec(3, 1, "First sentences", "是 不 吗", "map", PublishStatus.PUBLISHED,
                 List.of(
                         p("我是学生。", "wǒ shì xuésheng.", "I am a student."),
                         p("我叫 Amira。", "wǒ jiào Amira.", "My name is Amira."),
@@ -276,7 +275,7 @@ final class LearnPathContent {
     }
 
     private static UnitSpec unit4() {
-        return new UnitSpec(4, 1, "Questions and counting", "什么 个", 1, "calendar", PublishStatus.PUBLISHED,
+        return new UnitSpec(4, 1, "Questions and counting", "什么 个", "calendar", PublishStatus.PUBLISHED,
                 List.of(
                         p("我很忙。", "wǒ hěn máng.", "I'm busy."),
                         p("你叫什么名字？", "nǐ jiào shénme míngzi?", "What's your name?"),
@@ -337,7 +336,7 @@ final class LearnPathContent {
     // Level 2 · Beginner 2 · HSK 2 basics
 
     private static UnitSpec unit5() {
-        return new UnitSpec(5, 2, "Time and completed actions", "了 以后", 2, "calendar", PublishStatus.PUBLISHED,
+        return new UnitSpec(5, 2, "Time and completed actions", "了 以后", "calendar", PublishStatus.PUBLISHED,
                 List.of(
                         p("我昨天去了学校。", "wǒ zuótiān qù le xuéxiào.", "I went to school yesterday."),
                         p("我吃了饭。", "wǒ chī le fàn.", "I ate."),
@@ -379,7 +378,7 @@ final class LearnPathContent {
     }
 
     private static UnitSpec unit6() {
-        return new UnitSpec(6, 2, "Comparing", "比 更 最", 2, "shopping", PublishStatus.PUBLISHED,
+        return new UnitSpec(6, 2, "Comparing", "比 更 最", "shopping", PublishStatus.PUBLISHED,
                 List.of(
                         p("今天比昨天忙。", "jīntiān bǐ zuótiān máng.", "Today is busier than yesterday."),
                         p("这个更好。", "zhège gèng hǎo.", "This one is even better."),
@@ -421,7 +420,7 @@ final class LearnPathContent {
     }
 
     private static UnitSpec unit7() {
-        return new UnitSpec(7, 2, "Actions and experience", "正在 过", 2, "briefcase", PublishStatus.DRAFT,
+        return new UnitSpec(7, 2, "Actions and experience", "正在 过", "briefcase", PublishStatus.DRAFT,
                 List.of(
                         p("我正在吃饭。", "wǒ zhèngzài chīfàn.", "I'm eating."),
                         p("我去过上海。", "wǒ qùguo Shànghǎi.", "I have been to Shanghai."),
@@ -462,7 +461,7 @@ final class LearnPathContent {
     }
 
     private static UnitSpec unit8() {
-        return new UnitSpec(8, 2, "Abilities and reasons", "会 能 因为", 2, "globe", PublishStatus.DRAFT,
+        return new UnitSpec(8, 2, "Abilities and reasons", "会 能 因为", "globe", PublishStatus.DRAFT,
                 List.of(
                         p("我会说中文。", "wǒ huì shuō Zhōngwén.", "I can speak Chinese."),
                         p("你能来吗？", "nǐ néng lái ma?", "Can you come?"),
@@ -493,7 +492,7 @@ final class LearnPathContent {
                                                 "因为 … 所以 … goes from the reason to the result."),
                                         s("我 很 累， 所以 回家", "。", "Wǒ hěn lèi, suǒyǐ huí jiā.", "I'm tired, so I'm going home.", null))),
                         lesson("May I · 可以",
-                                List.of(w("可以", "kěyǐ", "may, can"), w("请问", "qǐngwèn", "excuse me"), w("进", "jìn", "to come in"),
+                                List.of(w("可以", "kěyǐ", "may (permission)"), w("请问", "qǐngwèn", "excuse me"), w("进", "jìn", "to come in"),
                                         w("坐下", "zuòxià", "to sit down"), w("问题", "wèntí", "question"), w("手机", "shǒujī", "mobile phone")),
                                 List.of(s("我 可以 看 吗", "？", "Wǒ kěyǐ kàn ma?", "May I have a look?",
                                                 "可以 (kěyǐ) asks for or gives permission."),
@@ -515,7 +514,7 @@ final class LearnPathContent {
         List<Phrase> phrases = examples.stream()
                 .map(example -> p(example.hanzi(), example.pinyin(), example.meaning()))
                 .toList();
-        return new UnitSpec(number, level, title, titleZh, level, icon, PublishStatus.PUBLISHED,
+        return new UnitSpec(number, level, title, titleZh, icon, PublishStatus.PUBLISHED,
                 phrases, examples.stream().map(Sentence::note).toList(), lessons);
     }
 

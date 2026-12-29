@@ -68,8 +68,7 @@ export async function joinFirstLesson(request: APIRequestContext, headers: Recor
 export async function drawClassStroke(page: Page): Promise<void> {
   const pad = page.locator('canvas.tracing-pad-canvas')
   await pad.scrollIntoViewIfNeeded()
-  const box = await pad.boundingBox()
-  if (!box) throw new Error('Missing tracing pad')
+  const box = requireFixture(await pad.boundingBox(), 'tracing pad')
   const y = box.y + box.height * 0.45
   await page.mouse.move(box.x + box.width * 0.25, y)
   await page.mouse.down()
@@ -146,6 +145,14 @@ export async function passRankUp(page: Page, xpBefore: number, earned: number): 
   await expect(rankUp).toBeVisible()
   await rankUp.getByRole('button', { name: 'Keep going' }).click()
   await expect(rankUp).toBeHidden()
+}
+
+/** Search the sets beside an open practice activity and open the one with this title. */
+export async function selectPracticeSet(page: Page, title: string): Promise<void> {
+  const sets = page.getByRole('navigation', { name: 'Practice sets' })
+  await sets.getByRole('searchbox').fill(title)
+  // The space after the title keeps "Numbers" from opening "Numbers and Prices".
+  await sets.getByRole('link', { name: new RegExp(`^${title} `) }).click()
 }
 
 /** Only the unfinished units assigned to this milestone should appear on the live plan. */

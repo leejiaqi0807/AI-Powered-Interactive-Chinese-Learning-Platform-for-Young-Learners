@@ -19,14 +19,9 @@
   min-width: 0;
 }
 
-/* Divider rows: the first row's padding is the gap under the head, the last row's is taken back from the next block's
-   (a list that ends the card has none, see .panel > .row-list). */
+/* Divider rows: the first row's padding is the gap under the head. The list ends the card, see .panel > .row-list. */
 .authoring-card > .row-list {
   margin-block-start: calc(-1 * var(--space-3));
-}
-
-.authoring-card > .row-list:not(:last-child) {
-  margin-block-end: calc(-1 * var(--space-3));
 }
 
 /* A ghost button's text, not its hover fill, lines up with the edge of the card. */
@@ -108,7 +103,6 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  min-width: 0;
 }
 
 .class-unit-head .row-list-copy {

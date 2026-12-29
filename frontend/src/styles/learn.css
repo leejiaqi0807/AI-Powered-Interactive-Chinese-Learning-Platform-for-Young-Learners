@@ -7,7 +7,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--page-gap);
-  min-width: 0;
   height: calc(100vh - var(--topbar-height) - var(--page-top));
   /* The maps run to the bottom of the window, over the shell's bottom padding. */
   margin-bottom: calc(-1 * var(--page-bottom));
@@ -600,10 +599,6 @@
 }
 
 @keyframes learn-bob {
-  from {
-    transform: translateY(0);
-  }
-
   to {
     transform: translateY(-3px);
   }
@@ -613,11 +608,6 @@
   from {
     opacity: 0;
     transform: scale(0.6);
-  }
-
-  to {
-    opacity: 1;
-    transform: none;
   }
 }
 

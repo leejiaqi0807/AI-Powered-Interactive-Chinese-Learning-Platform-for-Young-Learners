@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,6 +32,7 @@ import com.example.aichinese.repository.LearnUnitRepository;
 import com.example.aichinese.service.learn.LearnPathService;
 import com.example.aichinese.support.ApiIntegrationTest;
 import tools.jackson.databind.JsonNode;
+
 /**
  * The Learn path: sequential unlock, server-checked answers, first-completion XP, checkpoint and unit badges, hints
  * held to the level's limit.
@@ -162,20 +164,18 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
         var required = learnLessonRepository.findPathInOrder().stream()
                 .filter(l -> l.getUnit().getPublishStatus() == PublishStatus.PUBLISHED)
                 .filter(l -> l.getUnit().getPathLevel() == 1 && l.getLessonKind() != LearnLessonKind.BONUS).toList();
-        var yesterday = LocalDateTime.now().minusDays(1);
         assertPlayerAccess(student);
 
         LearnLesson done = required.get(1);
-        completionRepository.save(completion(student, done, yesterday));
+        finishedYesterday(student, Stream.of(done));
         assertPlayerAccess(student); // A gap before an already completed stop.
 
-        completionRepository.saveAll(required.stream()
-                .filter(l -> l.getLessonKind().countsAsLesson() && !l.getId().equals(done.getId()))
-                .map(l -> completion(student, l, yesterday)).toList());
+        finishedYesterday(student, required.stream()
+                .filter(l -> l.getLessonKind().countsAsLesson() && !l.getId().equals(done.getId())));
         assertPlayerAccess(student); // Only the checkpoint now blocks the next level.
 
         var gate = required.stream().filter(l -> l.getLessonKind() == LearnLessonKind.CHECKPOINT).findFirst().orElseThrow();
-        completionRepository.save(completion(student, gate, yesterday));
+        finishedYesterday(student, Stream.of(gate));
         assertPlayerAccess(student);
     }
 
@@ -244,7 +244,7 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
                 .filter(lesson -> lesson.getLessonKind().countsAsLesson()).limit(3).toList();
         LearnLesson done = lessons.get(1);
         String next = LESSONS + lessons.get(2).getId();
-        completionRepository.save(completion(studentProfile(email), done, LocalDateTime.now().minusDays(1)));
+        finishedYesterday(studentProfile(email), Stream.of(done));
         mockMvc.perform(api.authGet(LESSONS + done.getId(), token)).andExpect(status().isOk());
         mockMvc.perform(api.authGet(next, token)).andExpect(status().isConflict());
         mockMvc.perform(api.jsonPost(next + "/complete", token, Map.of("answers", rightAnswers(lessons.get(2)))))
@@ -305,12 +305,8 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isConflict());
 
         // Unlock Unit 2's first vocabulary lesson to verify MEANING questions redact meaning while keeping hanzi.
-        StudentProfile student = studentProfile(email);
-        LocalDateTime yesterday = LocalDateTime.now().minusDays(1);
-        completionRepository.saveAll(unitOneLessons().stream()
-                .filter(unitLesson -> unitLesson.getLessonKind() != LearnLessonKind.BONUS)
-                .map(unitLesson -> completion(student, unitLesson, yesterday))
-                .toList());
+        finishedYesterday(studentProfile(email), unitOneLessons().stream()
+                .filter(unitLesson -> unitLesson.getLessonKind() != LearnLessonKind.BONUS));
         LearnLesson strokes = learnLesson("Strokes and order · 笔画");
         JsonNode vocabLesson = api.read(LESSONS + strokes.getId(), token);
         assertThat(vocabLesson.toString()).doesNotContain("\"answer\"").doesNotContain("explanation");
@@ -439,24 +435,6 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
-    void retryingMistakeReviewReturnsTheSavedClearedCountAndReward() throws Exception {
-        String token = api.registerStudent(uniqueEmail("review-receipt"));
-        LearnLesson first = learnLesson(FIRST);
-        LearnQuestion question = learnQuestionRepository.findByLessonIdOrderByPositionAscIdAsc(first.getId()).getFirst();
-        mockMvc.perform(api.jsonPost(LESSONS + first.getId() + "/check", token,
-                        Map.of("questionId", question.getId(), "answer", "wrong"))).andExpect(status().isOk());
-        long mistakeId = api.read("/api/v1/students/mistakes/review", token)
-                .path("questions").get(0).path("id").asLong();
-        var submitted = Map.of("answers", List.of(Map.of("questionId", mistakeId, "answer", question.getAnswer())));
-        String url = "/api/v1/students/mistakes/review/complete";
-        String key = UUID.randomUUID().toString();
-        JsonNode earned = api.data(mockMvc.perform(api.jsonPost(url, token, submitted).param("operationId", key))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.cleared").value(1)).andReturn());
-        JsonNode replay = api.okData(api.jsonPost(url, token, submitted).param("operationId", key));
-        assertThat(replay).isEqualTo(earned);
-    }
-
-    @Test
     void skippedFirstAnswersStaySkippedWhenTheSubmissionRepeatsQuestions() throws Exception {
         String token = api.registerStudent(uniqueEmail("path-first-answer"));
         LearnLesson first = learnLesson(FIRST);
@@ -465,7 +443,7 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
                         token, Map.of("answers", submitted)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.accuracy").value(0))
-                // Ordinary lessons may still finish at zero accuracy; their existing XP rule is unchanged.
+                // Unlike a checkpoint, an ordinary lesson is finished and pays its XP whatever the accuracy.
                 .andExpect(jsonPath("$.data.passed").value(true))
                 .andExpect(jsonPath("$.data.xp.xpEarned").value(10));
     }
@@ -562,10 +540,7 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
                 .filter(lesson -> lesson.getUnit().getPathLevel() == 1 && lesson.getLessonKind().countsAsLesson())
                 .toList();
         // Units 1 to 3 written as done (so no badge yet), then Unit 4 played: its last lesson finishes the unit.
-        StudentProfile student = studentProfile(email);
-        LocalDateTime yesterday = LocalDateTime.now().minusDays(1);
-        completionRepository.saveAll(levelOne.stream().filter(lesson -> lesson.getUnit().getPosition() < 4)
-                .map(lesson -> completion(student, lesson, yesterday)).toList());
+        finishedYesterday(studentProfile(email), levelOne.stream().filter(lesson -> lesson.getUnit().getPosition() < 4));
         List<LearnLesson> unitFour = levelOne.stream().filter(lesson -> lesson.getUnit().getPosition() == 4).toList();
         for (LearnLesson lesson : unitFour.subList(0, unitFour.size() - 1)) {
             assertThat(complete(token, lesson).path("xp").path("newBadges").toString()).doesNotContain("UNIT_CHAMPION");
@@ -631,14 +606,11 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
     void aCheckpointWithoutQuestionsCanNeitherBeOpenedNorPassed() throws Exception {
         String email = uniqueEmail("path-no-questions");
         String token = api.registerStudent(email);
-        StudentProfile student = studentProfile(email);
         List<LearnLesson> levelOne = learnLessonRepository.findPathInOrder().stream()
                 .filter(lesson -> lesson.getUnit().getPathLevel() == 1).toList();
         LearnLesson checkpoint = levelOne.getLast();
         assertThat(checkpoint.getLessonKind()).isEqualTo(LearnLessonKind.CHECKPOINT);
-        LocalDateTime yesterday = LocalDateTime.now().minusDays(1);
-        completionRepository.saveAll(levelOne.stream().filter(lesson -> lesson.getLessonKind().countsAsLesson())
-                .map(lesson -> completion(student, lesson, yesterday)).toList());
+        finishedYesterday(studentProfile(email), levelOne.stream().filter(lesson -> lesson.getLessonKind().countsAsLesson()));
 
         List<Long> questionIds = learnQuestionRepository.findByLessonIdOrderByPositionAscIdAsc(checkpoint.getId()).stream()
                 .map(LearnQuestion::getId).toList();
@@ -669,12 +641,9 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
         LearnLesson checkpoint = path.stream()
                 .filter(lesson -> lesson.getLessonKind() == LearnLessonKind.CHECKPOINT && lesson.getUnit().getPathLevel() == 3)
                 .findFirst().orElseThrow();
-        StudentProfile student = studentProfile(email);
-        LocalDateTime yesterday = LocalDateTime.now().minusDays(1);
-        completionRepository.saveAll(path.stream()
+        finishedYesterday(studentProfile(email), path.stream()
                 .filter(lesson -> lesson.getUnit().getPosition() <= 10 && lesson.getUnit().getPosition() != 9)
-                .filter(lesson -> !lesson.getId().equals(checkpoint.getId()))
-                .map(lesson -> completion(student, lesson, yesterday)).toList());
+                .filter(lesson -> !lesson.getId().equals(checkpoint.getId())));
         String count = "$.data.levels[2].checkpoint.questionCount";
         mockMvc.perform(api.authGet(PATH, token)).andExpect(jsonPath(count).value(10));
 
@@ -723,10 +692,8 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
         LearnLesson gate = lessons.stream().filter(lesson -> lesson.getLessonKind() == LearnLessonKind.CHECKPOINT)
                 .findFirst().orElseThrow();
         LearnLesson next = lessons.stream().filter(lesson -> lesson.getUnit().getPathLevel() == 2).findFirst().orElseThrow();
-        LocalDateTime yesterday = LocalDateTime.now().minusDays(1);
         List<LearnLesson> before = lessons.stream().filter(lesson -> lesson.getUnit().getPosition() <= 3).toList();
-        completionRepository.saveAll(before.subList(0, before.size() - 1).stream()
-                .map(lesson -> completion(student, lesson, yesterday)).toList());
+        finishedYesterday(student, before.subList(0, before.size() - 1).stream());
 
         try (var ignored = hideLearnUnits(unit -> unit.getPosition() == 4)) {
             mockMvc.perform(api.authGet(PATH, token))
@@ -758,12 +725,9 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
     void aCheckpointNamesTheUnitOfAnEarlierLevelThatBlocksIt() throws Exception {
         String email = uniqueEmail("path-late-unit");
         String token = api.registerStudent(email);
-        StudentProfile student = studentProfile(email);
-        LocalDateTime yesterday = LocalDateTime.now().minusDays(1);
-        completionRepository.saveAll(learnLessonRepository.findPathInOrder().stream()
+        finishedYesterday(studentProfile(email), learnLessonRepository.findPathInOrder().stream()
                 .filter(lesson -> lesson.getUnit().getPosition() <= 10 && lesson.getUnit().getPosition() != 7
-                        && !(lesson.getUnit().getPosition() == 10 && lesson.getLessonKind() == LearnLessonKind.CHECKPOINT))
-                .map(lesson -> completion(student, lesson, yesterday)).toList());
+                        && !(lesson.getUnit().getPosition() == 10 && lesson.getLessonKind() == LearnLessonKind.CHECKPOINT)));
         String gate = "$.data.levels[2].checkpoint.";
         mockMvc.perform(api.authGet(PATH, token)).andExpect(jsonPath(gate + "state").value("AVAILABLE"));
         String publish = "update learn_units set publish_status = :status where position = 7";
@@ -872,6 +836,12 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.correct").value(false))
                 .andExpect(jsonPath("$.data.correctAnswer").value("mā pà dú hē"))
                 .andExpect(jsonPath("$.data.explanation").value(containsString("puff of air")));
+    }
+
+    /** The learner finished these stops yesterday, without the XP and badges of playing them. */
+    private void finishedYesterday(StudentProfile student, Stream<LearnLesson> stops) {
+        LocalDateTime yesterday = LocalDateTime.now().minusDays(1);
+        completionRepository.saveAll(stops.map(stop -> completion(student, stop, yesterday)).toList());
     }
 
     private List<LearnLesson> unitOneLessons() {

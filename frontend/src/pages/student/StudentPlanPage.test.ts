@@ -416,7 +416,7 @@ describe('StudentPlanPage', () => {
     const pick = () => wrapper.get('[data-testid="pick-class-23"]')
     expect(pick().attributes('aria-pressed')).toBe('false')
     await pick().trigger('click')
-    // The pick shows at once (S12.06) and is saved with the plan, so Home shows the same class (S3.19).
+    // The pick shows at once and is saved with the plan, so Home shows the same class.
     expect(pick().attributes('aria-pressed')).toBe('true')
     expect(pick().text()).toBe('Picked · comes first')
     expect(wrapper.get('[data-testid="plan-path"]').text()).toContain(
@@ -609,7 +609,7 @@ describe('StudentPlanPage', () => {
     expect(monthTitles()).toEqual(['September 2026', 'October 2026', 'November 2026'])
     await calendar().get('[data-day="2026-11-18"]').trigger('click')
     expect(calendar().get('[data-testid="calendar-picked"]').text()).toContain('184 days from today')
-    // X2.17: the drawer has "No date" beside its date field, so the calendar's footer leaves it out.
+    // The drawer has "No date" beside its date field, so the calendar's footer leaves it out.
     expect(calendar().find('[data-testid="calendar-no-date"]').exists()).toBe(false)
     await wrapper.get('[data-testid="calendar-use"]').trigger('click')
 
@@ -727,7 +727,7 @@ describe('StudentPlanPage', () => {
 
     await wrapper.get('[data-testid="pace-choices"] [data-value="MINUTES_30_TO_60"]').trigger('click')
     await wrapper.get('[data-testid="update-goal-drawer"] button[aria-label="Close"]').trigger('click')
-    // X2.31: the drawer stays behind the question.
+    // The drawer stays behind the question.
     const dialog = () => wrapper.get('[data-testid="confirm-dialog"]')
     expect(dialog().text()).toContain('Discard your changes?')
     expect(dialog().text()).toContain(
@@ -796,7 +796,7 @@ describe('StudentPlanPage', () => {
     api.updateGoal.mockRejectedValueOnce({ response: { status: 422 } })
     const wrapper = await rebuildWithLongerPace()
 
-    // S12.12: the drawer stays open with the learner's changes, and the error leads it.
+    // The drawer stays open with the learner's changes, and the error leads it.
     const drawer = wrapper.get('[data-testid="update-goal-drawer"]')
     const notice = drawer.get('[data-testid="rebuild-error"]')
     expect(drawer.get('[role="alert"], fieldset').element).toBe(notice.element)

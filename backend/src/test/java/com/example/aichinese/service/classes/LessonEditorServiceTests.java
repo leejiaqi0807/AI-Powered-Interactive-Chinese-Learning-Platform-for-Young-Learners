@@ -30,7 +30,6 @@ import com.example.aichinese.dto.classes.ClassRequests;
 import com.example.aichinese.dto.classes.LessonResponses;
 import com.example.aichinese.dto.classes.QuizOptionRequest;
 import com.example.aichinese.dto.classes.QuizQuestionRequest;
-import com.example.aichinese.dto.classes.QuizRequest;
 import com.example.aichinese.entity.CoursePackage;
 import com.example.aichinese.entity.Flashcard;
 import com.example.aichinese.entity.LearningModule;
@@ -115,7 +114,7 @@ class LessonEditorServiceTests {
         stubPublishedLesson();
         when(quizRepository.existsByLessonId(LESSON_ID)).thenReturn(true);
 
-        assertHttpError(() -> editor.addQuiz(admin, null, LESSON_ID, null, new QuizRequest("Second quiz", null)),
+        assertHttpError(() -> editor.addQuiz(admin, null, LESSON_ID, null, new ClassRequests.QuizSettings(false)),
                 409, "This lesson already has a quiz.");
         verify(revisions, never()).createRevision(any());
         verify(quizRepository, never()).save(any());
@@ -223,14 +222,12 @@ class LessonEditorServiceTests {
         when(access.lockLesson(LESSON_ID))
                 .thenReturn(new ClassAuthoringAccess.LockedLesson(classWith(ContentStatus.DRAFT), draft));
         when(content.activities(LESSON_ID, ClassActivityType.FLASHCARDS)).thenReturn(List.of(new Flashcard()));
-        when(quizRepository.existsByLessonId(LESSON_ID)).thenReturn(true);
         when(safety.requireSafeText(any(), anyInt(), any()))
                 .thenThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsafe text"));
 
         ClassRequests.Activity invalidActivity = new ClassRequests.Activity("FLASHCARDS", "", null, null, null);
         assertHttpError(() -> editor.addActivity(admin, null, LESSON_ID, null, invalidActivity), 409);
         assertHttpError(() -> editor.updateActivity(admin, LESSON_ID, null, "FLASHCARDS", 999L, invalidActivity), 404);
-        assertHttpError(() -> editor.addQuiz(admin, null, LESSON_ID, null, new QuizRequest("", null)), 409);
     }
 
     /** An archived class is read-only: nothing is copied or stored. */
@@ -240,7 +237,7 @@ class LessonEditorServiceTests {
         when(access.lockLesson(LESSON_ID))
                 .thenReturn(new ClassAuthoringAccess.LockedLesson(classWith(ContentStatus.ARCHIVED), lesson));
 
-        assertHttpError(() -> editor.addQuiz(admin, null, LESSON_ID, null, new QuizRequest("Quiz", null)),
+        assertHttpError(() -> editor.addQuiz(admin, null, LESSON_ID, null, new ClassRequests.QuizSettings(false)),
                 409, "Restore the class before you edit it.");
         verify(revisions, never()).createRevision(any());
     }

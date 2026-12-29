@@ -28,7 +28,7 @@
         <div v-if="error" class="callout is-danger" role="alert">
           <IconGlyph name="alert" :size="18" />
           <span>{{ error }}</span>
-          <button class="btn btn-secondary btn-sm" type="button" @click="emit('retry')">
+          <button class="btn btn-secondary btn-sm" type="button" @click="retry">
             {{ t('common.retry') }}
           </button>
         </div>
@@ -144,7 +144,7 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useMandarinReadAloud } from '@/composables/useMandarinSpeech'
 import { aiTalkBundle } from '@/plugins/aiTalkMessages'
 import type { XiaomeiMemoryNote, XiaomeiSummary } from '@/types/ai'
-import { useStepHeading } from '@/utils/focus'
+import { restoreFocusIfDropped, useStepHeading } from '@/utils/focus'
 
 import AiMemoryNotes from './AiMemoryNotes.vue'
 import AiNotice from './AiNotice.vue'
@@ -186,7 +186,14 @@ const rootEl = ref<HTMLElement | null>(null)
 const forgotOne = ref(false)
 
 onMounted(() => revealResult(rootEl.value))
-useStepHeading(useTemplateRef('heading'))
+const heading = useTemplateRef('heading')
+useStepHeading(heading)
+
+/** Trying again takes the button away with its error. */
+function retry(): void {
+  emit('retry')
+  void restoreFocusIfDropped(() => heading.value, undefined, { preventScroll: true })
+}
 
 function forget(note: XiaomeiMemoryNote): void {
   forgotOne.value = true

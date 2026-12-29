@@ -46,10 +46,7 @@ public interface LearningMistakeRepository extends JpaRepository<LearningMistake
             @Param("now") LocalDateTime now);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select m from LearningMistake m where m.student.id = :studentId and m.itemRef = :itemRef")
-    Optional<LearningMistake> findLockedByStudentIdAndItemRef(
-            @Param("studentId") Long studentId,
-            @Param("itemRef") String itemRef);
+    Optional<LearningMistake> findLockedByStudentIdAndItemRef(Long studentId, String itemRef);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select m from LearningMistake m where m.student.id = :studentId and m.itemRef in :itemRefs order by m.id asc")

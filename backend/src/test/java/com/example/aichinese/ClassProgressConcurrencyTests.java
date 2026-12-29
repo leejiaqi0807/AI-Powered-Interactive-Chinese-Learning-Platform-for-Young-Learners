@@ -261,8 +261,8 @@ class ClassProgressConcurrencyTests extends ApiIntegrationTest {
                 () -> quizzes.submit(learner, firstAttempt, null), () -> quizzes.submit(learner, secondAttempt, null));
 
         assertThat(results).extracting(QuizResult::percent).containsOnly(100);
-        assertThat(studentBadgeRepository.existsByStudentIdAndBadgeName(
-                studentProfile(email).getId(), RewardBadge.QUIZ_STAR.badgeName())).isTrue();
+        assertThat(studentBadgeRepository.findBadgeNamesByStudentId(studentProfile(email).getId()))
+                .contains(RewardBadge.QUIZ_STAR.badgeName());
     }
 
     /**

@@ -298,7 +298,7 @@ const { exporting, exportError, toast, exportCsv } = useCsvExport({
   load: () => adminAiApi.exportUsageLogs(currentFilters.value),
   fileName: 'ai-usage-log.csv',
   successMessage: () => t('adminAi.csvDownloaded'),
-  failureMessage: () => t('adminAi.csvError'),
+  failureMessage: () => t('common.csvError'),
 })
 
 const featureShares = computed(() =>
@@ -309,7 +309,7 @@ const featureShares = computed(() =>
   })),
 )
 
-/** The all-time totals: each figure with what it means (A5.04); Successful is its share of all requests. */
+/** The all-time totals: each figure with what it means; Successful is its share of all requests. */
 const figures = computed(() => {
   const totals = summary.value
   if (!totals) return []

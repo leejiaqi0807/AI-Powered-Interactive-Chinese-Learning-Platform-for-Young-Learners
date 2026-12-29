@@ -84,4 +84,23 @@ public interface ClassEnrolmentRepository extends JpaRepository<ClassEnrolment, 
             """, nativeQuery = true)
     Set<Long> lockLessonRecipients(Long classId, Long lessonId, String title,
             long lastEnrolmentId, long lastNoticeId, Set<Long> userIds);
+
+    /** The same recheck for a restored lesson: only who has finished all the others, and was never told of this one. */
+    @Query(value = """
+            select s.user_id from class_enrolments e
+            join student_profiles s on s.id = e.student_id
+            where e.course_package_id = :classId and e.id <= :lastEnrolmentId and s.user_id in :userIds
+              and not exists (select 1 from notifications n
+                  where n.user_id = s.user_id and n.target_type = 'LESSON' and n.target_id = :lessonId
+                    and n.title = :title)
+              and not exists (select 1 from learning_modules m
+                  join lessons l on l.module_id = m.id
+                  left join lesson_progress p on p.lesson_id = l.id and p.student_id = s.id and p.completed
+                  where m.course_package_id = :classId and l.content_status = 'PUBLISHED'
+                    and l.revision_of_lesson_id is null
+                    and ((l.id = :lessonId and p.id is not null) or (l.id <> :lessonId and p.id is null)))
+            for share of e
+            """, nativeQuery = true)
+    Set<Long> lockRestoredLessonRecipients(Long classId, Long lessonId, String title,
+            long lastEnrolmentId, Set<Long> userIds);
 }

@@ -12,13 +12,13 @@
             <p class="learn-overline">{{ t(flipped ? 'practice.meaning' : 'practice.word') }}</p>
             <template v-if="!flipped">
               <p class="practice-card-hanzi hanzi" lang="zh-CN">{{ card.hanzi }}</p>
-              <p v-if="card.pinyin" class="practice-card-pinyin">{{ card.pinyin }}</p>
+              <p v-if="card.pinyin" class="practice-card-pinyin" lang="zh-Latn">{{ card.pinyin }}</p>
             </template>
             <template v-else>
               <p class="practice-card-meaning">{{ card.meaning }}</p>
               <p class="practice-card-word">
                 <span class="hanzi" lang="zh-CN">{{ card.hanzi }}</span>
-                <span v-if="card.pinyin">{{ card.pinyin }}</span>
+                <span v-if="card.pinyin" lang="zh-Latn">{{ card.pinyin }}</span>
               </p>
               <p v-if="card.example || card.exampleMeaning" class="practice-card-example">
                 <span v-if="card.example" class="cjk-text" lang="zh-CN">{{ card.example }}</span>

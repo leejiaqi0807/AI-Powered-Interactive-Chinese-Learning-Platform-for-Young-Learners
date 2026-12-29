@@ -18,7 +18,7 @@
       </PageHeaderBlock>
 
       <section class="panel quiz-attempt-summary" data-testid="quiz-result">
-        <!-- "See best result" opens the best attempt, which says so (S11.16); another attempt shows its plain score. -->
+        <!-- "See best result" opens the best attempt, which says so; another attempt shows its plain score. -->
         <dl class="quiz-attempt-figures">
           <div>
             <dt>

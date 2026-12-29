@@ -1,11 +1,11 @@
 <template>
   <section
     class="panel plan-strip"
-    :class="{ 'is-loading': resource.loading.value }"
-    :aria-labelledby="resource.loading.value || resource.error.value ? undefined : 'plan-strip-title'"
+    :class="{ 'is-loading': loading }"
+    :aria-labelledby="resource.data.value ? 'plan-strip-title' : undefined"
     data-testid="plan-card"
   >
-    <template v-if="resource.loading.value">
+    <template v-if="loading">
       <span class="plan-icon-tile is-lg" aria-hidden="true"><IconGlyph name="target" :size="28" /></span>
       <div class="plan-strip-goal" role="status">
         <span class="sr-only">{{ t('plan.page.loading') }}</span>
@@ -14,7 +14,7 @@
       </div>
     </template>
     <StatePanel
-      v-else-if="resource.error.value"
+      v-else-if="resource.error.value && !resource.data.value"
       heading-tag="h2"
       tone="error"
       :title="t('plan.page.loadError')"
@@ -56,6 +56,7 @@
       </div>
       <RouterLink class="btn btn-primary" :to="{ name: 'student-setup' }">{{ t('plan.page.buildPlan') }}</RouterLink>
     </template>
+    <DataNotice v-if="resource.data.value" :error="resource.error.value" @retry="resource.reload" />
   </section>
 </template>
 
@@ -64,6 +65,7 @@ import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { planApi } from '@/api/plan'
+import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import ProgressBar from '@/components/common/ProgressBar.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
@@ -82,6 +84,8 @@ const { t, locale } = useLocalMessages({ plan: planSummaryMessages })
 const resource = useResource(planApi.overview)
 onDataChange(['progress', 'study', 'ai', 'day', 'resume'], resource.reload)
 
+/** The first load only: a later refresh keeps the strip on screen. */
+const loading = computed(() => resource.loading.value && !resource.data.value)
 const summary = computed(() => resource.data.value?.plan ?? null)
 
 const ended = computed(() => {
@@ -116,8 +120,8 @@ const statusLine = computed(() => {
   min-height: calc(2 * var(--card-padding) + 4rem);
 }
 
-/* An error takes the whole strip. */
-.plan-strip > :deep(.state-panel) {
+/* An error takes the whole strip, or a row of its own under a plan already on screen. */
+.plan-strip > :deep(:is(.state-panel, .data-notice)) {
   grid-column: 1 / -1;
 }
 

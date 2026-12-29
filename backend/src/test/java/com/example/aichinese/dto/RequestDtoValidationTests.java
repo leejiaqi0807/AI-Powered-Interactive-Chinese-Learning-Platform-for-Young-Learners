@@ -37,7 +37,6 @@ import com.example.aichinese.dto.auth.UpdateProfileRequest;
 import com.example.aichinese.dto.classes.ClassRequests;
 import com.example.aichinese.dto.classes.QuizOptionRequest;
 import com.example.aichinese.dto.classes.QuizQuestionRequest;
-import com.example.aichinese.dto.classes.QuizRequest;
 import com.example.aichinese.dto.classes.QuizSubmissionAnswerRequest;
 import com.example.aichinese.dto.communication.NotificationIdsRequest;
 import com.example.aichinese.dto.learn.HintPolicyDto;
@@ -300,7 +299,6 @@ class RequestDtoValidationTests {
         assertThat(phrase.pinyin()).isEqualTo("nǐ hǎo");
         assertThat(phrase.meaning()).isEqualTo("hello");
 
-        assertThat(new QuizRequest(ideographicWrapped("Quiz 1"), null).title()).isEqualTo("Quiz 1");
         assertThat(new QuizOptionRequest(ideographicWrapped("Option A"), true, null).optionText()).isEqualTo("Option A");
         assertThat(new QuizSubmissionAnswerRequest(1L, null, ideographicWrapped("Answer A")).answerText())
                 .isEqualTo("Answer A");

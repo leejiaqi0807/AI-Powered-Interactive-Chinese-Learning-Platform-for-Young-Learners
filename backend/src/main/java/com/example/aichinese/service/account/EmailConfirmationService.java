@@ -31,7 +31,7 @@ import lombok.RequiredArgsConstructor;
  * Confirming a new student's e-mail address: a link is e-mailed at sign-up and can be sent again from Home or from the
  * page of a link that failed (once a minute, five times in any rolling one-day period). Opening it marks the address
  * confirmed; learning is never blocked while it waits.
- * Accounts that existed before, and changed addresses confirmed through Account, count as confirmed.
+ * Seeded accounts, invited admins and addresses changed through Account are confirmed without this link.
  * A password reset through the mailed link confirms the address too.
  */
 @Service

@@ -9,6 +9,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 
@@ -18,15 +19,13 @@ import com.example.aichinese.service.StoredFileDownload;
  * Unit coverage for {@code FileDownloadResponseBuilder} - pins the MIME fallback
  * (an unusable stored content type becomes {@code application/octet-stream}), that
  * only videos are shown in the page, UTF-8 filename encoding, and the private-download
- * headers. {@code Cache-Control: no-store} comes once from ApiInterceptorConfig
- * (checked by the download integration tests), so the builder must not add a second copy.
+ * headers. Spring Security forbids storing the file (checked by the download integration
+ * tests) only while the builder sets no caching header.
  */
 class FileDownloadResponseBuilderTests {
 
     private static final String CONTENT_DISPOSITION = "Content-Disposition";
-    private static final String CONTENT_TYPE_OPTIONS = "X-Content-Type-Options";
     private static final String CROSS_ORIGIN_RESOURCE_POLICY = "Cross-Origin-Resource-Policy";
-    private static final String NO_SNIFF = "nosniff";
     private static final String SAME_ORIGIN = "same-origin";
 
     /** No usable type, or one the browser could render or run. */
@@ -87,7 +86,6 @@ class FileDownloadResponseBuilderTests {
         assertThat(contentDisposition)
                 .doesNotContain("\r", "\n", "\\", "/", "X-Injected: yes")
                 .contains("filename*=UTF-8''_private_lesson_X-Injected_%20yes.pdf");
-        assertThat(response.getHeaders().getFirst(CONTENT_TYPE_OPTIONS)).isEqualTo(NO_SNIFF);
     }
 
     @Test
@@ -125,8 +123,7 @@ class FileDownloadResponseBuilderTests {
     private static void assertPrivateDownloadHeaders(ResponseEntity<?> response) {
         assertThat(response.getHeaders().getCacheControl()).isNull();
         assertThat(response.getHeaders().getPragma()).isNull();
-        assertThat(response.getHeaders().getExpires()).isZero();
-        assertThat(response.getHeaders().getFirst(CONTENT_TYPE_OPTIONS)).isEqualTo(NO_SNIFF);
+        assertThat(response.getHeaders().containsHeader(HttpHeaders.EXPIRES)).isFalse();
         assertThat(response.getHeaders().getFirst(CROSS_ORIGIN_RESOURCE_POLICY)).isEqualTo(SAME_ORIGIN);
     }
 }

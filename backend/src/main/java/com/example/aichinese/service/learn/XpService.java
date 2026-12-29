@@ -27,7 +27,6 @@ import com.example.aichinese.dto.learn.ProgressOverviewResponse.XpSource;
 import com.example.aichinese.dto.learn.RewardSummaryResponse;
 import com.example.aichinese.dto.learn.TodayResponse;
 import com.example.aichinese.dto.learn.XpResultResponse;
-import com.example.aichinese.entity.Badge;
 import com.example.aichinese.entity.DailyStreak;
 import com.example.aichinese.entity.PointsTransaction;
 import com.example.aichinese.entity.StudentBadge;
@@ -91,13 +90,7 @@ public class XpService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public boolean awardBadge(StudentProfile student, RewardBadge rewardBadge) {
-        StudentProfile locked = accessService.lockProfile(student);
-        String badgeName = rewardBadge.badgeName();
-        if (studentBadgeRepository.existsByStudentIdAndBadgeName(locked.getId(), badgeName)) {
-            return false;
-        }
-        saveStudentBadge(locked, badgeName, clock.serverNow());
-        return true;
+        return begin(student).badge(rewardBadge);
     }
 
     // Reads
@@ -218,17 +211,6 @@ public class XpService {
                 student.getId(), clock.startOf(today), clock.startOf(today.plusDays(1))));
     }
 
-    private void saveStudentBadge(StudentProfile student, String badgeName, LocalDateTime at) {
-        Badge badge = badgeRepository.findByName(badgeName).orElseThrow();
-        StudentBadge studentBadge = new StudentBadge();
-        studentBadge.setStudent(student);
-        studentBadge.setBadge(badge);
-        studentBadge.setAwardedAt(at);
-        studentBadge.setCreatedAt(at);
-        studentBadge.setUpdatedAt(at);
-        studentBadgeRepository.save(studentBadge);
-    }
-
     /** The streak as it stands today and the best streak. */
     record StreakState(int current, int best) {
     }
@@ -304,12 +286,21 @@ public class XpService {
             finishedSomething = true;
         }
 
-        public void badge(RewardBadge rewardBadge) {
+        /** Awards a badge once; says whether it is new. */
+        public boolean badge(RewardBadge rewardBadge) {
             String badgeName = rewardBadge.badgeName();
-            if (earnedBadges().add(badgeName)) {
-                saveStudentBadge(student, badgeName, sessionTimestamp);
-                newBadges.add(rewardBadge);
+            if (!earnedBadges().add(badgeName)) {
+                return false;
             }
+            StudentBadge earned = new StudentBadge();
+            earned.setStudent(student);
+            earned.setBadge(badgeRepository.findByName(badgeName).orElseThrow());
+            earned.setAwardedAt(sessionTimestamp);
+            earned.setCreatedAt(sessionTimestamp);
+            earned.setUpdatedAt(sessionTimestamp);
+            studentBadgeRepository.save(earned);
+            newBadges.add(rewardBadge);
+            return true;
         }
 
         private Set<String> earnedBadges() {

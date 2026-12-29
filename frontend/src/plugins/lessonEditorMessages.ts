@@ -82,7 +82,13 @@ export const lessonEditorMessages = {
       saveDraft: 'Save draft',
     },
     saved: 'Draft saved.',
-    concurrentEdit: 'This lesson has changed. Copy your edits before reloading the page.',
+    concurrentEdit:
+      'This lesson was changed in another tab or by another admin. Review the saved version. Your edits to parts they did not change are kept; copy the others first.',
+    concurrentArchive:
+      'This lesson can no longer be edited: it or its class was archived. Copy your edits before you review the saved version.',
+    reviewSaved: 'Review saved version',
+    changedInDrawer:
+      'This was changed in another tab or by another admin. Copy your edits, then close this and open it again to see the latest version.',
     changedElsewhere:
       'This lesson was changed in another tab or by another admin. You see the latest version now. Check it, then try again.',
     reviewBeforePublishing: 'Review the latest lesson before publishing.',
@@ -346,7 +352,13 @@ export const lessonEditorMessages = {
       saveDraft: 'Simpan draf',
     },
     saved: 'Draf disimpan.',
-    concurrentEdit: 'Pelajaran ini telah berubah. Salin suntingan anda sebelum memuat semula halaman.',
+    concurrentEdit:
+      'Pelajaran ini telah diubah dalam tab lain atau oleh pentadbir lain. Semak versi tersimpan. Suntingan anda pada bahagian yang tidak mereka ubah akan dikekalkan; salin suntingan lain dahulu.',
+    concurrentArchive:
+      'Pelajaran ini tidak boleh disunting lagi kerana pelajaran atau kelasnya telah diarkibkan. Salin suntingan anda sebelum menyemak versi tersimpan.',
+    reviewSaved: 'Semak versi tersimpan',
+    changedInDrawer:
+      'Kandungan ini telah diubah dalam tab lain atau oleh pentadbir lain. Salin suntingan anda, kemudian tutup dan buka semula untuk melihat versi terkini.',
     changedElsewhere:
       'Pelajaran ini telah diubah dalam tab lain atau oleh pentadbir lain. Versi terkini dipaparkan sekarang. Semak, kemudian cuba lagi.',
     reviewBeforePublishing: 'Semak pelajaran terkini sebelum menerbitkannya.',
@@ -608,7 +620,11 @@ export const lessonEditorMessages = {
       saveDraft: '保存草稿',
     },
     saved: '草稿已保存。',
-    concurrentEdit: '课时已更改。请先复制你的修改，再刷新页面。',
+    concurrentEdit:
+      '这节课时已在其他标签页或由其他管理员修改。请核对已保存的版本。对方没有改动的部分会保留你的编辑，其余编辑请先复制。',
+    concurrentArchive: '这节课时或所属课堂已归档，无法再编辑。请先复制你的编辑，再核对已保存的版本。',
+    reviewSaved: '核对已保存的版本',
+    changedInDrawer: '这项内容已在其他标签页或由其他管理员修改。请先复制你的编辑，再关闭并重新打开，查看最新版本。',
     changedElsewhere: '这节课时已在其他标签页或由其他管理员修改。现在显示的是最新版本，请核对后重试。',
     reviewBeforePublishing: '请核对最新课时内容后再发布。',
     savedUnitMoved: '课时已移动到新单元。',

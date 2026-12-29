@@ -112,7 +112,6 @@ export default defineConfig({
         RECORDED_VIDEO_UPLOAD_DIR: `${backendBuildDir}/uploads/recorded-videos`,
         APP_CORS_ALLOWED_ORIGINS: E2E_FRONTEND_URL,
         // Never leak real external AI/SMTP calls if the host shell has credentials or flags exported.
-        AI_ENABLE_REAL_PROVIDER: String(localAi || localVoice),
         APP_AI_ENABLE_REAL_PROVIDER: String(localAi || localVoice),
         APP_AI_PROVIDER: 'openai',
         APP_AI_API_BASE_URL: `http://127.0.0.1:${E2E_PROVIDER_PORT}/v1`,
@@ -122,10 +121,8 @@ export default defineConfig({
         APP_AI_PRONUNCIATION_SECRET_ID: '',
         APP_AI_PRONUNCIATION_SECRET_KEY: '',
         APP_AI_PRONUNCIATION_SOE_APP_ID: '',
-        APP_AI_LIVE_VIDEO_DEPLOYMENT_ID: '',
         // The tests expect the AI Helper without the live video call, whatever a developer's shell names.
-        TAVUS_DEPLOYMENT_ID: '',
-        SMTP_ENABLED: String(localMail),
+        APP_AI_LIVE_VIDEO_DEPLOYMENT_ID: '',
         APP_EMAIL_ENABLED: String(localMail),
         // Mail tests receive messages in memory on loopback. Never inherit a developer's transport or credentials.
         SPRING_MAIL_HOST: '127.0.0.1',
@@ -145,7 +142,7 @@ export default defineConfig({
     },
     {
       // Each fresh browser context loads production chunks instead of hundreds of individual dev modules.
-      command: `npm run preview:e2e -- --host 127.0.0.1 --port ${E2E_FRONTEND_PORT} --strictPort`,
+      command: `npm run preview:e2e -- --host 127.0.0.1 --port ${E2E_FRONTEND_PORT}`,
       url: `${E2E_FRONTEND_URL}/`,
       env: {
         VITE_API_BASE_URL: '/api/v1',

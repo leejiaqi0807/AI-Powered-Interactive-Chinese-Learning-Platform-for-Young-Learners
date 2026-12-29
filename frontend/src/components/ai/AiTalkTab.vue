@@ -198,7 +198,7 @@
             :title="micLabel"
             :aria-describedby="`${baseId}-mic-status`"
             data-testid="ai-talk-mic"
-            @click="useMicrophone"
+            @click="toggleMicrophone"
           >
             <IconGlyph :name="listening ? 'stop' : 'mic'" :size="24" />
           </button>
@@ -393,7 +393,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   used: []
   /** Leaving AI Helper discards both the unfinished conversation and an unsent first reply. */
-  chatting: [unfinished: boolean, hasDraft: boolean]
+  chatting: [unsaved: boolean]
   reported: []
   toast: ToastEvent
 }>()
@@ -496,9 +496,8 @@ const replies = computed(() => entries.value.filter((entry) => entry.speaker ===
 const lastReply = computed(() => replies.value.at(-1))
 /** Xiaomei's latest line. Every chat starts with one. */
 const currentEntry = computed(() => entries.value.filter((entry) => entry.speaker === 'XIAOMEI').at(-1)!)
-const unfinished = computed(() => !ended.value && replies.value.length > 0)
-const hasDraft = computed(() => !ended.value && Boolean(cleanDraft.value))
-watch([unfinished, hasDraft], ([chat, unsent]) => emit('chatting', chat, unsent))
+const unsaved = computed(() => !ended.value && (replies.value.length > 0 || Boolean(cleanDraft.value)))
+watch(unsaved, (value) => emit('chatting', value))
 const canEnd = computed(() => replies.value.length >= REPLIES_FOR_SUMMARY)
 // The summary is a text reply: once those are blocked, ending the chat only leads to what Xiaomei remembers.
 const endHint = computed(() => {
@@ -534,7 +533,7 @@ watch(() => entries.value.length, showLatest, { flush: 'post' })
 
 async function openLiveVideo(): Promise<void> {
   const deploymentId = props.tavusDeploymentId
-  if (!deploymentId || isStale() || !onScreen || ended.value) return
+  if (!deploymentId || isStale()) return
   mic.cancel()
   stopAudio()
   failure.value = null
@@ -592,7 +591,9 @@ function addLiveTurn(speaker: XiaomeiTurn['speaker'], chinese: string): void {
     ai: isXiaomei,
     via: isXiaomei ? undefined : 'voice',
   })
-  if (!isXiaomei) void recordLiveCall()
+  if (isXiaomei) return
+  clock.start()
+  void recordLiveCall()
 }
 
 /** The learner has spoken: this week's talk with Xiaomei is done. A failed request is sent again with the next line. */
@@ -625,11 +626,12 @@ watch(listening, (active, _, cleanup) => {
 })
 
 const mic = useMicPermission(() => {
-  if (!onScreen || ended.value || !canSend.value) return
+  // Text replies can be blocked while the browser is asked about the microphone.
+  if (!canSend.value) return
   failure.value = null
   notHeard.value = false
   speech.listen((problem) => {
-    if (isStale() || !onScreen || ended.value) return
+    if (isStale()) return
     if (!problem || problem === 'noSpeech') return sendHeard()
     const key = problem === 'denied' ? 'aiHelper.micDenied' : 'aiHelper.micUnavailable'
     failure.value = { reason: null, fallback: () => t(key) }
@@ -655,19 +657,16 @@ function sendHeard(): void {
   else notHeard.value = true
 }
 
-function useMicrophone(): void {
+function toggleMicrophone(): void {
   if (listening.value) return sendHeard()
   if (!canStartMic.value) return
-  clock.start()
   if (hasLiveVideo.value) void openLiveVideo()
   else void mic.request()
 }
 
 function cancelVoiceReply(): void {
   speech.cancelListening()
-  void nextTick(() => {
-    if (!ended.value) replyControl()?.focus({ preventScroll: true })
-  })
+  void nextTick(() => replyControl()?.focus({ preventScroll: true }))
 }
 
 async function retryMicrophone(): Promise<void> {
@@ -675,11 +674,10 @@ async function retryMicrophone(): Promise<void> {
   // Return to the draft after this voice turn, even if recognition is cancelled.
   typedMode.value = Boolean(cleanDraft.value)
   failure.value = null
-  useMicrophone()
-  if (!hasLiveVideo.value && !mic.asking.value && !typing.value) {
-    await nextTick()
-    if (!mic.asking.value && !typing.value) micButton.value?.focus()
-  }
+  toggleMicrophone()
+  await nextTick()
+  // Our own question keeps the focus while it is open.
+  if (!mic.asking.value) micButton.value?.focus()
 }
 
 const liveCallLabel = computed(() => {
@@ -741,7 +739,7 @@ function talkAgain(): void {
 
 function chooseScenario(key: XiaomeiScenario): void {
   if (key === scenario.value) return
-  if (!unfinished.value && !hasDraft.value) return restart(key)
+  if (!unsaved.value) return restart(key)
   mic.cancel()
   pendingScenario.value = key
 }
@@ -807,7 +805,7 @@ async function send(text: string, via: NonNullable<TalkEntry['via']>): Promise<v
       if (entries.value.at(-1) === student) entries.value.pop()
       thinking.value = false
       if (hadReplyFocus) {
-        void restoreFocusIfDropped(replyControl, () => stillCurrent() && onScreen && !ended.value && !props.blocked, {
+        void restoreFocusIfDropped(replyControl, () => stillCurrent() && onScreen && !props.blocked, {
           preventScroll: true,
         })
       }
@@ -846,13 +844,11 @@ function endConversation(): void {
   mic.cancel()
   speech.stopSpeaking()
   minutes.value = clock.stop()
-  notesOpen.value = false
   ended.value = true
   void loadSummary(props.blocked !== null)
 }
 
 onBeforeUnmount(() => {
-  onScreen = false
   conversation += 1
 })
 onActivated(() => {

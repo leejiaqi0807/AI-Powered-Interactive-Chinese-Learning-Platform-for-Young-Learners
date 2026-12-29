@@ -28,7 +28,7 @@ public class Lesson extends PublishableContent {
 
     /** Order of the lesson inside its unit. */
     @Column(name = "unit_position", nullable = false)
-    private Integer unitPosition = 0;
+    private Integer unitPosition;
 
     /** Status (draft or published) before the lesson was archived, so a restore returns it there; null otherwise. */
     @Enumerated(EnumType.STRING)

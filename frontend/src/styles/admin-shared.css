@@ -1,5 +1,6 @@
-/* Admin console: patterns genuinely shared across ops-admin and learn-admin pages (loaded ahead of ops-admin.css
-   and learn-admin.css). A table is one .panel with its filters and paging; colour only for status. */
+/* Admin console: patterns shared across ops-admin and learn-admin pages. Loaded ahead of ops-admin.css; its order
+   against learn-admin.css is not fixed, so neither may rely on it. A table is one .panel with its filters and paging;
+   colour only for status. */
 
 /* Filters above a table: labels on top, the fields share the card's whole width. */
 .admin-filters {

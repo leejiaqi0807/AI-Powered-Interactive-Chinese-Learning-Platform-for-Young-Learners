@@ -1,9 +1,10 @@
 <template>
   <div class="learn-page">
     <h1 class="sr-only">{{ t('nav.learn') }}</h1>
+    <DataNotice v-if="path.data.value" :error="path.error.value" @retry="reloadAll" />
 
     <!-- Loading: the map's own skeleton, so the page keeps its shape when the path arrives. -->
-    <div v-if="path.loading.value" class="learn-layout" data-testid="learn-loading">
+    <div v-if="path.loading.value && !path.data.value" class="learn-layout" data-testid="learn-loading">
       <p class="sr-only" role="status">{{ t('learn.pathLoading') }}</p>
       <div class="learn-path" aria-hidden="true">
         <header class="learn-path-header">
@@ -26,7 +27,7 @@
     </div>
 
     <StatePanel
-      v-else-if="path.error.value"
+      v-else-if="path.error.value && !path.data.value"
       heading-tag="h2"
       tone="error"
       spacious
@@ -191,6 +192,7 @@ import { RouterLink } from 'vue-router'
 
 import { learnApi, xpApi } from '@/api/learn'
 import AppToast from '@/components/common/AppToast.vue'
+import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import StatusPill from '@/components/common/StatusPill.vue'

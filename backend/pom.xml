@@ -30,17 +30,11 @@
 		<maven.version>3.10.3</maven.version>
 		<mockito.version>5.25.0</mockito.version>
 		<springdoc.version>3.3.1</springdoc.version>
-		<swagger-ui.version>5.36.0</swagger-ui.version>
 		<xmlunit2.version>2.14.1</xmlunit2.version>
 		<mockito.agent.argLine>-javaagent:${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar</mockito.agent.argLine>
 	</properties>
 	<dependencyManagement>
 		<dependencies>
-			<dependency>
-				<groupId>org.webjars</groupId>
-				<artifactId>swagger-ui</artifactId>
-				<version>${swagger-ui.version}</version>
-			</dependency>
 			<dependency>
 				<groupId>com.fasterxml.jackson.core</groupId>
 				<artifactId>jackson-annotations</artifactId>
@@ -186,7 +180,6 @@
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-enforcer-plugin</artifactId>
-				<version>${maven-enforcer-plugin.version}</version>
 				<executions>
 					<execution>
 						<id>enforce-build-runtime</id>

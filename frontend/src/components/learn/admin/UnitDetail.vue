@@ -97,7 +97,7 @@ import { apiErrorStatus } from '@/utils/apiError'
 import { unitDrawerMeta } from './unitLessons'
 
 /**
- * One unit of the admin Learning path, in a drawer (A4.02): its stops in order (kind, minutes, XP), whether learners see
+ * One unit of the admin Learning path, in a drawer: its stops in order (kind, minutes, XP), whether learners see
  * it, and publish / unpublish. Both ask first: a new unit comes before the next lesson of the learners who are further
  * on, and one that is unpublished leaves everyone's path. The drawer stays open and says what a change did or why it
  * failed. The page mounts it for one opening, so it reads its unit once.

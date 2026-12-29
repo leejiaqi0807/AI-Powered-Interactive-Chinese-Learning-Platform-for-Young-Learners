@@ -1,7 +1,7 @@
 /**
  * Which optional class of a plan the learner wants first ("Pick this first" on the road map). The pick is kept with the
  * plan (the setup's draft too, which "Start my path" makes the plan), so Home shows the same class on any device
- * (S3.19/S3.20). It counts only while the plan offers that class among others.
+ *. It counts only while the plan offers that class among others.
  */
 import { computed, onScopeDispose, shallowRef, watch, type Ref } from 'vue'
 

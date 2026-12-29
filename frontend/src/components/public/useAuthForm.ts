@@ -16,8 +16,6 @@ export function useAuthForm<FieldError extends string = never>() {
   const submitting = ref(false)
   const submitButton = useTemplateRef<HTMLButtonElement>('submitButton')
   const failure = shallowRef<FieldError | { reason: unknown; navigation?: boolean; email?: string } | null>(null)
-  let signedInSession: number | undefined
-  const sameSession = () => signedInSession === getAuthSessionVersion()
   let active = true
   const isShown = () => active && !isUnmounted()
 
@@ -31,12 +29,12 @@ export function useAuthForm<FieldError extends string = never>() {
 
   async function enter(target: RouteLocationRaw): Promise<void> {
     if (isUnmounted()) return
-    signedInSession = getAuthSessionVersion()
+    const session = getAuthSessionVersion()
     try {
       // Back must not return to a form that sends someone signed in on again.
       await openSessionDestination(router, target, true)
     } catch (reason) {
-      if (isShown() && sameSession()) failure.value = { reason, navigation: true }
+      if (isShown() && session === getAuthSessionVersion()) failure.value = { reason, navigation: true }
     }
   }
 
@@ -47,5 +45,5 @@ export function useAuthForm<FieldError extends string = never>() {
     if (previous && previous !== document.body) void restoreFocusIfDropped(() => submitButton.value, isShown)
   }
 
-  return { submitting, submitButton, failure, isShown, isUnmounted, sameSession, enter, finishSubmit }
+  return { submitting, submitButton, failure, isShown, isUnmounted, enter, finishSubmit }
 }

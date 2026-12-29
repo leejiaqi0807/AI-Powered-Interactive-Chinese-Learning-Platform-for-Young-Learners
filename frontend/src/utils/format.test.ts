@@ -11,6 +11,7 @@ import {
   formatFullDateTime,
   formatList,
   formatNumber,
+  formatOversize,
   formatPercent,
   formatPlanDate,
   formatRelativeTime,
@@ -85,6 +86,16 @@ describe('formatClock', () => {
     expect(formatClock(75)).toBe('1:15')
     expect(formatClock(222.9)).toBe('3:42')
     expect(formatClock(3725)).toBe('62:05')
+  })
+})
+
+describe('formatOversize', () => {
+  it('never reads as the limit that the file is over', () => {
+    const max = 10 * 1024 * 1024
+    expect(formatOversize(11_000_000, max)).toBe('10.5 MB')
+    expect(formatOversize(max + 1, max)).toBe('10.1 MB')
+    expect(formatOversize(14.2 * 1024 * 1024, max)).toBe('14 MB')
+    expect(formatOversize(5 * 1024 * 1024 + 1, 5 * 1024 * 1024)).toBe('5.1 MB')
   })
 })
 
@@ -179,6 +190,7 @@ describe('format date helpers', () => {
     const local = new Date(2026, 4, 18, 15, 5)
     vi.setSystemTime(local)
     expect(formatShortDate(local)).toBe('18 May')
+    expect(formatShortDate(new Date(2025, 4, 18))).toBe('18 May 2025')
     expect(formatWeekdayDate(local)).toBe('Mon 18 May')
     expect(formatWeekdayLongDate(local)).toBe('Mon 18 May 2026')
     expect(formatDate(local)).toBe('18 May 2026')
@@ -212,7 +224,9 @@ describe('format date helpers', () => {
 
   it('uses the locale passed in over the page language', () => {
     document.documentElement.lang = 'en'
+    vi.setSystemTime(new Date(2026, 4, 20))
     expect(formatShortDate('2026-05-18', 'zh-CN')).toBe('5月18日')
+    expect(formatShortDate('2025-05-18', 'zh-CN')).toBe('2025年5月18日')
     expect(formatDate('2026-05-18', { weekday: 'long' }, 'ms')).toBe('Isnin')
   })
 })

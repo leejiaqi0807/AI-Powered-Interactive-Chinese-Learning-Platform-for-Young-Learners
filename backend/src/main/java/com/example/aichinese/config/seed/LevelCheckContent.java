@@ -75,7 +75,7 @@ final class LevelCheckContent {
                         right("How much is it?", "多少 = how much, 钱 = money"), wrong("Where is it?", "That's 在哪儿？"),
                         wrong("What time is it?", "That's 几点？")),
                 published(BEGINNER_1, MEDIUM, LevelCheckSkill.PINYIN, "Choose the pinyin for 名字", "名字", null, null,
-                        right("míngzi", "名字 = name"), wrong("mǐnzì", "Check the tones: míng, then a light zi"),
+                        right("míngzi", "名字 = name"), wrong("mǐnzì", "The first syllable ends in -ng: míng, then a light zi"),
                         wrong("mínzú", "That's 民族, a nation")),
                 published(BEGINNER_1, MEDIUM, LevelCheckSkill.LISTENING, LISTEN, null, null, "一杯茶",
                         right("一杯茶", "一杯茶 = a cup of tea"), wrong("一杯水", "一杯水 = a glass of water"),

@@ -145,7 +145,7 @@ describe('admin class authoring API', () => {
           }),
         'PUT /admin/lessons/11/activities/matching/5',
       ],
-      [() => lessonEditorApi.addQuiz(LESSON, { title: 'T', hintsAllowed: false }), 'POST /admin/lessons/11/quizzes'],
+      [() => lessonEditorApi.addQuiz(LESSON, { hintsAllowed: false }), 'POST /admin/lessons/11/quizzes'],
       [() => lessonEditorApi.updateQuiz(LESSON, 3, { hintsAllowed: true }), 'PUT /admin/lessons/11/quizzes/3'],
       [() => lessonEditorApi.addQuestion(LESSON, 3, QUESTION), 'POST /admin/lessons/11/quizzes/3/questions'],
       [() => lessonEditorApi.updateQuestion(LESSON, 30, QUESTION), 'PUT /admin/lessons/11/questions/30'],

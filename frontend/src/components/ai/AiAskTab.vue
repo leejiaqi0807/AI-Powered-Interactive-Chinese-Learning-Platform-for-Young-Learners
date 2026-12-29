@@ -353,7 +353,7 @@ async function ask(text: string): Promise<void> {
   exchanges.value.push(current)
   const controller = new AbortController()
   stream = controller
-  const isCurrentRequest = () => stream === controller && !controller.signal.aborted && !isStale()
+  const isCurrentRequest = () => !controller.signal.aborted && !isStale()
   let requestStarted = false
   try {
     await nextTick()

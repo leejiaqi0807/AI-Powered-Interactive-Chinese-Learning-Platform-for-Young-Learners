@@ -106,7 +106,6 @@ class RewardRulesTests {
     void badgeCatalogueHasEightDistinctBadgesThatStateTheirRule() {
         RewardBadge[] badges = RewardBadge.values();
         assertThat(badges).hasSize(8).extracting(RewardBadge::badgeName).doesNotHaveDuplicates();
-        assertThat(badges).extracting(RewardBadge::iconKey).doesNotHaveDuplicates();
         assertThat(RewardBadge.QUIZ_STAR.description()).contains(RewardRules.QUIZ_STAR_PERCENT + "%");
         assertThat(RewardBadge.STREAK_EXPLORER.description()).contains(String.valueOf(RewardRules.STREAK_EXPLORER_DAYS));
         assertThat(RewardBadge.TEN_DAY_STREAK.description()).contains(String.valueOf(RewardRules.TEN_DAY_STREAK_DAYS));

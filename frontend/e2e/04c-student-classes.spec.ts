@@ -79,7 +79,7 @@ test.describe('Classes', () => {
     await signInAmira(page, '/student/classes/find')
     await expect(page.getByRole('heading', { name: 'Find classes', level: 1 })).toBeAttached()
     const themes = page.getByRole('group', { name: 'Filter classes by theme' })
-    // The Find classes tab counts the classes; All has no count of its own (S10.04).
+    // The Find classes tab counts the classes; All has no count of its own.
     await expect(themes.getByRole('button', { name: 'All', exact: true })).toHaveAttribute('aria-pressed', 'true')
 
     await themes.getByRole('button', { name: /^Work and career · / }).click()
@@ -440,7 +440,7 @@ test.describe('Classes', () => {
     await expect(sidebar(page)).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Lesson quiz', level: 1 })).toBeAttached()
     await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('Meeting Classmates')
-    // S11.16: the best attempt says so.
+    // The best attempt says so.
     await expect(page.getByRole('term')).toHaveText(['Best score'])
     await expect(page.getByRole('definition')).toHaveText(['5 out of 5 (100%)'])
     await expect(page.getByRole('heading', { name: /^Question review/, level: 2 })).toBeVisible()

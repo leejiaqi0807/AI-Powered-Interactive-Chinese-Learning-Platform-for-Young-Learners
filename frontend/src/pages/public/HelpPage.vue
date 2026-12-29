@@ -479,8 +479,7 @@ async function sendMessage(payload: VisitorSupportMessage): Promise<boolean> {
     // The form made way for the confirmation in the same card; move focus to the next step only if focus was inside
     // the contact card or dropped to body (never steal focus if the visitor moved elsewhere while sending).
     await nextTick()
-    const active = document.activeElement
-    if (focusStayedOrDropped(null) || (active && contactSection.value?.contains(active))) {
+    if (focusStayedOrDropped(null) || contactSection.value?.contains(document.activeElement)) {
       sendAnotherButton.value?.focus()
     }
     return true

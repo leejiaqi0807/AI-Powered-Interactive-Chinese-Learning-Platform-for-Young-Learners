@@ -4,7 +4,7 @@ import static org.springframework.http.HttpStatus.BAD_REQUEST;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -42,7 +42,7 @@ class LevelCheckRunSigner {
     private final LearnClock clock;
 
     LevelCheckRunSigner(SecurityProperties securityProperties, LearnClock clock) {
-        this.signer = HmacSigner.forPurpose(securityProperties, KEY_PURPOSE, "level check runs");
+        this.signer = HmacSigner.forPurpose(securityProperties, KEY_PURPOSE);
         this.clock = clock;
     }
 
@@ -116,44 +116,21 @@ class LevelCheckRunSigner {
     }
 
     RunState verify(Long studentId, MandarinLevel expectedStartLevel, String token) {
-        if (token == null || token.isBlank() || token.length() > LevelCheckNextRequest.MAX_RUN_TOKEN_LENGTH) {
+        String[] parts = token == null ? new String[0] : token.split("\\.", -1);
+        if (parts.length != 3 || !VERSION.equals(parts[0]) || !signer.matches(parts[0] + "." + parts[1], parts[2])) {
             throw restart();
         }
-        String[] parts = token.split("\\.", -1);
-        if (parts.length != 3 || !VERSION.equals(parts[0]) || parts[1].isEmpty() || parts[2].isEmpty()) {
+        // The signature proves that sign() wrote these fields. Only whose run it is and its age are left to check.
+        String[] fields = new String(Base64.getUrlDecoder().decode(parts[1]), StandardCharsets.UTF_8).split("\\|", -1);
+        long issuedAt = Long.parseLong(fields[6]);
+        long now = clock.now().getEpochSecond();
+        if (!studentId.equals(Long.valueOf(fields[0])) || expectedStartLevel != MandarinLevel.valueOf(fields[1])
+                || issuedAt > now + MAX_CLOCK_SKEW_SECONDS || now - issuedAt > RUN_TTL.toSeconds()) {
             throw restart();
         }
-        String signed = parts[0] + "." + parts[1];
-        if (!signer.matches(signed, parts[2])) {
-            throw restart();
-        }
-        try {
-            String rawPayload = new String(Base64.getUrlDecoder().decode(parts[1]), StandardCharsets.UTF_8);
-            String[] fields = rawPayload.split("\\|", -1);
-            if (fields.length != 7) {
-                throw restart();
-            }
-            Long tokenStudentId = Long.valueOf(fields[0]);
-            MandarinLevel tokenStartLevel = MandarinLevel.valueOf(fields[1]);
-            String runId = fields[2];
-            if (!studentId.equals(tokenStudentId) || expectedStartLevel != tokenStartLevel || runId.isBlank()) {
-                throw restart();
-            }
-            long issuedAt = Long.parseLong(fields[6]);
-            long now = clock.now().getEpochSecond();
-            if (issuedAt > now + MAX_CLOCK_SKEW_SECONDS || now - issuedAt > RUN_TTL.toSeconds()) {
-                throw restart();
-            }
-            List<Grade> grades = parseGrades(fields[3]);
-            Long nextQuestionId = "-".equals(fields[4]) ? null : Long.valueOf(fields[4]);
-            String signature = "-".equals(fields[5]) ? null : fields[5];
-            if ((nextQuestionId == null) != (signature == null)) {
-                throw restart();
-            }
-            return new RunState(runId, grades, nextQuestionId, signature);
-        } catch (IllegalArgumentException exception) {
-            throw restart();
-        }
+        Long nextQuestionId = "-".equals(fields[4]) ? null : Long.valueOf(fields[4]);
+        String questionSignature = "-".equals(fields[5]) ? null : fields[5];
+        return new RunState(fields[2], parseGrades(fields[3]), nextQuestionId, questionSignature);
     }
 
     private static String choice(Answer answer) {
@@ -167,20 +144,13 @@ class LevelCheckRunSigner {
         if (encoded.isEmpty()) {
             return List.of();
         }
-        String[] entries = encoded.split(",", -1);
-        List<Grade> result = new ArrayList<>(entries.length);
-        for (String entry : entries) {
-            String[] fields = entry.split(":", -1);
-            if (fields.length != 5 || !("0".equals(fields[4]) || "1".equals(fields[4]))) {
-                throw new IllegalArgumentException("Malformed answer entry");
-            }
-            Long questionId = Long.valueOf(fields[0]);
+        return Arrays.stream(encoded.split(",")).map(entry -> {
+            String[] fields = entry.split(":");
             boolean audioFailed = UNHEARD.equals(fields[1]);
             Long optionId = audioFailed || "-".equals(fields[1]) ? null : Long.valueOf(fields[1]);
-            result.add(new Grade(new Answer(questionId, optionId, audioFailed), LevelCheckSkill.valueOf(fields[2]),
-                    LevelCheckLevel.valueOf(fields[3]), "1".equals(fields[4])));
-        }
-        return List.copyOf(result);
+            return new Grade(new Answer(Long.valueOf(fields[0]), optionId, audioFailed),
+                    LevelCheckSkill.valueOf(fields[2]), LevelCheckLevel.valueOf(fields[3]), "1".equals(fields[4]));
+        }).toList();
     }
 
     static ResponseStatusException restart() {

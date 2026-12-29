@@ -9,6 +9,11 @@ export function focusStayedOrDropped(previous: Element | null): boolean {
   return !active || active === document.body || !active.isConnected || active === previous
 }
 
+/** True while the focus is on a control, which a change of the page is about to take away. */
+export function hasControlFocus(): boolean {
+  return Boolean(document.activeElement && document.activeElement !== document.body)
+}
+
 /** When Continue or Next disappears, focus the new step's heading unless the learner already moved focus. */
 export function useStepHeading(heading: TemplateRef<HTMLHeadingElement>, step?: WatchSource): void {
   function focusHeading() {

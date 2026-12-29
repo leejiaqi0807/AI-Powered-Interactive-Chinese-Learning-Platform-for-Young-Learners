@@ -382,6 +382,7 @@ describe('AdminAiReportsPage', () => {
       status: 'DISMISSED' as const,
       reviewerName: 'Admin Tan',
       reviewerNote: 'Fine.',
+      reviewedAt: '2026-10-27T09:00:00Z',
     }
     api.reports
       .mockResolvedValueOnce(pageOf([OPEN_REPORT, RESOLVED_REPORT]))

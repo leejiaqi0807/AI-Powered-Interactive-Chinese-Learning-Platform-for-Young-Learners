@@ -7,10 +7,9 @@
 import type { AppLanguage } from '@/types/api'
 
 import { NOTIFICATION_MESSAGES } from './serverMessageRows/notifications'
-import type { MessageRow } from './serverMessageRows/types'
+import type { MessageRow, Translations } from './serverMessageRows/types'
 import { collapseWhitespace, messageKey } from './serverMessages'
 
-type TranslatedLocale = Exclude<AppLanguage, 'en'>
 type MessageLocalizer = (message: string, locale: AppLanguage) => string
 
 /** A placeholder of a template row: `{title}`. Exported for the catalogue tests. */
@@ -25,7 +24,7 @@ type Template = {
   pattern: RegExp
   /** The braced placeholder of each capture group, in the order of the English text. */
   names: string[]
-  translations: Readonly<Record<TranslatedLocale, string>>
+  translations: Translations
   /** Characters of fixed text: of two templates that fit one message, the one with more wins. */
   fixedLength: number
 }
@@ -61,13 +60,13 @@ function compileTemplate([en, ms, zh]: MessageRow): Template | null {
 /** Lazy fixed + template matcher; exported so matching rules can be unit-tested on custom rows. */
 export function createNotificationMessageLocalizer(rows: readonly MessageRow[]): MessageLocalizer {
   let compiled: {
-    fixed: Map<string, Readonly<Record<TranslatedLocale, string>>>
+    fixed: Map<string, Translations>
     templates: Template[]
   } | null = null
 
   function ensureCompiled() {
     if (compiled) return compiled
-    const fixed = new Map<string, Readonly<Record<TranslatedLocale, string>>>()
+    const fixed = new Map<string, Translations>()
     const templates: Template[] = []
     for (const row of rows) {
       const template = compileTemplate(row)

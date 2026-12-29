@@ -323,7 +323,7 @@ describe('backend message source scanning', () => {
         source: `class UploadService {
           static final UploadPolicy IMAGE = new UploadPolicy(1024, "Image is too large.");
           void check(UploadPolicy policy) {
-            throw new ResponseStatusException(PAYLOAD_TOO_LARGE, policy.tooLargeMessage());
+            throw new ResponseStatusException(CONTENT_TOO_LARGE, policy.tooLargeMessage());
           }
           void checkAgain(UploadPolicy policy) {
             refuse(CONFLICT, policy);

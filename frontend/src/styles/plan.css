@@ -112,25 +112,15 @@
   font-weight: var(--font-weight-strong);
 }
 
+/* Cards of one row share their lines, also when one of them needs an extra line. */
 .plan-choices.is-cards:has(.plan-choice-box) .plan-choice {
-  grid-template-rows: auto 1fr;
+  grid-row: span 4;
+  grid-template-rows: subgrid;
 }
 
 .plan-choices.is-cards:has(.plan-choice-box) .plan-choice-copy {
-  grid-template-rows: auto 1fr auto;
-}
-
-/* Cards of one row share their lines, also when one of them needs an extra line. */
-@supports (grid-template-rows: subgrid) {
-  .plan-choices.is-cards:has(.plan-choice-box) .plan-choice {
-    grid-row: span 4;
-    grid-template-rows: subgrid;
-  }
-
-  .plan-choices.is-cards:has(.plan-choice-box) .plan-choice-copy {
-    grid-row: span 3;
-    grid-template-rows: subgrid;
-  }
+  grid-row: span 3;
+  grid-template-rows: subgrid;
 }
 
 .plan-choice-tick {
@@ -354,7 +344,6 @@
 
 .plan-calendar-grid {
   width: 100%;
-  border-collapse: separate;
   border-spacing: 0 var(--space-1);
   table-layout: fixed;
 }
@@ -492,7 +481,6 @@
 .plan-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 332px;
-  align-items: stretch;
   gap: var(--grid-gap);
 }
 

@@ -147,7 +147,7 @@ class DemoOpsSeederTests {
         assertThat(supportNotices).extracting(Notification::getMessage)
                 .contains("Amira Hassan sent #1042 “Lesson video won’t play”. Reply within 2 working days.");
 
-        // Amira's inbox (S3.09): six notifications, three unread, each opening a page that exists.
+        // Amira's inbox: six notifications, three unread, each opening a page that exists.
         User amira = userRepository.findByEmailWithRoles(DemoPersonas.STUDENT.email()).orElseThrow();
         List<Notification> inbox = all.stream()
                 .filter(notification -> notification.getUser().getId().equals(amira.getId()))

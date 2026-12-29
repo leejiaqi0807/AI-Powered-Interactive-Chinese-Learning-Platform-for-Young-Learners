@@ -61,8 +61,6 @@ springdoc:
   default-produces-media-type: application/json
   default-support-form-data: true
   swagger-ui:
-    # Keep resource resolution aligned with the patched WebJar in pom.xml.
-    version: '@swagger-ui.version@'
     operations-sorter: alpha
     tags-sorter: alpha
     display-request-duration: true
@@ -75,7 +73,7 @@ app:
     default-time-zone: ${APP_DEFAULT_TIME_ZONE:Asia/Singapore}
   scheduling:
     # Background jobs on the platform day: the admins' daily summary e-mail from 8:00, the learners' daily-goal
-    # reminder from 19:00 and the weekly mistakes reminder from Monday 10:00.
+    # reminder from 19:00 and the weekly mistakes reminder from Monday 10:00. Every hour: the removal of expired records.
     enabled: ${APP_SCHEDULING_ENABLED:true}
   security:
     public-auth-rate-limit:

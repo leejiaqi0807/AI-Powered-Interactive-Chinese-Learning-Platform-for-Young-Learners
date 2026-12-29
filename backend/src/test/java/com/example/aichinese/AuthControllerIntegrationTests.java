@@ -25,6 +25,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -115,7 +116,7 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
     @Test
     void missingOrDeclinedConsentDoesNotCreateAnAccountOrSendMail() throws Exception {
         String email = uniqueEmail("consent");
-        Map<String, Object> registration = new java.util.HashMap<>(Map.of(
+        Map<String, Object> registration = new HashMap<>(Map.of(
                 "fullName", "New Learner", "email", email,
                 "password", USER_PASSWORD, "confirmPassword", USER_PASSWORD));
         for (boolean includeField : List.of(false, true)) {
@@ -860,17 +861,6 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
                 .filter(cookie -> cookie.contains("; Path=" + REFRESH_PATH + ";"))
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("Missing refresh cookie for path " + REFRESH_PATH));
-    }
-
-    private String lockOutDevice(String email) throws Exception {
-        String clientIp = nextClientIp();
-        for (int attempt = 0; attempt < 5; attempt++) {
-            mockMvc.perform(api.loginRequest(email, WRONG_PASSWORD).with(fromRemoteAddress(clientIp)))
-                    .andExpect(status().isUnauthorized());
-        }
-        mockMvc.perform(api.loginRequest(email, USER_PASSWORD).with(fromRemoteAddress(clientIp)))
-                .andExpect(status().isTooManyRequests());
-        return clientIp;
     }
 
     private String issueResetToken(String email) throws Exception {

@@ -35,7 +35,7 @@ import { planSummaryMessages } from '@/plugins/planSummaryMessages'
 import { restoreFocusIfDropped } from '@/utils/focus'
 
 /**
- * The daily goal on the plan result (S1.09): 10, 20 or 30 XP a day, the learner's current goal picked (20 for a new
+ * The daily goal on the plan result: 10, 20 or 30 XP a day, the learner's current goal picked (20 for a new
  * account), and its equivalent in new 10 XP lessons. It is an account setting (also editable on Home
  * and the Account page), so a pick saves at once, as it does on Home; the time a day only sets the plan's weeks.
  */

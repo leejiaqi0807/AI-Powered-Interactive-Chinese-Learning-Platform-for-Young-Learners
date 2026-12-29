@@ -1,5 +1,6 @@
 package com.example.aichinese;
 
+import static com.example.aichinese.support.LearningApiTestClient.noStore;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
@@ -21,6 +22,7 @@ class SecurityHeadersIntegrationTests extends ApiIntegrationTest {
     void publicHealthResponseCarriesBrowserSecurityHeaders() throws Exception {
         mockMvc.perform(get("/api/v1/health").secure(true))
                 .andExpect(status().isOk())
+                .andExpect(noStore())
                 .andExpect(header().string("X-Content-Type-Options", "nosniff"))
                 .andExpect(header().string("X-Frame-Options", "DENY"))
                 .andExpect(header().string("Referrer-Policy", "strict-origin-when-cross-origin"))
@@ -43,6 +45,7 @@ class SecurityHeadersIntegrationTests extends ApiIntegrationTest {
                         .contentType("multipart/form-data; boundary=oversized")
                         .content(new byte[70 * 1024]))
                 .andExpect(status().isContentTooLarge())
+                .andExpect(noStore())
                 .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, WEB_APP_ORIGIN))
                 .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS, "true"));
 

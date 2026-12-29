@@ -36,13 +36,11 @@ class HintBuilderTests {
     }
 
     @Test
-    void aChoiceRulesOutOneAnswerThenGivesAClueThenLeavesTwo() {
+    void aChoiceRulesOutOneAnswerThenGivesAClue() {
         List<HintDto.Step> ladder = HintBuilder.ladder(quiz("菜单 (càidān) is the menu at a restaurant."));
-        assertThat(ladder).extracting(HintDto.Step::kind).containsExactly(Kind.RULE_OUT, Kind.CLUE, Kind.TWO_LEFT);
+        assertThat(ladder).extracting(HintDto.Step::kind).containsExactly(Kind.RULE_OUT, Kind.CLUE);
         assertThat(ladder.get(0).ruledOut()).containsExactly("Cup");
         assertThat(ladder.get(1).text()).isEqualTo("菜单 (càidān) is the ___ at a restaurant.");
-        assertThat(ladder.get(2).words()).containsExactly("Bill", "Menu");
-        assertThat(ladder.get(2).ruledOut()).containsExactlyInAnyOrder("Cup", "Rice");
     }
 
     /** A hint is one step: the rung the level reaches, with what the lighter rungs rule out. */
@@ -57,9 +55,6 @@ class HintBuilderTests {
 
         HintDto.Step nudge = HintBuilder.single(ladder, 1);
         assertThat(nudge.kind()).isEqualTo(Kind.RULE_OUT);
-
-        // An answer ruled out by two rungs is named once.
-        assertThat(HintBuilder.single(ladder, 3).ruledOut()).containsExactlyInAnyOrder("Cup", "Rice");
 
         // A ladder shorter than the depth gives its last rung; an empty one gives none.
         assertThat(HintBuilder.single(HintBuilder.pairLadder(item), 2).kind()).isEqualTo(Kind.PAIR);
@@ -158,7 +153,6 @@ class HintBuilderTests {
         GradableItem item = new GradableItem(AnswerKind.CHOICE, null, "Which phrase did you hear?", null, null, null,
                 "两杯咖啡", options, List.of(), "两杯咖啡", null);
         List<HintDto.Step> ladder = HintBuilder.ladder(item);
-        // Three answers: once one is ruled out two are left, so there is no third rung.
         assertThat(ladder).extracting(HintDto.Step::kind).containsExactly(Kind.FIRST_SOUND, Kind.RULE_OUT);
         assertThat(ladder.get(0).text()).isEqualTo("l");
         // The deeper hint of a beginner says no less: the same sound, with an answer ruled out.
@@ -198,7 +192,10 @@ class HintBuilderTests {
                 "Thank you", null, options("谢", "谢谢", "写写", "歇歇"), List.of(), "谢谢", null);
         List<HintDto.Step> ladder = HintBuilder.ladder(typed);
         assertThat(ladder).extracting(HintDto.Step::kind).containsExactly(Kind.RULE_OUT, Kind.TWO_LEFT);
-        assertThat(HintBuilder.single(ladder, 2).words()).containsExactly("谢", "谢谢");
+        HintDto.Step deep = HintBuilder.single(ladder, 2);
+        assertThat(deep.words()).containsExactly("谢", "谢谢");
+        // An answer ruled out by both rungs is named once.
+        assertThat(deep.ruledOut()).containsExactlyInAnyOrder("写写", "歇歇");
     }
 
     @Test
@@ -272,16 +269,15 @@ class HintBuilderTests {
     }
 
     @Test
-    void aSentenceGivesItsFirstWordThenTheWordsThatDoNotBelongThenAllButTheLast() {
+    void aSentenceGivesItsFirstWordThenTheWordsThatDoNotBelong() {
         GradableItem item = new GradableItem(AnswerKind.BUILD, LearnQuestionType.TRANSLATE_BUILD, null, "我去图书馆看看",
                 "Wǒ qù túshūguǎn kànkan.", "I'll go have a look at the library.", null, List.of(),
                 List.of("看", "吃饭", "去", "看", "我", "学校", "看", "图书馆"), "我 去 图书馆 看 看", null);
         List<HintDto.Step> ladder = HintBuilder.ladder(item);
-        assertThat(ladder).extracting(HintDto.Step::kind).containsExactly(Kind.FIRST_TILE, Kind.LEAVE_OUT, Kind.ORDER_START);
+        assertThat(ladder).extracting(HintDto.Step::kind).containsExactly(Kind.FIRST_TILE, Kind.LEAVE_OUT);
         assertThat(ladder.get(0).words()).containsExactly("我");
         assertThat(ladder.get(1).words()).containsExactlyInAnyOrder("吃饭", "学校");
-        assertThat(HintBuilder.single(ladder, 3).ruledOut()).containsExactlyInAnyOrder("吃饭", "学校");
-        assertThat(ladder.get(2).words()).containsExactly("我", "去", "图书馆", "看");
+        assertThat(HintBuilder.single(ladder, 2).ruledOut()).containsExactlyInAnyOrder("吃饭", "学校");
     }
 
     /** Every tile belongs to the answer, so there is none to leave out. */
@@ -291,8 +287,7 @@ class HintBuilderTests {
                 null, null, null, List.of(), List.of("去", "学校", "我", "明天"), "我 明天 去 学校", null);
         assertThat(HintBuilder.ladder(item)).extracting(HintDto.Step::kind, HintDto.Step::words).containsExactly(
                 tuple(Kind.FIRST_TILE, List.of("我")),
-                tuple(Kind.ORDER_START, List.of("我", "明天")),
-                tuple(Kind.ORDER_START, List.of("我", "明天", "去")));
+                tuple(Kind.ORDER_START, List.of("我", "明天")));
     }
 
     @Test
@@ -340,12 +335,20 @@ class HintBuilderTests {
                 "Thank you", null, List.of(new ChoiceOptionDto("谢谢", "xièxie"), new ChoiceOptionDto("写写", null)),
                 List.of(), "谢谢", null);
         List<HintDto.Step> ladder = HintBuilder.typingLadder(item);
-        assertThat(ladder).extracting(HintDto.Step::kind).containsExactly(Kind.FIRST_SOUND, Kind.INITIALS, Kind.TYPE_THIS);
+        assertThat(ladder).extracting(HintDto.Step::kind).containsExactly(Kind.FIRST_SOUND, Kind.INITIALS);
         assertThat(ladder.get(0).text()).isEqualTo("x");
         assertThat(ladder.get(0).count()).isEqualTo(2);
         assertThat(ladder.get(1).words()).containsExactly("x", "x");
-        assertThat(ladder.get(2).text()).isEqualTo("xiexie");
         assertThat(ladder.toString()).doesNotContain("谢");
+    }
+
+    /** One syllable has no more initials to give, so the deeper hint is what to type. */
+    @Test
+    void typingAWordOfOneSyllableEndsWithItsPinyin() {
+        GradableItem item = new GradableItem(AnswerKind.CHOICE, LearnQuestionType.HANZI, null, "茶", "chá", "tea", null,
+                List.of(new ChoiceOptionDto("茶", "chá"), new ChoiceOptionDto("查", null)), List.of(), "茶", null);
+        assertThat(HintBuilder.typingLadder(item)).extracting(HintDto.Step::kind, HintDto.Step::text).containsExactly(
+                tuple(Kind.FIRST_SOUND, "ch"), tuple(Kind.TYPE_THIS, "cha"));
     }
 
     @Test

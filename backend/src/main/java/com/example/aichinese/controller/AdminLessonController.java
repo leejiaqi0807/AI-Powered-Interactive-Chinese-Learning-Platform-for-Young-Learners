@@ -24,7 +24,6 @@ import com.example.aichinese.dto.ApiResponse;
 import com.example.aichinese.dto.classes.AdminClassResponses.LessonEditor;
 import com.example.aichinese.dto.classes.ClassRequests;
 import com.example.aichinese.dto.classes.QuizQuestionRequest;
-import com.example.aichinese.dto.classes.QuizRequest;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.classes.LessonEditorService;
 
@@ -126,7 +125,7 @@ public class AdminLessonController {
             @PathVariable Long lessonId,
             @RequestParam(required = false) Instant expectedUpdatedAt,
             @RequestParam(required = false) UUID operationId,
-            @Valid @RequestBody QuizRequest request) {
+            @Valid @RequestBody ClassRequests.QuizSettings request) {
         return ApiResponse.success("Quiz added.",
                 editor.addQuiz(currentUser, operationId, lessonId, expectedUpdatedAt, request));
     }

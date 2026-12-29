@@ -27,13 +27,13 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref, useId } from 'vue'
+import { onMounted, ref, useId, useTemplateRef } from 'vue'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { aiVoiceMessages } from '@/plugins/aiVoiceMessages'
 import type { PracticeCheck } from '@/types/ai'
-import { restoreFocusIfDropped } from '@/utils/focus'
+import { useStepHeading } from '@/utils/focus'
 
 import AiCheckScore from './AiCheckScore.vue'
 import AiNotice from './AiNotice.vue'
@@ -55,11 +55,7 @@ const emit = defineEmits<{
 const { t } = useLocalMessages({ aiHelper: aiVoiceMessages })
 const baseId = useId()
 const rootEl = ref<HTMLElement | null>(null)
-const heading = ref<HTMLElement | null>(null)
 
-/** The form it replaces had the focus. The heading says the score is there. */
-onMounted(() => {
-  revealResult(rootEl.value)
-  void restoreFocusIfDropped(() => heading.value, undefined, { preventScroll: true })
-})
+onMounted(() => revealResult(rootEl.value))
+useStepHeading(useTemplateRef('heading'))
 </script>

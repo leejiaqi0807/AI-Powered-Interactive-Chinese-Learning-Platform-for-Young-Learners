@@ -47,11 +47,7 @@
       :alt="t('classPlayer.quiz.imageAlt')"
       @error="onPictureError"
     />
-    <DataNotice
-      v-else-if="question.imageUrl && pictureFailed"
-      :error="t('classPlayer.quiz.imageError')"
-      @retry="retryPicture"
-    />
+    <DataNotice v-else-if="question.imageUrl" :error="t('classPlayer.quiz.imageError')" @retry="retryPicture" />
 
     <div v-if="isTypedQuestion(question.type)" :key="`a-${question.id}`" class="field class-quiz-typed">
       <label class="field-label" :for="`answer-${question.id}`">{{ t('classPlayer.quiz.answerLabel') }}</label>
@@ -103,7 +99,7 @@
           {{ t('classPlayer.quiz.previous') }}
         </button>
       </template>
-      <!-- A submit that failed says so here, beside the button that tries again (S11.26). -->
+      <!-- A submit that failed says so here, beside the button that tries again. -->
       <template v-if="submitError && !submitConflict" #default>
         <span class="focus-footer-error" role="alert" data-testid="quiz-submit-error">{{ submitError }}</span>
       </template>
@@ -176,7 +172,7 @@ import { classPlayerMessages } from '@/plugins/classPlayerMessages'
 import type { QuizResult, QuizSession } from '@/types/classes'
 import { isWriteOutcomeUnknown } from '@/utils/apiError'
 import { isTypedQuestion, verifyQuizAttempt } from '@/utils/classes'
-import { focusStayedOrDropped, restoreFocusIfDropped } from '@/utils/focus'
+import { focusStayedOrDropped, hasControlFocus, restoreFocusIfDropped } from '@/utils/focus'
 import { ratioPercent } from '@/utils/format'
 import { isPlainKey, useQuestionShortcuts } from '@/utils/questionShortcut'
 
@@ -388,7 +384,7 @@ watch(answered, (done) => {
 async function goTo(next: number): Promise<void> {
   if (busy.value || (next > index.value && !canGoOn.value)) return
   const current = question.value
-  const hadFocus = Boolean(document.activeElement && document.activeElement !== document.body)
+  const hadFocus = hasControlFocus()
   openedFrom = document.activeElement
   navigating.value = true
   try {
@@ -441,7 +437,7 @@ function showSubmitFailure(failure: RequestFailure): void {
 
 async function submit(): Promise<void> {
   if (busy.value || remaining.value > 0 || isStale()) return
-  const hadFocus = Boolean(document.activeElement && document.activeElement !== document.body)
+  const hadFocus = hasControlFocus()
   submitting.value = true
   emit('submitting', true)
   emit('failure', null)

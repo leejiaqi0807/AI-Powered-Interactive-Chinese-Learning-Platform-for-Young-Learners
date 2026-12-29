@@ -20,7 +20,7 @@
             <span class="practice-match-index" aria-hidden="true">{{ pair?.number }}</span>
             <span class="practice-match-word">
               <span class="hanzi practice-match-hanzi" lang="zh-CN">{{ item.hanzi }}</span>
-              <span class="practice-match-pinyin">{{ item.pinyin }}</span>
+              <span class="practice-match-pinyin" lang="zh-Latn">{{ item.pinyin }}</span>
               <span v-if="pair" class="sr-only">
                 — {{ t('practice.wordPairedWith', { meaning: pair.meaning }) }}{{ verdictLabel(pair) }}
               </span>

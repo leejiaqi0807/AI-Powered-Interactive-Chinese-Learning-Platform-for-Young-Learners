@@ -1,7 +1,9 @@
 package com.example.aichinese;
 
+import static com.example.aichinese.support.ConcurrentTransactions.readCommitted;
 import static com.example.aichinese.support.ConcurrentTransactions.withEarlierRead;
 import static com.example.aichinese.support.ConcurrentTransactions.withPausedOperation;
+import static com.example.aichinese.support.ConcurrentTransactions.withRowLock;
 import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
 import static com.example.aichinese.support.LearningApiTestClient.ADMIN_EMAIL;
 import static com.example.aichinese.support.LearningApiTestClient.NEW_PASSWORD;
@@ -15,9 +17,6 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.concurrent.CyclicBarrier;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
@@ -30,7 +29,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.dto.account.NotificationPreferencesDto;
 import com.example.aichinese.dto.auth.ChangePasswordRequest;
@@ -245,7 +243,8 @@ class UserConcurrentUpdateTests extends ApiIntegrationTest {
         withEarlierAccountRead(() -> authService.logout(principal), this::updateProfile);
 
         User saved = user(student.getEmail());
-        assertThat(refreshTokenService.isSessionActive(student.getId(), principal.getSessionId())).isFalse();
+        assertThat(refreshTokenRepository.existsByUserIdAndFamilyIdAndRevokedAtIsNullAndExpiresAtAfter(
+                student.getId(), principal.getSessionId(), LocalDateTime.now())).isFalse();
         assertThat(saved.getSessionVersion()).isEqualTo(student.getSessionVersion());
         assertThat(saved.getDisplayName()).isEqualTo("Updated profile");
         assertThat(saved.getPreferredLanguage()).isEqualTo("ms");
@@ -463,38 +462,36 @@ class UserConcurrentUpdateTests extends ApiIntegrationTest {
         assertThat(userRepository.findById(student.getId()).orElseThrow().isActive()).isTrue();
     }
 
-    @Test
-    void twoAdminsDeactivatingEachOtherHaveOneWinnerAndNoDeadlock() throws Exception {
-        SecurityUserDetails first = newAdmin();
-        SecurityUserDetails second = newAdmin();
-        CyclicBarrier start = new CyclicBarrier(2);
-        var executor = Executors.newFixedThreadPool(2);
-        try {
-            var firstResult = executor.submit(() -> deactivateAfterStart(start, first, second.getUserId()));
-            var secondResult = executor.submit(() -> deactivateAfterStart(start, second, first.getUserId()));
-            assertThat(firstResult.get(10, TimeUnit.SECONDS)).isNotEqualTo(secondResult.get(10, TimeUnit.SECONDS));
-        } finally {
-            executor.shutdownNow();
-            executor.awaitTermination(5, TimeUnit.SECONDS);
-        }
-        User firstSaved = userRepository.findById(first.getUserId()).orElseThrow();
-        User secondSaved = userRepository.findById(second.getUserId()).orElseThrow();
-        assertThat(firstSaved.isActive()).isNotEqualTo(secondSaved.isActive());
-        assertThat(firstSaved.getSessionVersion() + secondSaved.getSessionVersion()).isEqualTo(1L);
+    /**
+     * The winner holds the lower account row while the other request arrives. A request that locked the higher row
+     * before waiting for the lower one would deadlock with the winner's second lock.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void twoAdminsDeactivatingEachOtherHaveOneWinnerAndNoDeadlock(boolean lowerIdWins) {
+        SecurityUserDetails lower = newAdmin();
+        SecurityUserDetails higher = newAdmin();
+        SecurityUserDetails winner = lowerIdWins ? lower : higher;
+        SecurityUserDetails loser = lowerIdWins ? higher : lower;
+
+        assertHttpError(() -> withRowLock(jdbc, "users",
+                pause -> readCommitted(transactionManager).executeWithoutResult(status -> {
+                    userRepository.findWithWriteLockById(lower.getUserId()).orElseThrow();
+                    pause.run();
+                    adminUserService.deactivate(winner, loser.getUserId(), "Concurrent admin decision", null);
+                }),
+                () -> adminUserService.deactivate(loser, winner.getUserId(), "Concurrent admin decision", null)),
+                401, FriendlyErrorMessageResolver.SESSION_EXPIRED);
+
+        User winnerSaved = userRepository.findById(winner.getUserId()).orElseThrow();
+        User loserSaved = userRepository.findById(loser.getUserId()).orElseThrow();
+        assertThat(winnerSaved.isActive()).isTrue();
+        assertThat(loserSaved.isActive()).isFalse();
+        assertThat(winnerSaved.getSessionVersion()).isZero();
+        assertThat(loserSaved.getSessionVersion()).isEqualTo(1L);
         assertThat(jdbc.queryForObject("select count(*) from audit_logs "
                         + "where action_type = 'ADMIN_USER_DEACTIVATE' and target_id in (?, ?)",
-                Long.class, first.getUserId(), second.getUserId())).isEqualTo(1L);
-    }
-
-    private boolean deactivateAfterStart(CyclicBarrier start, SecurityUserDetails actor, Long targetId) throws Exception {
-        start.await(10, TimeUnit.SECONDS);
-        try {
-            adminUserService.deactivate(actor, targetId, "Concurrent admin decision", null);
-            return true;
-        } catch (ResponseStatusException error) {
-            assertThat(error.getStatusCode().value()).isEqualTo(401);
-            return false;
-        }
+                Long.class, lower.getUserId(), higher.getUserId())).isEqualTo(1L);
     }
 
     private SecurityUserDetails newAdmin() {

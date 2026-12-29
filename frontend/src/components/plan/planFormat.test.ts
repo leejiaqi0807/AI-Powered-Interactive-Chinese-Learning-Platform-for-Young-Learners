@@ -32,7 +32,7 @@ describe('planExpired', () => {
 describe('studyFormula', () => {
   it('joins the date and the daily time into the hours of Chinese they make', () => {
     const t = planTranslator()
-    // The setup's sentence: its date field already shows the date and the days to go (S1.18).
+    // The setup's sentence: its date field already shows the date and the days to go.
     expect(studyFormula(t, 61, band('HOURS_1_TO_2'), true)).toBe('1–2 hours a day adds up to 61–122 hours of Chinese.')
     expect(studyFormula(t, 61, band('UNDER_30_MIN'), true)).toBe(
       'Under 30 min a day adds up to under 30.5 hours of Chinese.',

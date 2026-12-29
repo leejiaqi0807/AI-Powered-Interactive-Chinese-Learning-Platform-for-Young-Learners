@@ -314,7 +314,6 @@ test('all 31 installed sets lead into the next set or activity and keep every fi
           `SELECT s.total_points,c.correct_count,c.item_count FROM student_profiles s JOIN practice_completions c ON s.id=c.student_id WHERE s.id=${id} AND c.activity_id=${item.id} AND c.practice_type='${type}'`,
         ).trim(),
       ).toBe([total, count, count].join('\t'))
-      process.stdout.write('SET_AUDIT ' + [type, item.id, item.level, count, xp, bonus, total].join(' ') + '\n')
     })
   }
   await page.reload()

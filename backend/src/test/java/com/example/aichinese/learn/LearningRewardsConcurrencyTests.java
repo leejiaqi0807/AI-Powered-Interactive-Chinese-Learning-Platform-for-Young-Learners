@@ -26,6 +26,7 @@ import com.example.aichinese.entity.StudentProfile;
 import com.example.aichinese.entity.base.PracticeActivityContent;
 import com.example.aichinese.entity.enums.PracticeType;
 import com.example.aichinese.repository.LearnLessonCompletionRepository;
+import com.example.aichinese.repository.PointsTransactionRepository;
 import com.example.aichinese.service.StudentLearningAccessService;
 import com.example.aichinese.service.account.AuthService;
 import com.example.aichinese.service.learn.LearnPathService;
@@ -50,16 +51,21 @@ class LearningRewardsConcurrencyTests extends ApiIntegrationTest {
     @Autowired
     private LearnLessonCompletionRepository completions;
 
+    @Autowired
+    private PointsTransactionRepository points;
+
     @Test
     void logoutStopsADelayedDailyGoalChangeAndAward(@Autowired AuthService auth) throws Exception {
         Learner learner = registerLearner("goal-sign-out");
         var principal = learner.principal();
         int original = learner.profile().getDailyGoalXp();
+        // Enough XP today for the lower goal to pay its bonus.
+        points.save(award(learner.profile(), LocalDateTime.now(), "TEST_PRACTICE", 1, 10));
         auth.logout(principal);
 
         assertHttpError(() -> xpService.changeDailyGoal(principal, 10), 401);
         assertThat(studentProfile(principal.getUsername()).getDailyGoalXp()).isEqualTo(original);
-        assertThat(jdbc.queryForObject("select count(*) from points_transactions where student_id = ?",
+        assertThat(jdbc.queryForObject("select count(*) from points_transactions where student_id = ? and source_type = 'DAILY_GOAL'",
                 Long.class, learner.profile().getId())).isZero();
     }
 

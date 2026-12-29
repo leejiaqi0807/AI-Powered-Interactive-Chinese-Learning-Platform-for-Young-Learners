@@ -25,8 +25,8 @@ public class PublicAuthRequestLimiter {
 
     @Autowired
     public PublicAuthRequestLimiter(
-            @Value("${app.security.public-auth-rate-limit.register-requests:100}") int maxRegisterRequests,
-            @Value("${app.security.public-auth-rate-limit.forgot-password-requests:10}") int maxForgotPasswordRequests) {
+            @Value("${app.security.public-auth-rate-limit.register-requests}") int maxRegisterRequests,
+            @Value("${app.security.public-auth-rate-limit.forgot-password-requests}") int maxForgotPasswordRequests) {
         this(InstantSource.system(), maxRegisterRequests, maxForgotPasswordRequests, MAX_TRACKED_REQUEST_RECORDS);
     }
 

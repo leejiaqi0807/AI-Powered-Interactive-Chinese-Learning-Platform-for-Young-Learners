@@ -83,7 +83,7 @@
             <IconGlyph name="plus" :size="16" />{{ t('lessonEditor.question.addOption') }}
           </button>
         </div>
-        <!-- Answer · Right or wrong · Feedback (A3.19): what a learner who picks a wrong answer reads. The explanation
+        <!-- Answer · Right or wrong · Feedback: what a learner who picks a wrong answer reads. The explanation
              is for the right one. -->
         <div ref="optionsBox" class="lesson-rows-box">
           <div class="lesson-answer-row is-head" aria-hidden="true">

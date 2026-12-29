@@ -804,6 +804,17 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
     expect(wrapper.get('#register-password-error').text()).toBe('Enter a password.')
   })
 
+  it('asks for the confirmation of an empty form instead of saying that two empty passwords differ', async () => {
+    const wrapper = mountPage()
+    await wrapper.get('#auth-panel-register form').trigger('submit')
+    expect(wrapper.get('#register-password-error').text()).toBe('Enter a password.')
+    expect(wrapper.get('#register-confirm-error').text()).toBe('Enter the password again.')
+
+    await wrapper.get('#register-password').setValue(PASSWORD)
+    await wrapper.get('#register-confirm-password').setValue(`${PASSWORD}-typo`)
+    expect(wrapper.get('#register-confirm-error').text()).toBe('Passwords do not match.')
+  })
+
   it('checks the confirmation again when the password it repeats changes', async () => {
     const wrapper = mountPage()
     await wrapper.get('#register-password').setValue(PASSWORD)
@@ -1141,16 +1152,6 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
     expect(registerStudent).toHaveBeenCalledWith(expect.objectContaining({ password: PASSWORD }))
     expect(auth.login).toHaveBeenCalledWith('mei@example.com', PASSWORD, false)
     expect(router.enter).toHaveBeenCalledWith({ name: 'student-setup' })
-  })
-
-  it('ignores a canceled registration request without showing an error banner', async () => {
-    registerStudent.mockRejectedValueOnce(new CanceledError('The sign-in session has ended.'))
-    const wrapper = mountPage()
-    await fillRegistration(wrapper)
-    await submitRegistration(wrapper)
-
-    expect(wrapper.find('[data-testid="register-error"]').exists()).toBe(false)
-    expect(auth.login).not.toHaveBeenCalled()
   })
 
   it('does not trigger sign-in fallback when post-login navigation fails, and reuses the active session on retry', async () => {

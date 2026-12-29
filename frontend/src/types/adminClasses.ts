@@ -10,7 +10,7 @@ import type { ClassActivityType, KeyPhrase, LessonVideoSource, TraceCharacter } 
 /** What a row of Content › Classes is: a class, or a lesson of a class. */
 export type AdminContentType = 'CLASS' | 'LESSON'
 
-/** One row of Content › Classes (A3.01): Title · Type · Class · Status · Updated. */
+/** One row of Content › Classes: Title · Type · Class · Status · Updated. */
 export interface AdminContentRow {
   type: AdminContentType
   id: number
@@ -48,7 +48,7 @@ export interface AdminUnit {
   updatedAt: string
 }
 
-/** The class page (A3.05–A3.13): its details, units and lessons. */
+/** The class page: its details, units and lessons. */
 export interface AdminClassPage {
   id: number
   title: string
@@ -78,7 +78,7 @@ export interface ClassDetailsPayload {
 
 export type ClassDetailsForm = Omit<ClassDetailsPayload, 'description'> & { description: string }
 
-// Lesson editor (A3.14–A3.35)
+// Lesson editor
 
 export interface EditorActivity {
   type: ClassActivityType
@@ -117,7 +117,7 @@ export interface EditorQuestion {
 
 export interface EditorQuiz {
   id: number
-  /** "Allow SparkBot hints" (A3.25): learners who are stuck get a hint. New lessons start with hints off. */
+  /** "Allow SparkBot hints": learners who are stuck get a hint. New lessons start with hints off. */
   hintsAllowed: boolean
   /** Learners have taken the quiz, so its questions stay as they are to keep their results true. */
   questionsLocked: boolean
@@ -181,12 +181,6 @@ export type ActivityPayload =
   | { type: 'FLASHCARDS'; title: string; cards: KeyPhrase[] }
   | { type: 'TRACING'; title: string; characters: TraceCharacterInput[] }
   | { type: 'MATCHING'; title: string; pairs: KeyPhrase[] }
-
-/** The lesson's quiz as it is made; hints start off unless `hintsAllowed`. */
-export interface QuizPayload {
-  title: string
-  hintsAllowed: boolean
-}
 
 /** The quiz's settings: "Allow SparkBot hints". */
 export interface QuizSettingsPayload {

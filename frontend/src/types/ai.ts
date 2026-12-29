@@ -261,20 +261,17 @@ export interface AdminAiUsageFilters {
   userRole?: UserRole | ''
 }
 
-/** Every AI feature an admin configures on its own (Admin › AI › Providers; the server's `AiFeature`), in its order. */
-export const AI_PROVIDER_FEATURES = [
-  'CHAT_TUTOR',
-  'XIAOMEI_CONVERSATION',
-  'QUIZ_GENERATOR',
-  'STORY_GENERATOR',
-  'LEARNING_PLAN',
-  'QUIZ_DRAFT',
-  'HANDWRITING_CHECK',
-  'PRONUNCIATION_CHECK',
-  'LIVE_VIDEO',
-] as const
-
-export type AiProviderFeature = (typeof AI_PROVIDER_FEATURES)[number]
+/** Every AI feature an admin configures on its own (Admin › AI › Providers; the server's `AiFeature`). */
+export type AiProviderFeature =
+  | 'CHAT_TUTOR'
+  | 'XIAOMEI_CONVERSATION'
+  | 'QUIZ_GENERATOR'
+  | 'STORY_GENERATOR'
+  | 'LEARNING_PLAN'
+  | 'QUIZ_DRAFT'
+  | 'HANDWRITING_CHECK'
+  | 'PRONUNCIATION_CHECK'
+  | 'LIVE_VIDEO'
 
 /** What a feature needs: a text model, a model that reads photos, the speech service or the live video service. */
 export type AiFeatureKind = 'TEXT' | 'IMAGE' | 'SPEECH' | 'VIDEO'

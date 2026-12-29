@@ -34,5 +34,5 @@ public class QuizOption extends BaseEntity {
     private String feedback;
 
     @Column(name = "sort_order", nullable = false)
-    private Integer sortOrder = 0;
+    private Integer sortOrder;
 }

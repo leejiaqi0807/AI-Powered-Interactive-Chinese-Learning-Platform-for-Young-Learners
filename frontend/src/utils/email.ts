@@ -13,7 +13,7 @@ const MAX_DOMAIN_PART_LENGTH = 63
 const EMAIL_PATTERN =
   /^[^@.,;:<>()[\]"\\\uD800-\uDFFF]+(?:\.[^@.,;:<>()[\]"\\\uD800-\uDFFF]+)*@[^@.,;:<>()[\]"\\\uD800-\uDFFF]+(?:\.[^@.,;:<>()[\]"\\\uD800-\uDFFF]+)+$/
 
-/** What the server accepts: on public forms its answer does not say that the address is the problem. */
+/** New addresses. Stricter than the server, whose answer on public forms does not say that the address is the problem. */
 export function isValidEmail(value: string): boolean {
   if (!isPlausibleAccountEmail(value) || !EMAIL_PATTERN.test(value)) return false
   const separator = value.indexOf('@')

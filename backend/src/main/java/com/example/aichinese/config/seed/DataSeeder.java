@@ -125,8 +125,6 @@ public class DataSeeder implements CommandLineRunner {
             Badge badge = badgeRepository.findByName(seed.badgeName()).orElseGet(Badge::new);
             badge.setName(seed.badgeName());
             badge.setDescription(seed.description());
-            badge.setIconKey(seed.iconKey());
-            badge.setActive(true);
             badgeRepository.save(badge);
         }
     }

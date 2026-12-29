@@ -168,6 +168,23 @@ describe('StudentProgressPage', () => {
     expect(api.progress).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps the plan and the skills on screen, each with its own retry, when a refresh fails', async () => {
+    const wrapper = await mountPage()
+    api.skills.mockRejectedValueOnce(new Error('offline'))
+    api.overview.mockRejectedValueOnce(new Error('offline'))
+    receiveDataChange()
+    await flushPromises()
+    const plan = wrapper.get('[data-testid="plan-card"]')
+    const skills = wrapper.get('[data-testid="skills"]')
+    expect(plan.find('.plan-strip-title').exists()).toBe(true)
+    expect(skills.findAll('.progress-skill')).toHaveLength(4)
+    for (const card of [plan, skills]) await card.get('.data-notice button').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.data-notice').exists()).toBe(false)
+    expect(api.skills).toHaveBeenCalledTimes(3)
+    expect(api.overview).toHaveBeenCalledTimes(3)
+  })
+
   it('shows the rank with the XP still needed to the next one, and the streak', async () => {
     const wrapper = await mountPage()
 

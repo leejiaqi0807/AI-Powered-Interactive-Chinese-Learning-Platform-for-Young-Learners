@@ -35,9 +35,7 @@ public class AdminClassList {
             """;
     private static final String LESSON_SELECT = """
             select 'LESSON' as type, l.id, l.title, c.id as class_id, c.title as class_title,
-                   l.content_status as status,
-                   greatest(l.updated_at, coalesce(rev.updated_at, l.updated_at)) as updated_at,
-                   rev.id is not null as has_unpublished_changes
+                   l.content_status as status, l.updated_at, rev.id is not null as has_unpublished_changes
             from course_packages c
             join learning_modules u on u.course_package_id = c.id
             join lessons l on l.module_id = u.id

@@ -529,6 +529,36 @@ describe('StudentRevisionSessionPage (focus mode review)', () => {
     expect(api.review).toHaveBeenCalledOnce()
   })
 
+  it('gives the focus back to Finish when the receipt of the earlier answers is lost', async () => {
+    const batch = review()
+    api.review.mockResolvedValue({
+      ...batch,
+      questions: [...batch.questions, { ...itemAt(batch.questions, 0), id: 9 }],
+      context: [...batch.context, ...batch.context],
+    })
+    api.check.mockResolvedValueOnce(answerCheck()).mockRejectedValueOnce({ response: { status: 409 } })
+    const saving = deferred<never>()
+    api.complete.mockReturnValueOnce(saving.promise)
+    const { wrapper } = await mountAtRoute(StudentRevisionSessionPage, '/student/practice/review', {
+      attachTo: document.body,
+    })
+    await answerAndContinue(wrapper)
+    await wrapper.get('[data-testid="option-0"]').trigger('click')
+    wrapper.get<HTMLButtonElement>('[data-testid="check"]').element.focus()
+    await wrapper.get('[data-testid="check"]').trigger('click')
+    await flushPromises()
+    const finish = wrapper.get<HTMLButtonElement>('[data-testid="review-omit"]')
+    expect(document.activeElement).toBe(finish.element)
+
+    await finish.trigger('click')
+    // Disabled while it saves, the button drops the focus.
+    expect(finish.element.disabled).toBe(true)
+    finish.element.blur()
+    saving.reject(new Error('offline'))
+    await flushPromises()
+    expect(document.activeElement).toBe(finish.element)
+  })
+
   it.each([404, 409])('offers Reload Revision when a concurrent change returns %i', async (status) => {
     api.check.mockRejectedValueOnce(apiStatusError(status, 'This item is no longer on your Revision list.'))
     const wrapper = await mountPage()

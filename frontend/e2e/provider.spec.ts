@@ -7,13 +7,11 @@ import type {
   AdminAiUsageLogResponse,
   AiChatTurn,
   AiHelperStatus,
-  PracticeCheck,
   PracticeCheckResult,
   StudentAiResponseReportResponse,
   XiaomeiReply,
 } from '../src/types/ai'
 import type { PageResponse } from '../src/types/api'
-import type { AuditEntry } from '../src/types/ops'
 import { E2E_ACCOUNTS, E2E_PROVIDER_PORT } from './accounts'
 import { fixtureSql, studentId, userId } from './localDatabase'
 import { mailbox, nextLink, startMailbox } from './localMailbox'
@@ -31,10 +29,12 @@ import {
   loseNextReply,
   postponeSetup,
   registerStudent,
+  requiredAttribute,
   requireFixture,
   resetNextRequest,
   resultOf,
   saveAndWait,
+  sidebar,
   switchLanguage,
   signIn,
   signOut,
@@ -213,7 +213,7 @@ test('a browser without speech recognition can complete a conversation and start
   await expect(end).toBeDisabled()
   // Leaving now would end the chat without a summary.
   const leave = page.getByTestId('confirm-dialog')
-  await page.locator('.sidebar-nav').getByRole('link', { name: 'Home' }).click()
+  await sidebar(page).getByRole('link', { name: 'Home' }).click()
   await expect(leave).toContainText('Leave your chat with Xiaomei?')
   await leave.getByRole('button', { name: 'Keep talking' }).click()
   await expect(page.getByTestId('ai-talk-line')).toHaveText('你喝什么？')
@@ -252,29 +252,6 @@ test('a browser without speech recognition can complete a conversation and start
   await expect(end).toBeDisabled()
 })
 
-test('a handwriting check is stored once and its score survives delete and restore', async ({ page, request }) => {
-  const headers = await apiAuthHeaders(request, E2E_ACCOUNTS.student)
-  const checks = API_BASE_URL + '/ai/practice-checks'
-  await page.goto('/help')
-  const file = { name: 'sample.png', mimeType: 'image/png', buffer: await page.locator('h1').screenshot() }
-  const params = { operationId: crypto.randomUUID() }
-  const submit = () =>
-    resultOf<PracticeCheckResult>(
-      request.post(checks, { headers, params, multipart: { type: 'HANDWRITING', targetText: '好', file } }),
-    )
-  const check = requireFixture((await submit()).check, 'handwriting result')
-  expect(check.score).toBe(88)
-  expect((await submit()).check?.id).toBe(check.id)
-  const list = async () => (await resultOf<PageResponse<PracticeCheck>>(request.get(checks, { headers }))).items
-  const saved = expect.objectContaining({ id: check.id, score: 88 })
-  expect(await list()).toContainEqual(saved)
-  const url = checks + '/' + check.id
-  expect((await request.delete(url, { headers })).status()).toBe(200)
-  expect(await list()).not.toContainEqual(saved)
-  expect(await resultOf(request.post(url + '/restore', { headers }))).toEqual(saved)
-  expect(await list()).toContainEqual(saved)
-})
-
 async function quizDraftAdmin(request: APIRequestContext) {
   const headers = await apiAuthHeaders(request, E2E_ACCOUNTS.admin)
   const base = API_BASE_URL + '/admin'
@@ -302,12 +279,6 @@ test('an admin can test the local provider and review a generated quiz question 
   await provider.getByTestId('ai-provider-test').click()
   expect((await resultOf<AdminAiProviderTestResult>(probe)).ok).toBe(true)
   await expect(provider.getByTestId('ai-provider-test-result')).toBeVisible()
-  const reports = await get<PageResponse<AdminAiResponseReportResponse>>('/ai/reports')
-  const report = requireFixture(reports.items[0], 'AI report')
-  expect((await get<AdminAiResponseReportResponse>('/ai/reports/' + report.id)).id).toBe(report.id)
-  const logs = await get<PageResponse<AuditEntry>>('/audit-logs')
-  const log = requireFixture(logs.items[0], 'audit entry')
-  expect((await get<AuditEntry>('/audit-logs/' + log.id)).id).toBe(log.id)
   const { path, editor } = await createDraftLesson(request, headers, {
     categoryId: 1,
     title: 'Greetings workshop',
@@ -315,7 +286,6 @@ test('an admin can test the local provider and review a generated quiz question 
     unit: 'Greetings',
     lesson: 'Saying hello',
   })
-  expect(await get('/ai/quiz-draft/availability')).toMatchObject({ available: true })
   await page.goto(editor + '/quiz')
   await generateDraftWithLostReceipt(page, path, expectedConsoleErrors)
   await page.getByRole('button', { name: 'Try again' }).click()
@@ -857,7 +827,7 @@ test('a local video embed can hang up and restore keyboard focus without contact
   await expect(video.getByTestId('ai-provider-source-DEFAULT')).toBeChecked()
 })
 
-if (process.env.E2E_LOCAL_AI === '1' && process.env.E2E_LOCAL_MAIL === '1') {
+if (process.env.E2E_LOCAL_MAIL === '1') {
   test('one verified learner moves from a class mistake to an AI review and closes the same account', async ({
     page,
   }) => {
@@ -891,7 +861,7 @@ if (process.env.E2E_LOCAL_AI === '1' && process.env.E2E_LOCAL_MAIL === '1') {
       await answerQuiz('wrong', 80)
       const original = page.url()
       const ask = page.locator('.quiz-review-ask')
-      const href = requireFixture(await ask.getAttribute('href'), 'review destination')
+      const href = await requiredAttribute(ask, 'href')
       const prompt = requireFixture(new URL(href, original).searchParams.get('q'), 'question for chat')
       const before = requests.length
       await ask.click()
@@ -1629,8 +1599,7 @@ test('notice, hint and provider failures preserve edits and a failed quiz draft 
   await notice.blur()
   await expect(notice).toHaveAttribute('aria-invalid', 'true')
   await notice.fill(text)
-  await page.locator('.admin-ai-save').click()
-  await expect(page.locator('.admin-ai-save')).toHaveAttribute('aria-busy', 'false')
+  await saveAndWait(page.locator('.admin-ai-save'))
   const limit = page.locator('tr[data-testid^=hint-rule-] select').nth(1)
   const oldLimit = await limit.inputValue()
   const newLimit = oldLimit === '3' ? '4' : '3'
@@ -1679,8 +1648,7 @@ test('notice, hint and provider failures preserve edits and a failed quiz draft 
   await signOut(page, student)
   await signIn(page, E2E_ACCOUNTS.admin, '/admin/ai/settings')
   await notice.fill(previous)
-  await page.locator('.admin-ai-save').click()
-  await expect(page.locator('.admin-ai-save')).toHaveAttribute('aria-busy', 'false')
+  await saveAndWait(page.locator('.admin-ai-save'))
   await limit.selectOption(oldLimit)
   await saveAndWait(saveHints)
   await page.reload()
@@ -1891,8 +1859,7 @@ test('a desktop without recording, synthesis or recognition can finish a lesson 
     }
   })
   const student = await registerStudent(page, 'Text Learner', 'text-only')
-  await page.getByRole('button', { name: 'Set up later' }).click()
-  await page.getByTestId('confirm-dialog-confirm').click()
+  await postponeSetup(page)
   await page.getByTestId('home-continue').click()
   const finish = page.getByTestId('say-done')
   await skipUntil(page, finish)

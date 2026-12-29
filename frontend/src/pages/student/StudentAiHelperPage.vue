@@ -244,8 +244,8 @@ const sharedListeners = {
 }
 const talkListeners = {
   ...sharedListeners,
-  chatting: (unfinished: boolean, hasDraft: boolean) => {
-    unsavedChat.value = unfinished || hasDraft
+  chatting: (unsaved: boolean) => {
+    unsavedChat.value = unsaved
   },
 }
 const askListeners = {

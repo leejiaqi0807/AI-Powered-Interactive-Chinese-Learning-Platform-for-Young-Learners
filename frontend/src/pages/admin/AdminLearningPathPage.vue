@@ -198,7 +198,7 @@
                 <td><StatusPill :label="t(STATUS_KEYS[row.status])" :tone="contentStatusTone(row.status)" /></td>
                 <td class="col-actions">
                   <span class="admin-questions-actions">
-                    <!-- A draft is not asked in level checks until it is published (A4.06 → A4.16). -->
+                    <!-- A draft is not asked in level checks until it is published. -->
                     <button
                       v-if="row.status === 'DRAFT'"
                       class="btn btn-secondary btn-sm"
@@ -287,7 +287,7 @@ import { hasMarkedText } from '@/utils/plainClick'
 import '@/styles/admin-shared.css'
 import '@/styles/learn-admin.css'
 
-/** Eight questions a page (A4.01). */
+/** Eight questions a page. */
 const QUESTION_PAGE_SIZE = 8
 
 const { t } = useLocalMessages({ adminLearning: adminLearningPathBundle })
@@ -367,7 +367,7 @@ function closeQuestion(refreshList: boolean): void {
 }
 
 /**
- * A new question is saved as a draft unless its Status says otherwise: a draft waits for Publish on its row (A4.06).
+ * A new question is saved as a draft unless its Status says otherwise: a draft waits for Publish on its row.
  * The toast says how the question was kept. Undo takes back only a publication made by this save, which
  * `previousStatus` tells (null for a new question): the list may predate another editor's change.
  */
@@ -395,7 +395,7 @@ function showPublished(receipt: LevelCheckQuestionRow | null): void {
 }
 
 /**
- * Publishes a draft question from its row, as it is stored (A4.16), or, as the Undo of Publish, makes it a draft again
+ * Publishes a draft question from its row, as it is stored, or, as the Undo of Publish, makes it a draft again
  * so new learners are not asked it; then lists the questions again.
  */
 async function setQuestionPublished({ id, updatedAt }: LevelCheckQuestionRow, publish: boolean): Promise<void> {

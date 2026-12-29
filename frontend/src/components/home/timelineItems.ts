@@ -81,7 +81,7 @@ function dailySteps(t: Translate, home: HomeView, planRunning: boolean): Timelin
     steps.push({
       key: 'revision',
       title: t('studentHome.reviewItems', { count: review.count }),
-      // S3.01: where the review is, what it takes and pays, as the Practice tab's Revision footer says it.
+      // Where the review is, what it takes and pays, as the Practice tab's Revision footer says it.
       meta: t('studentHome.reviewItemsMeta', {
         minutes: review.minutes,
         reward: t('common.revisionReward', { xp: review.xp }),

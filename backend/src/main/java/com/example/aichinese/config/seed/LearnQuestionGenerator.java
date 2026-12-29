@@ -102,7 +102,7 @@ final class LearnQuestionGenerator {
             questions.add(g.listenChoose(picks.get(5)));
         } else {
             questions.add(g.sentenceMeaning(sentences.getFirst()));
-            questions.add(g.listenBuild(sentences.get(sentences.size() > 1 ? 1 : 0)));
+            questions.add(g.listenBuild(sentences.get(1)));
             questions.add(g.translateBuild(sentences.get(sentences.size() > 2 ? 2 : 0)));
         }
         return questions;
@@ -150,10 +150,7 @@ final class LearnQuestionGenerator {
         Pool taught = Pool.from(unit.regularLessons());
         List<Word> words = taught.words();
         List<Question> questions = new ArrayList<>();
-        boolean isSoundReview = !words.isEmpty()
-                && words.stream().allMatch(Word::isSoundDrill)
-                && review.words().stream().allMatch(Word::isSoundDrill);
-        if (isSoundReview) {
+        if (unit.regularLessons().stream().allMatch(LessonSpec::isPronunciation)) {
             Generator g = new Generator(Pool.EMPTY, Pool.EMPTY, unit.number());
             List<Word> picks = new ArrayList<>(review.words());
             picks.addAll(spread(words, REVIEW_QUESTIONS - picks.size()));
@@ -163,24 +160,21 @@ final class LearnQuestionGenerator {
             return questions;
         }
         Generator g = new Generator(Pool.taughtUpTo(unit, review), Pool.earlierUnits(path, unit), unit.number());
-        review.words().stream().limit(REVIEW_QUESTIONS).forEach(word -> questions.add(g.pinyin(word)));
+        review.words().forEach(word -> questions.add(g.pinyin(word)));
         int remaining = REVIEW_QUESTIONS - questions.size();
-        List<Sentence> reviewSentences = new ArrayList<>(review.sentences());
-        reviewSentences.addAll(spread(taught.sentences(), 3 - reviewSentences.size()));
-        if (reviewSentences.isEmpty()) {
-            throw new IllegalStateException("Non-pronunciation review requires at least one sentence: " + unit.title());
-        }
-        int step = Math.max(1, words.size() / 5);
+        List<Sentence> sentences = new ArrayList<>(review.sentences());
+        sentences.addAll(spread(taught.sentences(), 3 - sentences.size()));
+        int step = words.size() / 5;
         for (int index = 0; index < remaining; index++) {
             questions.add(switch (index) {
                 case 0 -> g.meaning(words.get(0));
-                case 1 -> g.hanzi(words.get(step % words.size()));
-                case 2 -> g.sentenceMeaning(reviewSentences.get(1 % reviewSentences.size()));
-                case 3 -> g.listenBuild(reviewSentences.get(2 % reviewSentences.size()));
-                case 4 -> g.translateBuild(reviewSentences.get(0));
-                case 5 -> g.listenChoose(words.get((3 * step) % words.size()));
-                case 6 -> g.pinyin(words.get((2 * step) % words.size()));
-                default -> g.meaning(words.get((4 * step) % words.size()));
+                case 1 -> g.hanzi(words.get(step));
+                case 2 -> g.sentenceMeaning(sentences.get(1));
+                case 3 -> g.listenBuild(sentences.get(2));
+                case 4 -> g.translateBuild(sentences.get(0));
+                case 5 -> g.listenChoose(words.get(3 * step));
+                case 6 -> g.pinyin(words.get(2 * step));
+                default -> g.meaning(words.get(4 * step));
             });
         }
         return questions;
@@ -237,9 +231,6 @@ final class LearnQuestionGenerator {
 
     /** {@code count} items spread evenly over the list; the list repeats when it is shorter. */
     private static <T> List<T> spread(List<T> items, int count) {
-        if (count <= 0 || items.isEmpty()) {
-            return List.of();
-        }
         List<T> picks = new ArrayList<>(count);
         for (int index = 0; index < count; index++) {
             picks.add(items.get(index * items.size() / count));

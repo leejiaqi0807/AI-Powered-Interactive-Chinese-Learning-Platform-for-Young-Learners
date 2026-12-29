@@ -11,6 +11,7 @@ import java.util.Set;
 
 import javax.sql.DataSource;
 
+import org.flywaydb.core.Flyway;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.boot.autoconfigure.AbstractDependsOnBeanFactoryPostProcessor;
 import org.springframework.boot.context.properties.bind.Bindable;
@@ -75,8 +76,30 @@ public class DatasourceGuard {
             if (migrations != application) {
                 requireCurrentMySql(migrations);
             }
+            requireStructureRights(flyway);
             flyway.migrate();
         };
+    }
+
+    /**
+     * MySQL cannot roll back a structure change, and Flyway records a refused one as a failed migration that blocks every
+     * later start. An account that may only read and write data is therefore turned away before anything is recorded.
+     */
+    private static void requireStructureRights(Flyway flyway) {
+        var migrations = flyway.info();
+        if (migrations.current() == null || migrations.pending().length == 0) {
+            return;
+        }
+        var config = flyway.getConfiguration();
+        try (Connection connection = config.getDataSource().getConnection();
+                Statement statement = connection.createStatement()) {
+            // Without any change this only checks the permission.
+            statement.execute("ALTER TABLE `" + config.getTable() + "`");
+        } catch (SQLException ex) {
+            throw new IllegalStateException("This version changes the database structure, which this database account may "
+                    + "not do. Back up the database, then start once with the migration account (SPRING_FLYWAY_USER and "
+                    + "SPRING_FLYWAY_PASSWORD). Nothing has been changed yet.", ex);
+        }
     }
 
     private static void requireCurrentMySql(DataSource source) {

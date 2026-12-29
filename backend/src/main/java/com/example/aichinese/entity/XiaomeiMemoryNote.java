@@ -17,7 +17,7 @@ import lombok.Getter;
 import lombok.Setter;
 
 /**
- * One short note Talk with Xiaomei remembers about a learner, used only in that learner's own chats (S7.14). The goal of
+ * One short note Talk with Xiaomei remembers about a learner, used only in that learner's own chats. The goal of
  * the learner's plan is a note with {@code planReason} set ({@code text} is the plan's goal title, null for a plan built
  * from rules); any other note is a fact the learner shared in a chat ({@code text} only). {@code forgottenAt} is set while
  * the learner has told Xiaomei to forget it: such a note is never shown or sent, and its Undo clears the time again.

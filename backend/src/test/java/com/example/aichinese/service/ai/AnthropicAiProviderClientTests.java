@@ -48,7 +48,6 @@ class AnthropicAiProviderClientTests {
         try (StubHttpServer server = StubHttpServer.start(MESSAGES_PATH, response)) {
             AiProviderResult result = generate(properties(server), prompt(false, List.of(
                     new AiProviderPrompt.AiMessage(AiChatSenderRole.ASSISTANT, "大家好！I am Xiaomei."),
-                    new AiProviderPrompt.AiMessage(AiChatSenderRole.USER, "  "),
                     new AiProviderPrompt.AiMessage(AiChatSenderRole.USER, "Hi Xiaomei"),
                     new AiProviderPrompt.AiMessage(AiChatSenderRole.ASSISTANT, "Previous answer")), null));
 
@@ -68,7 +67,7 @@ class AnthropicAiProviderClientTests {
             assertThat(body.at("/output_config/effort").stringValue(null)).isEqualTo("low");
             assertThat(body.path("fallbacks").stringValue(null)).isEqualTo("default");
             assertThat(body.has("thinking")).isFalse();
-            // A remembered conversation that opens with Xiaomei gets a user turn first; the blank turn is left out.
+            // A remembered conversation that opens with Xiaomei gets a user turn first.
             assertThat(roles(body)).containsExactly("user", "assistant", "user", "assistant", "user");
             assertThat(body.at("/messages/0/content").stringValue(null))
                     .isEqualTo(AnthropicMessages.CONVERSATION_START);
@@ -78,7 +77,7 @@ class AnthropicAiProviderClientTests {
     }
 
     @Test
-    void jsonReplyAsksForBareJsonAndUnwrapsACodeFence() throws Exception {
+    void jsonReplyIsUnwrappedFromACodeFence() throws Exception {
         var response = new StubHttpServer.JsonReply(reply("```json\\n{\\\"word\\\":\\\"你好\\\"}\\n```", "end_turn"));
         try (StubHttpServer server = StubHttpServer.start(MESSAGES_PATH, response)) {
             AiProviderResult result = generate(properties(server), prompt(true));
@@ -86,9 +85,7 @@ class AnthropicAiProviderClientTests {
             assertThat(result.success()).isTrue();
             assertThat(result.text()).isEqualTo("{\"word\":\"你好\"}");
             JsonNode body = JSON.readTree(response.requestBody());
-            assertThat(body.path("system").stringValue(null))
-                    .startsWith("Bounded beginner tutor instruction")
-                    .endsWith(AnthropicMessages.JSON_INSTRUCTION);
+            assertThat(body.path("system").stringValue(null)).isEqualTo("Bounded beginner tutor instruction");
             assertThat(roles(body)).containsExactly("user");
         }
     }

@@ -4,7 +4,7 @@
 
 | 部分 | 使用版本 | 要点 |
 | --- | --- | --- |
-| 数据库 | [MySQL Community](https://dev.mysql.com/downloads/mysql/) Windows 包 26.10.0.1，服务器 26.10.0，Connector/J 26.10.0 | 必须按[建库步骤](database.md)启用 `innodb_native_foreign_keys=ON`。单一 Flyway V1 |
+| 数据库 | [MySQL Community](https://dev.mysql.com/downloads/mysql/) Windows 包 26.10.0.1，服务器 26.10.0，Connector/J 26.10.0 | 必须按[建库步骤](database.md)启用 `innodb_native_foreign_keys=ON`。Flyway V1 至 V3 |
 | 后端 | [JDK 27](https://adoptium.net/temurin/releases/?version=27)（Temurin 27.0.1.1+4），[Maven](https://maven.apache.org/download.cgi) 3.10.3，Wrapper 3.4.0 | 使用仓库的 `mvnw` 或 `mvnw.cmd` |
 | 框架 | [Spring Boot](https://spring.io/projects/spring-boot) 4.2.1，Hibernate ORM 7.4.18.Final，Flyway 13.15.0，Jackson 3.3.1 | Jackson 使用共享的 `jackson-annotations` 2.23。Flyway 仍提示 MySQL 26.10 高于其验证版本 9.4，部署前在专用库实测首次建库、复启、外键及业务回读 |
 | Web | [Node.js](https://nodejs.org/en/download/current) 26.15.1，npm 12.2.3，Vue 3.5.48，Router 5.7.7，Pinia 4.1.1，Vite 8.4.6 | `npm ci` 严格检查引擎与同伴依赖，锁文件固定具体版本 |
@@ -26,7 +26,7 @@ npx playwright install chromium
 Pop-Location
 ```
 
-本地应用的必需配置及启动命令见[数据库说明](database.md)。浏览器回归按[桌面验收步骤](README.md)配置独立实例。在确认仅连接可重建的测试库后，在 `backend` 执行 `.\mvnw.cmd clean verify`。安装与测试的数据库账户和目录应相互独立。
+本地应用的必需配置及启动命令见[数据库说明](database.md)。浏览器回归按[桌面回归步骤](README.md)配置独立实例。在确认仅连接可重建的测试库后，在 `backend` 执行 `.\mvnw.cmd clean verify`。安装与测试的数据库账户和目录应相互独立。
 
 ## TypeScript 版本
 

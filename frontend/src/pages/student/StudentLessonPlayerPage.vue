@@ -224,9 +224,7 @@ const sayDoneButton = ref<HTMLButtonElement | null>(null)
 
 const questions = computed(() => lesson.data.value?.questions ?? [])
 const isCheckpoint = computed(() => lesson.data.value?.kind === 'CHECKPOINT')
-const isLocked = computed(
-  () => lesson.errorStatus.value === 409 && hasServerMessage(lesson.errorReason.value, SERVER_MESSAGE.LESSON_LOCKED),
-)
+const isLocked = computed(() => hasServerMessage(lesson.errorReason.value, SERVER_MESSAGE.LESSON_LOCKED))
 const canRetry = computed(() => lesson.errorStatus.value !== 409 && lesson.errorStatus.value !== 404)
 
 /** The top bar's fixed column names the lesson by the part of its title before " · ". */
@@ -296,9 +294,10 @@ const closedMeanwhile = computed(() =>
     hasServerMessage(actionErrorReason.value, message),
   ),
 )
+const unsaved = computed(() => !result.value && hasProgress() && !closedMeanwhile.value)
 const { leaveDialog, askToLeave } = useEditorLeaveGuard(
   (target) => target.name === 'student-learn-lesson' && parseRecordId(target.params.lessonId) === lessonId.value,
-  computed(() => !result.value && hasProgress() && !closedMeanwhile.value),
+  unsaved,
   savingResult,
   () => t('learn.leaveLessonTitle'),
 )
@@ -331,7 +330,6 @@ function resetRun(): void {
   reset()
   saying.value = false
   sayPhrase.value = null
-  leaveDialog.value.onCancel()
   rankingUp.value = false
 }
 
@@ -343,7 +341,7 @@ const toRevision = ref(false)
 /** Continue: back to the map, which says what the lesson earned and unlocked; first the rank-up when there is one. */
 function finish(): void {
   toRevision.value = false
-  if (result.value?.xp.rankUp && !rankingUp.value) rankingUp.value = true
+  if (result.value?.xp.rankUp) rankingUp.value = true
   else leaveResult()
 }
 
@@ -372,10 +370,9 @@ function tryAgain(): void {
 // Leaving
 
 function requestLeave(): void {
-  if (savingResult.value) return
   // A finished lesson is saved: closing is the same as Continue, so the map still says what unlocked.
   if (result.value) finish()
-  else if (!hasProgress() || closedMeanwhile.value) openPage({ name: 'student-learn' })
-  else askToLeave({ name: 'student-learn' })
+  else if (unsaved.value) askToLeave({ name: 'student-learn' })
+  else openPage({ name: 'student-learn' })
 }
 </script>

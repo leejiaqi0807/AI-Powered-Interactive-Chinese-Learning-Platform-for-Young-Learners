@@ -12,8 +12,6 @@ import com.example.aichinese.entity.StudentBadge;
 
 public interface StudentBadgeRepository extends JpaRepository<StudentBadge, Long> {
 
-    boolean existsByStudentIdAndBadgeName(Long studentId, String badgeName);
-
     @Query("select sb.badge.name from StudentBadge sb where sb.student.id = :studentId")
     Set<String> findBadgeNamesByStudentId(@Param("studentId") Long studentId);
 

@@ -18,12 +18,11 @@ import com.example.aichinese.config.SecurityProperties;
 class HintRunSigner {
 
     private static final String KEY_PURPOSE = "MandarinSpark hint run v1";
-    private static final int MAX_TOKEN_LENGTH = 36 + 1 + 43; // UUID, dot, Base64URL SHA-256 signature
 
     private final HmacSigner signer;
 
     HintRunSigner(SecurityProperties securityProperties) {
-        this.signer = HmacSigner.forPurpose(securityProperties, KEY_PURPOSE, "hint runs");
+        this.signer = HmacSigner.forPurpose(securityProperties, KEY_PURPOSE);
     }
 
     /** The player returns this opaque token unchanged with each hint request. */
@@ -34,14 +33,11 @@ class HintRunSigner {
 
     /** Returns the authenticated run ID of a verified token, or rejects malformed/tampered tokens with 400. */
     String requireId(Long studentId, String scope, LocalDateTime startedAt, String token) {
-        if (startedAt != null && token != null && token.length() <= MAX_TOKEN_LENGTH) {
-            int separator = token.indexOf('.');
-            if (separator > 0) {
-                String id = token.substring(0, separator);
-                String supplied = token.substring(separator + 1);
-                if (signer.matches(payload(studentId, scope, startedAt, id), supplied)) {
-                    return id;
-                }
+        int separator = token == null ? -1 : token.indexOf('.');
+        if (startedAt != null && separator > 0) {
+            String id = token.substring(0, separator);
+            if (signer.matches(payload(studentId, scope, startedAt, id), token.substring(separator + 1))) {
+                return id;
             }
         }
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Open the questions again to get a hint.");

@@ -99,7 +99,7 @@ describe('AdminClassPage', () => {
     api.path.mockResolvedValue({ unitCount: 0, levels: [] })
   })
 
-  it('shows a draft class learners can’t see yet, with Publish held back until the class has its shape (A3.05)', async () => {
+  it('shows a draft class learners can’t see yet, with Publish held back until the class has its shape', async () => {
     api.classPage.mockResolvedValue(draft())
     const { wrapper } = await mountPage()
 
@@ -118,14 +118,14 @@ describe('AdminClassPage', () => {
     expect(wrapper.text()).toContain('Add your first unit')
   })
 
-  it('says in the header that a draft has no theme yet (A3.47)', async () => {
+  it('says in the header that a draft has no theme yet', async () => {
     api.classPage.mockResolvedValue(draft({ category: null }))
     const { wrapper } = await mountPage()
 
     expect(wrapper.get('.page-header p').text()).toBe('No theme yet')
   })
 
-  it('publishes a draft class once it has its shape, after a checklist (A3.33 format)', async () => {
+  it('publishes a draft class once it has its shape, after a checklist', async () => {
     api.classPage.mockResolvedValue(READY_DRAFT)
     api.publish.mockResolvedValue(classPage(5, { title: 'Hawker Food Mandarin' }))
     const { wrapper } = await mountPage()
@@ -249,6 +249,40 @@ describe('AdminClassPage', () => {
     expect(wrapper.get('.page-header').text()).toContain('Published')
   })
 
+  it.each([
+    ['published', 'publish'],
+    ['given a lesson', 'addLesson'],
+  ] as const)('says that a class deleted elsewhere is gone when it is %s here', async (_, action) => {
+    const gone = apiStatusError(404, 'Class was not found.')
+    api.classPage.mockResolvedValueOnce(READY_DRAFT).mockRejectedValue(gone)
+    api[action].mockRejectedValueOnce(action === 'publish' ? gone : apiStatusError(404, 'Unit was not found.'))
+    const { wrapper } = await mountPage()
+    if (action === 'publish') await confirmClassPublication(wrapper)
+    else {
+      await wrapper.get('button[aria-label="Add lesson to Campus Life"]').trigger('click')
+      await wrapper.get('[data-testid="unit-dialog"] input').setValue('One more')
+      await wrapper.get('[data-testid="unit-dialog"] form').trigger('submit')
+      await flushPromises()
+    }
+
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="publish-class"]').exists()).toBe(false)
+    expect(wrapper.get('.state-panel').text()).toContain('Class was not found.')
+    expect(wrapper.get('a.btn-primary').attributes('href')).toBe('/admin/content')
+  })
+
+  it('keeps details typed for a class that was deleted elsewhere, so they can be copied', async () => {
+    const { wrapper } = await mountPage('/admin/content/classes/5/details')
+    await wrapper.get('form textarea').setValue('A long description.')
+    const gone = apiStatusError(404, 'Class was not found.')
+    api.saveDetails.mockRejectedValueOnce(gone)
+    api.classPage.mockRejectedValue(gone)
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('.data-notice').text()).toContain('Class was not found.')
+    expect(wrapper.get<HTMLTextAreaElement>('form textarea').element.value).toBe('A long description.')
+  })
+
   it('saves unsaved details before it publishes, and publishes nothing when they cannot be saved', async () => {
     api.classPage.mockResolvedValue(READY_DRAFT)
     const { wrapper } = await mountPage('/admin/content/classes/5/details')
@@ -343,7 +377,7 @@ describe('AdminClassPage', () => {
     expect(wrapper.text()).not.toContain('“Hawker Food Mandarin” deleted.')
   })
 
-  it('deletes a draft class after asking, and goes back to the list without it (A3.09)', async () => {
+  it('deletes a draft class after asking, and goes back to the list without it', async () => {
     api.classPage.mockResolvedValue(draft())
     api.remove.mockResolvedValue(undefined)
     const { wrapper, router } = await mountPage()
@@ -375,7 +409,7 @@ describe('AdminClassPage', () => {
       'The draft class, its unit and 2 draft lessons are removed. You can’t undo this.',
     ],
     [UNITS, 'The draft class, its 2 units and 5 lessons are removed. You can’t undo this.'],
-  ])('counts what deleting a draft class removes (A3.09)', async (units, message) => {
+  ])('counts what deleting a draft class removes', async (units, message) => {
     api.classPage.mockResolvedValue(draft({ units }))
     const { wrapper } = await mountPage()
 
@@ -383,7 +417,7 @@ describe('AdminClassPage', () => {
     expect(confirmDialog(wrapper).text()).toContain(message)
   })
 
-  it('archives a published class after saying what happens to its learners (A3.12), then shows it read-only (A3.13)', async () => {
+  it('archives a published class after saying what happens to its learners, then shows it read-only', async () => {
     api.archive.mockResolvedValue(classPage(5, { status: 'ARCHIVED' }))
     const { wrapper } = await mountPage()
 
@@ -409,7 +443,7 @@ describe('AdminClassPage', () => {
     expect(wrapper.find('[data-testid="class-lesson"] a').exists()).toBe(false)
   })
 
-  it('restores an archived class at once, and says so (X1.14)', async () => {
+  it('restores an archived class at once, and says so', async () => {
     api.classPage.mockResolvedValue(classPage(5, { status: 'ARCHIVED' }))
     api.restore.mockResolvedValue(classPage(5))
     const { wrapper } = await mountPage()
@@ -491,7 +525,7 @@ describe('AdminClassPage', () => {
     expect(wrapper.get<HTMLButtonElement>('[data-testid="save-details"]').element.disabled).toBe(false)
   })
 
-  it('saves the details at once, also on a published class (X1.01)', async () => {
+  it('saves the details at once, also on a published class', async () => {
     api.saveDetails.mockImplementation(async (id: number) => classPage(id, { description: 'Words for campus life.' }))
     const { wrapper } = await mountAtRoute(AdminClassPage, '/admin/content/classes/5/details', {
       attachTo: document.body,
@@ -526,7 +560,9 @@ describe('AdminClassPage', () => {
   })
 
   it('merges a revision conflict field by field and retries against the reviewed revision', async () => {
-    const { wrapper } = await mountPage('/admin/content/classes/5/details')
+    const { wrapper } = await mountAtRoute(AdminClassPage, '/admin/content/classes/5/details', {
+      attachTo: document.body,
+    })
     await wrapper.get('[data-testid="class-title"]').setValue('Local title')
     await wrapper.get('form textarea').setValue('Local description')
     await wrapper.get('form select[id$="-best-after"]').setValue(4)
@@ -537,7 +573,9 @@ describe('AdminClassPage', () => {
     api.classPage.mockResolvedValueOnce(latest)
     await buttonNamed(wrapper, 'Review saved details').trigger('click')
     await flushPromises()
-    expect(wrapper.get<HTMLInputElement>('[data-testid="class-title"]').element.value).toBe('Shared title')
+    const title = wrapper.get<HTMLInputElement>('[data-testid="class-title"]').element
+    expect(title.value).toBe('Shared title')
+    expect(document.activeElement).toBe(title)
     expect(wrapper.get<HTMLTextAreaElement>('form textarea').element.value).toBe('Local description')
     api.saveDetails.mockResolvedValueOnce({ ...latest, description: 'Local description', bestAfterUnit: 4 })
     await wrapper.get('form').trigger('submit')
@@ -642,7 +680,7 @@ describe('AdminClassPage', () => {
     expect(api.saveDetails).not.toHaveBeenCalled()
   })
 
-  it('asks before leaving the class with unsaved details, and leaves only when told (X2.09)', async () => {
+  it('asks before leaving the class with unsaved details, and leaves only when told', async () => {
     const { wrapper, router } = await mountPage('/admin/content/classes/5/details')
     await wrapper.get('form textarea').setValue('Words for campus life.')
 

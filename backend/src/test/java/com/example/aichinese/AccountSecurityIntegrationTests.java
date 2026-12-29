@@ -45,7 +45,7 @@ import jakarta.servlet.http.Cookie;
 @WithEmailDelivery
 class AccountSecurityIntegrationTests extends ApiIntegrationTest {
 
-    private static final String NO_STORE = "no-store";
+    private static final String NO_STORE = "no-cache, no-store, max-age=0, must-revalidate";
     private static final String BCRYPT_PATTERN = "^\\$2[aby]\\$(1[0-9]|[2-3][0-9])\\$[./A-Za-z0-9]{53}$";
     private static final String PROFILE_PATH = "/api/v1/users/me/profile";
 
@@ -232,7 +232,7 @@ class AccountSecurityIntegrationTests extends ApiIntegrationTest {
 
     @Test
     void aBearerTokenThatNamesNoBrowserSessionIsRejected() throws Exception {
-        String email = uniqueEmail("w4-no-session");
+        String email = uniqueEmail("no-session");
         api.registerStudentAccount(email);
         User user = user(email);
         Date now = new Date();
@@ -271,7 +271,7 @@ class AccountSecurityIntegrationTests extends ApiIntegrationTest {
 
     @Test
     void expiredBearerTokenIsRejectedWithUnauthorized() throws Exception {
-        String email = uniqueEmail("w4-expired");
+        String email = uniqueEmail("expired-token");
         api.registerStudentAccount(email);
         User user = user(email);
         Date past = new Date(System.currentTimeMillis() - 120_000L);

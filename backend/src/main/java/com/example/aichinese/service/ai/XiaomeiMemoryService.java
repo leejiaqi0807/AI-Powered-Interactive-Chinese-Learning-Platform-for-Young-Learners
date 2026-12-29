@@ -42,7 +42,7 @@ import com.example.aichinese.util.TextUtils;
 import lombok.RequiredArgsConstructor;
 
 /**
- * What Talk with Xiaomei remembers about a learner (S7.14, S7.15): the goal of their active learning plan, and short facts
+ * What Talk with Xiaomei remembers about a learner: the goal of their active learning plan, and short facts
  * the learner shared in a chat, at most two a chat, as SparkBot found them while writing the chat summary. At most five
  * notes are remembered (the oldest chat note makes way), none twice, none longer than 80 characters, and none with the
  * learner's name, an e-mail address, a phone or ID number, a long number, a link or a word of the content-safety list.

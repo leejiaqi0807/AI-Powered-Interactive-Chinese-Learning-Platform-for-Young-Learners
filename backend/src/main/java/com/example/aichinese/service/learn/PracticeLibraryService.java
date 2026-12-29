@@ -134,9 +134,7 @@ public class PracticeLibraryService {
             catalog.update(set, edited);
             entityManager.flush();
             content = catalog.content(set);
-            if (!before.isEmpty()) {
-                correctWaitingMistakes(type, set, before, questions(content));
-            }
+            correctWaitingMistakes(type, set, before, questions(content));
         }
         if (set.getContentStatus() == ContentStatus.PUBLISHED) {
             audit(admin, UPDATE_ACTION, type, set, "Admin edited a published " + type.setLabel() + ".");
@@ -276,7 +274,7 @@ public class PracticeLibraryService {
         return auditLogRepository.findRecentActions(type.referenceType(), id, STATUS_ACTIONS, page);
     }
 
-    /** A restored set comes back as a draft (A4.19): an admin checks it and publishes it again. */
+    /** A restored set comes back as a draft: an admin checks it and publishes it again. */
     public AdminPracticeSetDetailResponse restore(SecurityUserDetails admin, PracticeType type, Long id,
             Instant expectedUpdatedAt) {
         PracticeActivityContent set = requireArchived(admin, type, id, expectedUpdatedAt);

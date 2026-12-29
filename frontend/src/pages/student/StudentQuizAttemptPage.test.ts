@@ -92,7 +92,7 @@ describe('StudentQuizAttemptPage', () => {
     expect(wrapper.get('[data-testid="quiz-result"]').text()).toContain('1 out of 2')
   })
 
-  it('says the best attempt is the best score (S11.16)', async () => {
+  it('says the best attempt is the best score', async () => {
     api.quizResult.mockResolvedValue(result(41, 2))
     const { wrapper } = await mountAtRoute(StudentQuizAttemptPage, '/student/quiz/9/attempts/41')
 

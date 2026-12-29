@@ -100,7 +100,7 @@
           type="button"
           :aria-label="t('adminAudit.userChipRemove', { name: userLabel })"
           data-testid="admin-audit-user-chip"
-          @click="userId = null"
+          @click="clearUser"
         >
           <span>{{ t('adminAudit.userChip', { name: userLabel }) }}</span>
           <IconGlyph name="close" :size="14" />
@@ -398,13 +398,18 @@ watch(actions.data, () => {
 })
 
 const searchField = useTemplateRef<InstanceType<typeof AdminSearchField>>('searchField')
+/** The chip goes with its filter, so the focus goes back to the search field. */
+function clearUser(): void {
+  userId.value = null
+  searchField.value?.focus()
+}
+
 /** The button goes with the empty state it stands in, so the focus goes back to the search field. */
 function clearFilters(): void {
   clearSearch()
   clearActor()
   from.value = to.value = action.value = ''
-  userId.value = null
-  searchField.value?.focus()
+  clearUser()
 }
 
 const hasOtherFilters = computed(() =>

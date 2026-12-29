@@ -47,7 +47,7 @@ public class LearningPlanStep extends BaseEntity {
 
     /** The goals this step matches, comma-separated. */
     @Column(name = "goal_picks", nullable = false, length = 400)
-    private String goalPicks = "";
+    private String goalPicks;
 
     /** A unit the level check showed the student mostly knows: planned as a quick review. */
     @Column(name = "quick_review", nullable = false)

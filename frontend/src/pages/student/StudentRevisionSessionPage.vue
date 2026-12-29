@@ -270,13 +270,14 @@ const {
   keysBlocked: (): boolean => leaveDialog.value.open || reviewOutdated.value,
   loadHint: (id, position) => revisionApi.hint(id, review.data.value, review.data.value?.context[position]?.wrongCount),
 })
+const unsaved = computed(() => !result.value && hasProgress())
 const { leaveDialog, askToLeave } = useEditorLeaveGuard(
   (target) =>
     target.name === 'student-practice-review' &&
     revisionSource(target.query.source) === source.value &&
     (target.query.revisionItemId !== undefined) === single.value &&
     parseRecordId(target.query.revisionItemId) === revisionItemId.value,
-  computed(() => !result.value && hasProgress()),
+  unsaved,
   savingResult,
   () => t('learn.leaveReviewTitle'),
 )
@@ -289,9 +290,14 @@ const reviewOutdated = computed(
     finishingEarlierAnswers.value ||
     (!check.value && (itemUnavailable(actionErrorStatus.value) || itemUnavailable(hint.errorStatus.value))),
 )
-watch(reloadButton, (button) => {
-  if (button && focusStayedOrDropped(null)) button.focus()
-})
+// The button takes the place of Check, and drops the focus while it is disabled to finish the review.
+watch(
+  [reloadButton, checking],
+  ([button, busy]) => {
+    if (button && !busy && focusStayedOrDropped(null)) button.focus()
+  },
+  { flush: 'post' },
+)
 const reviewError = computed(() => {
   if (!reviewOutdated.value) return actionError.value
   if (finishingEarlierAnswers.value && actionError.value) return actionError.value
@@ -300,7 +306,6 @@ const reviewError = computed(() => {
 })
 
 function recoverReview(): void {
-  if (checking.value || !reviewOutdated.value) return
   if (index.value === 0) return reloadBatch()
   if (!isLast.value) return omitUnavailable()
   // Keep Finish available with the same receipt if the final response is lost.
@@ -384,15 +389,13 @@ const { rankingUp, dismiss: dismissRankUp } = useRankUpLater(() => result.value?
 
 function reloadBatch(): void {
   finishingEarlierAnswers.value = false
-  leaveDialog.value.onCancel()
   reset()
   void review.clearAndReload()
 }
 
 function requestLeave(): void {
-  if (savingResult.value) return
-  if (result.value || !hasProgress()) openPage(listRoute.value)
-  else askToLeave(listRoute.value)
+  if (unsaved.value) askToLeave(listRoute.value)
+  else openPage(listRoute.value)
 }
 </script>
 

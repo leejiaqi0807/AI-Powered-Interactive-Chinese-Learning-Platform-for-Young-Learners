@@ -70,8 +70,8 @@ public interface AiResponseReportRepository extends JpaRepository<AiResponseRepo
     List<Long> findIdsByStudentUserId(@Param("studentUserId") Long studentUserId);
 
     /**
-     * The report, locked alone: a join would also lock the joined rows, the learner's and the last reviewer's accounts,
-     * and hold up their own account writes (a token refresh, an AI request) until the review ends.
+     * The report, locked alone: a lock on the learner's or the last reviewer's account would hold up their own account
+     * writes (a token refresh, an AI request) until the review ends.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<AiResponseReport> findLockedById(Long id);

@@ -12,6 +12,7 @@ const PRONUNCIATION_HEADLINE = 'Pronunciation check complete.'
 export function reportPrompt({ featureKey, promptSnapshot: prompt }: Snapshot): string | null | undefined {
   if (!prompt) return prompt
   if (featureKey === 'HINT') {
+    // Older hint reports name the Revision item only by its id and page.
     const reference = /^(?:MISTAKE|REVISION) (#\d+ · \/student\/practice\/review\/?)$/.exec(prompt)
     return reference ? `${routeTitle({ name: 'student-practice-review' })} ${reference[1]}` : prompt
   }

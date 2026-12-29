@@ -33,7 +33,7 @@
         >
           <span class="class-matching-copy">
             <span class="hanzi class-matching-chinese" lang="zh-CN">{{ word.chinese }}</span>
-            <span v-if="word.pinyin" class="type-caption">{{ word.pinyin }}</span>
+            <span v-if="word.pinyin" class="type-caption" lang="zh-Latn">{{ word.pinyin }}</span>
           </span>
           <span v-if="pairs[word.id]" class="class-matching-pair">
             <IconGlyph :name="markIcon(word.id)" :size="14" />
@@ -112,7 +112,7 @@
           @reported="onHintReported"
         />
       </template>
-      <!-- The board checks itself once every pair is made (S11.08); only a check that failed to reach the server needs a
+      <!-- The board checks itself once every pair is made; only a check that failed to reach the server needs a
            button, to send the same pairs again. -->
       <template v-if="checkFailed" #end>
         <button
@@ -155,7 +155,7 @@ import { retryableSubmission } from '@/utils/retryableSubmission'
 
 /**
  * Match each Chinese word with its meaning, or each question with its answer when the right column is Chinese too. The
- * board is checked by the server as soon as every pair is made, with no Check button (S11.08): wrong pairs stay marked
+ * board is checked by the server as soon as every pair is made, with no Check button: wrong pairs stay marked
  * until the learner changes them, right ones stay, and the board is checked again once it is full with no pair marked
  * wrong. A check that could not reach the server offers "Check again". Once all are right (`done`) the page's result
  * band replaces the footer. When the lesson allows hints, the learner's setting controls when to offer the meaning

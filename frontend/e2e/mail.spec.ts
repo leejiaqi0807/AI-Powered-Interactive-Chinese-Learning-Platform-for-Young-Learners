@@ -14,10 +14,12 @@ import {
   failedWith,
   loseNextReply,
   newStudent,
+  postponeSetup,
   registerStudent,
   requireFixture,
   resetNextRequest,
   resultOf,
+  sidebar,
   signIn,
   signOut,
   submitSignIn,
@@ -44,8 +46,7 @@ test('signup confirmation, email replacement, password reset and account deletio
   test.setTimeout(190_000)
   const { name, email } = await registerStudent(page, 'Mail Learner', 'mail')
   const initial = await nextLink(email, 'confirm-email')
-  await page.getByRole('button', { name: 'Set up later' }).click()
-  await page.getByTestId('confirm-dialog-confirm').click()
+  await postponeSetup(page)
   expectedConsoleErrors.push(failedWith(429))
   await page.getByTestId('send-again').click()
   await expect(page.getByRole('alert').filter({ hasText: 'Please wait a minute' })).toBeVisible()
@@ -129,7 +130,6 @@ test('signup confirmation, email replacement, password reset and account deletio
     if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/auth/reset-password')) writes++
   })
   // The password is changed already when the sign-in page's code fails to load.
-  expectedConsoleErrors.push(CONNECTION_RESET)
   await resetNextRequest(page, '**/assets/AuthPage-*.js', () => {
     interrupted = true
   })
@@ -305,7 +305,6 @@ test('an invitation can be cancelled, restored, reissued and accepted once', asy
   expectedConsoleErrors.push(failedWith(400))
   await page.goto(original)
   await expect(page.getByTestId('link-invalid')).toBeVisible()
-  expectedConsoleErrors.push(CONNECTION_RESET)
   await resetNextRequest(page, '**/api/v1/auth/admin-invite/check')
   await page.goto(current)
   await page.getByTestId('link-retry').click()
@@ -429,7 +428,6 @@ test('an interrupted reset before delivery keeps the link usable until a retry r
 }) => {
   const learner = await registerStudent(page, 'Reset Interrupted', 'reset-before')
   const { email } = learner
-  if (!/^e2e\.reset-before\.\d+@example\.test$/.test(email)) throw new Error('Invalid local reset fixture')
   const openLinks = () =>
     Number(
       fixtureSql(`SELECT COUNT(*) FROM password_reset_tokens t JOIN users u ON t.user_id=u.id
@@ -491,7 +489,6 @@ test('deleting a verified learner removes both visitor and learner support histo
 }) => {
   const learner = newStudent('Erasure Learner', 'erasure')
   const { email } = learner
-  if (!/^e2e\.erasure\.\d+@example\.test$/.test(email)) throw new Error('Invalid local deletion fixture')
   await page.goto('/help#contact')
   await page.locator('#help-email').fill(email)
   await page.locator('#help-message').fill('Help opening a learner account.')
@@ -683,7 +680,7 @@ test('an email change confirmed on another device does not leave the old address
   await other.goto(link)
   await expect(other.getByTestId('confirm-email-done')).toContainText(replacement)
 
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Learn', exact: true }).click()
+  await sidebar(page).getByRole('link', { name: 'Learn', exact: true }).click()
   await expect(page).toHaveURL(/\/auth\?/)
   await expect(page.getByLabel(/^Email address/)).toHaveValue('')
   await submitSignIn(page, { email: replacement, password: NEW_STUDENT_PASSWORD })

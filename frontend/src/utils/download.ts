@@ -94,6 +94,6 @@ function limitFileNameLength(fileName: string): string {
   const dotIndex = fileName.lastIndexOf('.')
   const extension =
     dotIndex > 0 && fileName.length - dotIndex <= MAX_KEPT_EXTENSION_LENGTH ? fileName.slice(dotIndex) : ''
-  const stem = truncateText(fileName, MAX_DOWNLOAD_FILE_NAME_LENGTH - extension.length).replace(/[. ]+$/g, '')
-  return stem ? `${stem}${extension}` : ''
+  const stem = truncateText(fileName, MAX_DOWNLOAD_FILE_NAME_LENGTH - extension.length).replace(/[. ]+$/, '')
+  return `${stem}${extension}`
 }

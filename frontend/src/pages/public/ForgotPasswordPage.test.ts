@@ -27,8 +27,9 @@ import ForgotPasswordPage from './ForgotPasswordPage.vue'
 const SUBMIT = '[data-testid="forgot-submit"]'
 const SENT = '[data-testid="forgot-sent"]'
 
-function mountPage(): VueWrapper {
+function mountPage(attachTo?: HTMLElement): VueWrapper {
   return mount(ForgotPasswordPage, {
+    attachTo,
     global: {
       stubs: {
         AppBrand: true,
@@ -85,6 +86,19 @@ describe('ForgotPasswordPage (FRAUTH04)', () => {
     expect(wrapper.get(SUBMIT).attributes('disabled')).toBeUndefined()
     await send(wrapper)
     expect(mocks.forgotPassword).toHaveBeenCalledWith('mei@example.com')
+  })
+
+  it('moves on to the address when "Check status" finds that e-mail works again', async () => {
+    mocks.platformSettings.mockResolvedValueOnce(publicSettings({ emailDeliveryAvailable: false }))
+    const wrapper = mountPage(document.body)
+    await flushPromises()
+    const check = wrapper.get<HTMLButtonElement>('#forgot-paused button')
+    check.element.focus()
+    await check.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('#forgot-paused').exists()).toBe(false)
+    expect(document.activeElement).toBe(wrapper.get('#forgot-email').element)
   })
 
   it('checks the address when the visitor leaves the field, and keeps the button off until it is fixed', async () => {

@@ -134,7 +134,7 @@ export const aiHelperApi = {
     return apiGet<PageResponse<StudentAiResponseReportResponse>>('/ai/reports', { params: { page, size: 20 } })
   },
   getReport(id: number) {
-    return apiGet<StudentAiResponseReportResponse>('/ai/reports/' + id)
+    return apiGet<StudentAiResponseReportResponse>(`/ai/reports/${id}`)
   },
   report(payload: AiReportPayload, operationId: string) {
     const data =

@@ -13,6 +13,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Gatherers;
 import java.util.stream.Stream;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -52,7 +53,6 @@ import com.example.aichinese.service.SecureTokens;
 import com.example.aichinese.service.admin.AdminInviteService;
 import com.example.aichinese.service.ai.AiResponseReportService;
 import com.example.aichinese.service.support.SupportService;
-import com.example.aichinese.util.PaginationUtils;
 import com.example.aichinese.util.TextUtils;
 
 import lombok.AccessLevel;
@@ -236,10 +236,10 @@ public class AccountDeletionService {
         // but none guards a visitor's request: a support reply either committed first and goes with the request, or
         // waits for this lock and then finds the request gone (instead of adding a message the delete then trips over).
         List<Long> requestIds = new ArrayList<>(sentIds.size());
-        PaginationUtils.forEachBatch(List.copyOf(sentIds), REQUEST_BATCH_SIZE,
-                batch -> requestIds.addAll(supportRequestRepository.lockIdsInOrder(batch)));
+        sentIds.stream().gather(Gatherers.windowFixed(REQUEST_BATCH_SIZE))
+                .forEach(batch -> requestIds.addAll(supportRequestRepository.lockIdsInOrder(batch)));
         List<UploadedFile> screenshots = new ArrayList<>();
-        PaginationUtils.forEachBatch(requestIds, REQUEST_BATCH_SIZE, batch -> {
+        requestIds.stream().gather(Gatherers.windowFixed(REQUEST_BATCH_SIZE)).forEach(batch -> {
             screenshots.addAll(supportMessageRepository.findAttachmentsByRequestIdIn(batch));
             // Keep the request number in the audit log, without the subject, before deleting the request.
             auditLogRepository.anonymiseSupportTargetLabels(SupportService.TARGET_TYPE, batch);

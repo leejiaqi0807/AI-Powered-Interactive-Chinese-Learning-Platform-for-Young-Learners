@@ -35,7 +35,7 @@
         </button>
       </div>
       <button
-        v-else-if="!signup && auth.isAuthenticated && unconfirmedSession"
+        v-else-if="unconfirmedSession"
         type="button"
         class="btn btn-primary btn-lg"
         :disabled="signingOut"
@@ -168,6 +168,7 @@ void clearLinkTokens(router, 'confirm-email', route.query)
 
 const state = ref<'checking' | 'done' | 'failed' | 'retryable'>()
 const newEmail = ref('')
+/** Whether the changed address ended the session here is unknown: the check itself failed. */
 const unconfirmedSession = ref(false)
 const signingOut = ref(false)
 const outcomeUnknown = ref(false)

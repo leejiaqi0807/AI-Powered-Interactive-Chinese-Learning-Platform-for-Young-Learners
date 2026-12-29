@@ -12,7 +12,6 @@ const openOverlays: OverlayEntry[] = []
 const overlayOpenState = ref(false)
 /** True whenever at least one modal overlay is open, so teleported siblings (e.g. toasts) become inert. */
 export const hasOpenOverlay = readonly(overlayOpenState)
-let lockedApp: HTMLElement | null = null
 
 interface OverlayFocusOptions {
   /** True while the overlay is open. */
@@ -31,23 +30,9 @@ function updateModalLayers(): void {
   overlayOpenState.value = Boolean(top)
   for (const overlay of openOverlays) overlay.container.value?.toggleAttribute('inert', overlay !== top)
   document.documentElement.classList.toggle(SCROLL_LOCK_CLASS, Boolean(top))
-  if (!top) {
-    document.removeEventListener('keydown', handleKeydown)
-    lockedApp?.removeAttribute('inert')
-    lockedApp = null
-    return
-  }
-  const app = document.getElementById('app')
-  if (app && !app.contains(top.container.value)) {
-    if (!app.hasAttribute('inert')) {
-      app.setAttribute('inert', '')
-      lockedApp = app
-    }
-  } else if (lockedApp) {
-    // A nested non-teleported overlay sits inside #app; release inert on #app so it stays interactive.
-    lockedApp.removeAttribute('inert')
-    lockedApp = null
-  }
+  // Overlays are drawn in the body, beside the app.
+  document.getElementById('app')?.toggleAttribute('inert', Boolean(top))
+  if (!top) document.removeEventListener('keydown', handleKeydown)
 }
 
 /** Without a layout box, the element or one around it has display: none. */

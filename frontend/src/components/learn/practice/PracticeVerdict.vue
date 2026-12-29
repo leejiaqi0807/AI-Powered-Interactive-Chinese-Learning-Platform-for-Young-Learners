@@ -1,7 +1,7 @@
 <template>
   <PracticeFeedback :id="id" :correct="check.correct" :title="title" :note="note">
     {{ lead }}<span :lang="hasHan(check.correctAnswer) ? 'zh-CN' : undefined">{{ check.correctAnswer }}</span>
-    <template v-if="check.pinyin && check.pinyin !== check.correctAnswer"> · {{ check.pinyin }}</template>
+    <span v-if="check.pinyin && check.pinyin !== check.correctAnswer" lang="zh-Latn"> · {{ check.pinyin }}</span>
     <template v-if="check.meaning && check.meaning !== check.correctAnswer"> · {{ check.meaning }}</template>
   </PracticeFeedback>
 </template>

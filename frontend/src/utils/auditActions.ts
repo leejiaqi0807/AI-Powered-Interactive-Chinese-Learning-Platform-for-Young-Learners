@@ -1,7 +1,7 @@
 /**
  * How the admin audit log shows an entry: the action's name (full keys of `auditActionMessages`, namespace
  * `auditActions`), one for every action the backend writes, and its category label. The log keeps what others
- * can notice (A5.08): publish, unpublish, archive, restore and delete, new classes and practice activities, edits of
+ * can notice: publish, unpublish, archive, restore and delete, new classes and practice activities, edits of
  * published content, accounts, AI settings and report decisions; edits of drafts are not logged.
  */
 import { auditActionMessages } from '@/plugins/auditActionMessages'

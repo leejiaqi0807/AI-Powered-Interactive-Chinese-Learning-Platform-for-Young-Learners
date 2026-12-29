@@ -110,7 +110,7 @@ const drawer = shallowRef<{
 } | null>(null)
 const { failure, error: drawerError } = useRequestFailure((reason) =>
   reason instanceof LessonOvertakenError
-    ? t('lessonEditor.concurrentEdit')
+    ? t('lessonEditor.changedInDrawer')
     : resolveApiError(reason, t('lessonEditor.activities.error')),
 )
 
@@ -171,6 +171,8 @@ async function save(payload: ActivityPayload): Promise<void> {
     drawer.value = null
   } catch (reason) {
     if (!isCurrent()) return
+    // The drawer keeps the edits. The page behind it already has what it opens with next time.
+    if (reason instanceof LessonOvertakenError) emit('updated', reason.latest)
     if (isWriteOutcomeUnknown(reason)) changes.unconfirmed.add(submitted)
     failure.value = { reason }
   } finally {

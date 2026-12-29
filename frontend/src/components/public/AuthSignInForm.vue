@@ -116,6 +116,7 @@ import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { I18nT } from 'vue-i18n'
 import { RouterLink, useRoute } from 'vue-router'
 
+import { getAuthSessionVersion } from '@/api/http'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import PasswordInput from '@/components/common/PasswordInput.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
@@ -159,7 +160,6 @@ const {
   failure: loginFailure,
   isShown,
   isUnmounted,
-  sameSession,
   enter,
   finishSubmit,
 } = useAuthForm<'fields' | 'credentials'>()
@@ -173,7 +173,8 @@ const loginError = computed(() => {
   }
   return resolveApiError(failure.reason, failure.navigation ? t('common.errorTitle') : t('auth.signInFailed'))
 })
-let signedIn: { email: string; keepSignedIn: boolean } | null = null
+/** The sign-in made here. If only the page after it failed to open, trying again does not sign in twice. */
+let signedIn: { email: string; keepSignedIn: boolean; session: number } | null = null
 const lockedMinutes = ref<number | null>(null)
 const lockTicked = ref(false)
 const deactivated = ref(false)
@@ -279,14 +280,13 @@ async function submit(): Promise<void> {
   submitting.value = true
   try {
     const alreadySignedIn =
-      auth.isAuthenticated &&
-      sameSession() &&
-      signedIn?.email === currentAddress &&
+      signedIn?.session === getAuthSessionVersion() &&
+      signedIn.email === currentAddress &&
       signedIn.keepSignedIn === keepSignedIn
     if (!alreadySignedIn) {
       try {
         await auth.login(currentAddress, password, keepSignedIn)
-        signedIn = { email: currentAddress, keepSignedIn }
+        signedIn = { email: currentAddress, keepSignedIn, session: getAuthSessionVersion() }
       } catch (reason) {
         if (isUnmounted() || currentAddress !== address.value || isCancel(reason)) return
         handleLoginFailure(reason, password, focusAtSubmit)

@@ -16,21 +16,19 @@ final class HmacSigner {
     private static final String ALGORITHM = "HmacSHA256";
 
     private final SecretKeySpec key;
-    private final String context;
 
-    private HmacSigner(SecretKeySpec key, String context) {
+    private HmacSigner(SecretKeySpec key) {
         this.key = key;
-        this.context = context;
     }
 
-    static HmacSigner forPurpose(SecurityProperties securityProperties, String purpose, String context) {
+    static HmacSigner forPurpose(SecurityProperties securityProperties, String purpose) {
         SecretKeySpec master = new SecretKeySpec(
                 securityProperties.secret().getBytes(StandardCharsets.UTF_8), ALGORITHM);
-        return new HmacSigner(new SecretKeySpec(mac(master, purpose, context), ALGORITHM), context);
+        return new HmacSigner(new SecretKeySpec(mac(master, purpose), ALGORITHM));
     }
 
     String sign(String payload) {
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(mac(key, payload, context));
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(mac(key, payload));
     }
 
     boolean matches(String payload, String suppliedSignature) {
@@ -39,13 +37,13 @@ final class HmacSigner {
                 suppliedSignature.getBytes(StandardCharsets.UTF_8));
     }
 
-    private static byte[] mac(SecretKeySpec key, String text, String context) {
+    private static byte[] mac(SecretKeySpec key, String text) {
         try {
             Mac mac = Mac.getInstance(ALGORITHM);
             mac.init(key);
             return mac.doFinal(text.getBytes(StandardCharsets.UTF_8));
         } catch (GeneralSecurityException exception) {
-            throw new IllegalStateException("HMAC-SHA256 is unavailable for signing " + context + ".", exception);
+            throw new IllegalStateException("HMAC-SHA256 is unavailable.", exception);
         }
     }
 }

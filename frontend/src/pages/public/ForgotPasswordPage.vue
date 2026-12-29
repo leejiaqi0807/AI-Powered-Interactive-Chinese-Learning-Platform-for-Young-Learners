@@ -127,6 +127,11 @@ const { error: emailError, validate: validateEmail } = useFieldCheck(normalizedE
   isPlausibleAccountEmail(value) ? null : 'common.emailInvalid',
 )
 
+// "Check status" goes with its notice once e-mail works again, and would take the focus with it.
+watch(mailPaused, (paused) => {
+  if (!paused) void restoreFocusIfDropped(() => document.getElementById('forgot-email'))
+})
+
 // The sign-in form gets the address back, as it handed it over.
 watch(
   () => route.name,

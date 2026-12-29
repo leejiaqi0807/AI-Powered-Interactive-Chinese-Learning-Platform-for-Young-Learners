@@ -147,15 +147,18 @@ export function useRecordById<T, K = number>(id: Readonly<Ref<K | null>>, load: 
   return record
 }
 
+const NO_FILTERS = { keys: [], restore: () => undefined, onEdit: () => undefined }
+
 /**
  * A filter edit opens the first page and updates the address. Restoring filters from an address
- * keeps its page and selection. A change only to the page keeps the current results while loading.
+ * keeps its page and selection. A change only to the page keeps the current results while loading. A list without
+ * filters follows only the page.
  */
 export function usePageFilters<T>(
   filters: Readonly<Ref<unknown>>[],
   page: Ref<number>,
   resource: Pick<ResourceState<T>, 'data' | 'reload'>,
-  { keys, restore, onEdit }: { keys: string[]; restore: () => void; onEdit: () => void },
+  { keys, restore, onEdit }: { keys: string[]; restore: () => void; onEdit: () => void } = NO_FILTERS,
 ) {
   const route = useRoute()
   const pageName = route.name

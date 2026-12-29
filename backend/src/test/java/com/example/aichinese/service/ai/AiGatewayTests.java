@@ -519,6 +519,8 @@ class AiGatewayTests {
         AiProviderPrompt malay = buildPrompt(AiFeatureKey.CHAT_TUTOR, "ms", "Hello", false, List.of(), null);
         AiProviderPrompt chinese = buildPrompt(AiFeatureKey.CHAT_TUTOR, "zh-CN", "Hello", true, List.of(), null);
         AiProviderPrompt xiaomei = buildPrompt(AiFeatureKey.XIAOMEI_CONVERSATION, "en", "Hi", true, List.of(), null);
+        AiProviderPrompt handwriting = buildPrompt(AiFeatureKey.PRACTICE_CHECK, "en", "Check", true, List.of(),
+                new AiProviderPrompt.AiImageInput(new byte[] { 1, 2, 3 }, "image/png"));
 
         assertThat(english.systemInstruction())
                 .contains("young adult Mandarin beginners (aged 18 to 25) in Malaysia", "HSK 1-2", "politely decline",
@@ -528,10 +530,13 @@ class AiGatewayTests {
                 .doesNotContainIgnoringCase("child")
                 .doesNotContain("Xiaomei");
         assertThat(malay.systemInstruction()).contains("Bahasa Melayu");
-        assertThat(chinese.systemInstruction()).contains("Write explanations in simple Simplified Chinese", "valid JSON only",
+        assertThat(chinese.systemInstruction()).contains("Write explanations in simple Simplified Chinese",
+                "Return valid JSON only with no markdown fences or extra commentary.",
                 "Write every text as plain text");
         assertThat(xiaomei.systemInstruction()).contains("you are Xiaomei (小美)", "one or two short sentences",
                 "Never ask for the learner's full name");
+        assertThat(handwriting.systemInstruction()).contains("a photo of their own handwriting", "Judge only what is visible",
+                "not an official assessment");
     }
 
     @Test

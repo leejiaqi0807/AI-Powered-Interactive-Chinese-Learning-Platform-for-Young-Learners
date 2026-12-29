@@ -19,17 +19,16 @@ import com.example.aichinese.entity.enums.LearnQuestionType;
 import com.example.aichinese.util.TextUtils;
 
 /**
- * Hints written from an item's own answer key, so a hint is never wrong and never gives the whole answer before the
- * last rung of its ladder. Each kind of item has a ladder from a light nudge to a strong one:
+ * Hints written from an item's own answer key, so a hint is never wrong. Each kind of item has a ladder of at most two
+ * rungs, a light nudge and a stronger one:
  * <ul>
  *   <li>a choice: rule out one wrong answer, then a clue (the explanation with the answer left out, or the first
- *   sound or letter of the answer), then only two answers left. A clue that fits every open answer is left out, so
- *   a question with two answers can have no hint at all;</li>
- *   <li>listening: the first sound to listen for, then rule out one wrong answer, then two left;</li>
- *   <li>a sentence of tiles: the first word, the words that do not belong (or the second word), then all but the
- *   last word in order;</li>
- *   <li>pinyin typing: the first sound and how many syllables, the initials of every syllable, then the pinyin to
- *   type;</li>
+ *   sound or letter of the answer), or only two answers left when there is no clue. A clue that fits every open answer
+ *   is left out, so a question with two answers can have no hint at all;</li>
+ *   <li>listening: the first sound to listen for, then rule out one wrong answer;</li>
+ *   <li>a sentence of tiles: the first word, then the words that do not belong (or the second word);</li>
+ *   <li>pinyin typing: the first sound and how many syllables, then the initials of every syllable (or the pinyin to
+ *   type of a word with one);</li>
  *   <li>matching: the pair of the word the student is stuck on;</li>
  *   <li>tracing: the stroke-order rules.</li>
  * </ul>
@@ -64,13 +63,11 @@ final class HintBuilder {
             return List.of();
         }
         List<String> initials = syllables.stream().map(Pinyin::firstSound).toList();
-        List<Step> rungs = new ArrayList<>();
-        rungs.add(textStep(Kind.FIRST_SOUND, initials.getFirst(), syllables.size()));
-        if (syllables.size() > 1) {
-            rungs.add(new Step(Kind.INITIALS, initials, List.of(), null, syllables.size(), List.of()));
-        }
-        rungs.add(textStep(Kind.TYPE_THIS, Pinyin.typed(item.pinyin()), syllables.size()));
-        return rungs;
+        return List.of(
+                textStep(Kind.FIRST_SOUND, initials.getFirst(), syllables.size()),
+                syllables.size() > 1
+                        ? new Step(Kind.INITIALS, initials, List.of(), null, syllables.size(), List.of())
+                        : textStep(Kind.TYPE_THIS, Pinyin.typed(item.pinyin()), 1));
     }
 
     /** Matching: the pair of the word the student is stuck on. */
@@ -154,7 +151,7 @@ final class HintBuilder {
                 rungs.add(fallback);
             }
         }
-        if (wrong.size() >= 3) {
+        if (clue == null && wrong.size() >= 3) {
             // Keep the answer and the first wrong one; rule out the rest.
             List<String> rest = wrong.subList(1, wrong.size());
             String firstWrong = wrong.getFirst();
@@ -200,7 +197,7 @@ final class HintBuilder {
         return listening ? wordStep(Kind.LISTEN_SLOW, List.of()) : null;
     }
 
-    /** The middle step of a choice: the explanation without the answer, else the answer's first sound or letter. */
+    /** The clue of a choice: the explanation without the answer, else the answer's first sound or letter. */
     private static Step clue(GradableItem item, ChoiceOptionDto answer, boolean listening) {
         String masked = maskedExplanation(item, answer);
         if (masked != null && !listening) {
@@ -331,11 +328,8 @@ final class HintBuilder {
         rungs.add(wordStep(Kind.FIRST_TILE, List.of(answer.getFirst())));
         if (!extra.isEmpty()) {
             rungs.add(new Step(Kind.LEAVE_OUT, extra, List.of(), null, null, extra));
-        } else if (answer.size() > 3) {
+        } else if (answer.size() > 2) {
             rungs.add(wordStep(Kind.ORDER_START, answer.subList(0, 2)));
-        }
-        if (answer.size() > 2) {
-            rungs.add(wordStep(Kind.ORDER_START, answer.subList(0, answer.size() - 1)));
         }
         return rungs;
     }

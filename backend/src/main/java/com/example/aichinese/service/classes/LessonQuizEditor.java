@@ -16,7 +16,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.dto.classes.QuizOptionRequest;
 import com.example.aichinese.dto.classes.QuizQuestionRequest;
-import com.example.aichinese.dto.classes.QuizRequest;
 import com.example.aichinese.entity.Lesson;
 import com.example.aichinese.entity.Quiz;
 import com.example.aichinese.entity.QuizOption;
@@ -60,15 +59,11 @@ class LessonQuizEditor {
         }
     }
 
-    String validateQuiz(QuizRequest request) {
-        return safety.requireSafeText(request.title(), 200, "Quiz title is required.");
-    }
-
-    void addQuiz(Lesson working, String safeTitle, QuizRequest request) {
+    void addQuiz(Lesson working, boolean hintsAllowed) {
         Quiz quiz = new Quiz();
         quiz.setLesson(working);
-        quiz.setTitle(safeTitle);
-        quiz.setHintsAllowed(Boolean.TRUE.equals(request.hintsAllowed()));
+        quiz.setTitle(working.getTitle());
+        quiz.setHintsAllowed(hintsAllowed);
         quiz.setContentStatus(ContentStatus.DRAFT);
         quizRepository.save(quiz);
     }

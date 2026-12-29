@@ -4,7 +4,7 @@
     <ClassCatalogueList audience="student">
       <template #header="{ catalogueCount }">
         <StudentClassesTabs :joined-count="joinedCount" :catalogue-count="catalogueCount" />
-        <DataNotice v-if="catalogueCount" :error="membershipError" @retry="reloadMembership" />
+        <DataNotice v-if="catalogueCount || membership" :error="membershipError" @retry="reloadMembership" />
       </template>
       <template #card="{ card, query }">
         <ClassCatalogueCard
@@ -26,14 +26,14 @@
       </template>
       <template #empty>
         <StatePanel
-          v-if="membershipLoading"
+          v-if="membershipLoading && !membership"
           heading-tag="h2"
           tone="loading"
           :title="t('common.loadingTitle')"
           :message="t('common.loadingMessage')"
         />
         <StatePanel
-          v-else-if="membershipError"
+          v-else-if="membershipError && !membership"
           heading-tag="h2"
           tone="error"
           :title="t('common.errorTitle')"

@@ -11,6 +11,7 @@ import {
   expectFocusMode,
   expectLeaveStep,
   numberIn,
+  requireFixture,
   resultOf,
   sidebar,
   test,
@@ -31,9 +32,10 @@ async function learnLessonId(request: APIRequestContext, title: string): Promise
   const headers = await apiAuthHeaders(request, AMIRA)
   const { levels } = await resultOf<LearnPath>(request.get(`${API_BASE_URL}/students/learn/path`, { headers }))
   const lessons = levels.flatMap((level) => level.units.flatMap((unit) => unit.lessons))
-  const lesson = lessons.find((candidate) => candidate.title === title)
-  if (!lesson) throw new Error(`Missing lesson "${title}" on the Learn path`)
-  return lesson.id
+  return requireFixture(
+    lessons.find((lesson) => lesson.title === title),
+    `lesson "${title}" on the Learn path`,
+  ).id
 }
 
 /** Checks the chosen answer of the question on screen, expects it right and moves on. */

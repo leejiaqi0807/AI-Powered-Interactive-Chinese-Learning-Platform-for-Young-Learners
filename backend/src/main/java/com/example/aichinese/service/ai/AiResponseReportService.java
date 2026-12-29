@@ -47,10 +47,10 @@ import com.example.aichinese.util.PaginationUtils;
 import lombok.RequiredArgsConstructor;
 
 /**
- * Reports of AI answers: a student reports an Ask SparkBot answer, a Xiaomei reply, a quiz, a story, a practice score
- * or a learning-plan note, and an admin resolves it (the answer was wrong and the admin acted) or dismisses it (the
- * answer was fine) with a note the student reads in My reports. Each report keeps its own copy of what was asked and
- * answered. A student reports a saved answer, score or plan once, and any other text once until it is decided on.
+ * Reports of AI answers: a student reports an Ask SparkBot answer, a Xiaomei reply, a quiz, a story, a practice score,
+ * a hint or a learning-plan note, and an admin resolves it (the answer was wrong and the admin acted) or dismisses it
+ * (the answer was fine) with a note the student reads in My reports. Each report keeps its own copy of what was asked
+ * and answered. A student reports a saved answer, score or plan once, and any other text once until it is decided on.
  */
 @Service
 @RequiredArgsConstructor
@@ -221,7 +221,7 @@ public class AiResponseReportService {
         report.setReviewerNote(reviewerNote);
         report.setReviewedAt(LocalDateTime.now());
 
-        // The log names the decision ("AI report resolved" / "dismissed", A5.08).
+        // The log names the decision ("AI report resolved" / "dismissed").
         boolean resolved = decision == AiResponseReportStatus.RESOLVED;
         auditLogService.record(reviewer, resolved ? REVIEW_RESOLVED_ACTION : REVIEW_DISMISSED_ACTION, target(report), null,
                 "Admin " + (resolved ? "resolved" : "dismissed") + " an AI report with a note to the student.");

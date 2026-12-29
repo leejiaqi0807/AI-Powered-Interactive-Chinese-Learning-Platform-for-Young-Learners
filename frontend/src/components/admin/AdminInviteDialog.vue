@@ -81,7 +81,7 @@ import { restoreFocusIfDropped } from '@/utils/focus'
 import { retryableSubmission } from '@/utils/retryableSubmission'
 
 /**
- * Invite admin (A2.07): the e-mail address to invite, checked when the field is left and when the invite is sent;
+ * Invite admin: the e-mail address to invite, checked when the field is left and when the invite is sent;
  * `sent` names the address the invite went to. The page mounts it for one opening, so each opening starts empty.
  */
 const props = defineProps<{ mailPaused: boolean; checkingMail: boolean }>()

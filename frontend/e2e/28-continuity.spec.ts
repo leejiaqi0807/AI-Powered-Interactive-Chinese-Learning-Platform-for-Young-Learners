@@ -17,6 +17,7 @@ import {
   expect,
   failedWith,
   newStudent,
+  postponeSetup,
   registerStudent,
   requireFixture,
   resultOf,
@@ -55,6 +56,13 @@ test('a visitor whose sign-in was paused creates the account and lands in the cl
   await expect(page).toHaveURL('/student/classes/' + classId)
   await expect(page.getByRole('button', { name: 'Join class' })).toBeVisible()
 })
+
+/** Goes through every card of the open flashcard activity and finishes it. */
+async function finishCards(page: Page): Promise<void> {
+  const finish = page.getByTestId('activity-finish')
+  while (!(await finish.isVisible())) await page.getByTestId('flashcard-next').click()
+  await finish.click()
+}
 
 /** A new learner in the first lesson of a class, with what finishes its steps from elsewhere (another device). */
 async function openLesson(page: Page, request: APIRequestContext, name: string, label: string) {
@@ -99,9 +107,7 @@ async function openLesson(page: Page, request: APIRequestContext, name: string, 
     submitQuizElsewhere: () => submitClassQuiz(request, headers, quiz.id),
     async reviewCards() {
       await page.goto(`${lessonPath}/activities/flashcards/${activityId('FLASHCARDS')}`)
-      const finish = page.getByTestId('activity-finish')
-      while (!(await finish.isVisible())) await page.getByTestId('flashcard-next').click()
-      await finish.click()
+      await finishCards(page)
       await expect(page.getByTestId('activity-done')).toBeVisible()
     },
   }
@@ -288,10 +294,7 @@ test('support reads a follow-up in the conversation it has open', async ({ page,
 
 test('going Back in the middle of the plan setup asks before the answers are lost', async ({ page }) => {
   await registerStudent(page, 'Back Button', 'back-button')
-  const dialog = page.getByTestId('confirm-dialog')
-  await page.getByTestId('setup-secondary').click()
-  await dialog.getByRole('button', { name: 'Set up later' }).click()
-  await expect(page).toHaveURL('/student/home')
+  await postponeSetup(page)
   await page.locator('main a[href="/student/setup"]').first().click()
 
   const next = page.getByTestId('setup-primary')
@@ -299,6 +302,7 @@ test('going Back in the middle of the plan setup asks before the answers are los
   const travel = page.getByTestId('reason-choices').locator('[data-value="TRAVEL"]')
   await travel.click()
   await page.goBack()
+  const dialog = page.getByTestId('confirm-dialog')
   await expect(dialog).toContainText('Your answers so far aren’t saved.')
   await expect(page).toHaveURL('/student/setup')
   await dialog.getByRole('button', { name: 'Keep going' }).click()
@@ -504,9 +508,7 @@ test('a lesson withdrawn while its quiz and an activity are open leads out of bo
     await page.locator('main').getByRole('link', { name: 'Open class', exact: true }).click()
     await expect(page).toHaveURL(classPath)
 
-    const finish = activity.getByTestId('activity-finish')
-    while (!(await finish.isVisible())) await activity.getByTestId('flashcard-next').click()
-    await finish.click()
+    await finishCards(activity)
     await expect(activity.getByRole('heading', { name: 'This lesson is no longer available' })).toBeVisible()
     await expect(activity.getByRole('button', { name: 'Try again' })).toHaveCount(0)
     await activity.locator('main').getByRole('link', { name: 'Open class', exact: true }).click()

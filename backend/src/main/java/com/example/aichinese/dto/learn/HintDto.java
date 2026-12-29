@@ -19,7 +19,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Hints in Practice, Learn lessons and Revision: the student's setting with the rule of their level, a
- * request for an item's hint, and the hint. A hint is one step (A5.05); how much it says follows the level.
+ * request for an item's hint, and the hint. A hint is one step; how much it says follows the level.
  */
 public final class HintDto {
 

@@ -9,6 +9,7 @@ import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueSuffix;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.fail;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Clock;
@@ -20,9 +21,7 @@ import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -188,18 +187,17 @@ class LearnerReminderJobsIntegrationTests extends ApiIntegrationTest {
 
             Long userId = user(email).getId();
             Runnable deliver = () -> jobs.remindMistakesIfDue(at(monday.plusWeeks(1), LocalTime.NOON));
-            var correction = numbers(title, 0);
+            Callable<?> correct = () -> library.update(admin, PracticeType.LISTENING, id, numbers(title, 0),
+                    library.detail(PracticeType.LISTENING, id).revision());
             if (duringDelivery) {
                 withRowLock(jdbc, "learning_mistakes",
                         pause -> withAfterMethod(mistakes, "countForReminder",
                                 args -> ((List<?>) args[0]).contains(userId), pause, deliver),
-                        () -> library.update(admin, PracticeType.LISTENING, id, correction,
-                                library.detail(PracticeType.LISTENING, id).revision()));
+                        correct);
             } else {
                 deliver.run();
                 assertThat(of(email, NotificationType.MISTAKES_TO_REVIEW)).hasSize(2);
-                library.update(admin, PracticeType.LISTENING, id, correction,
-                                library.detail(PracticeType.LISTENING, id).revision());
+                correct.call();
             }
             assertThat(mistakes.countByStudentUserIdAndClearedAtIsNull(userId)).isZero();
             assertThat(of(email, NotificationType.MISTAKES_TO_REVIEW)).extracting(Notification::getId)
@@ -344,21 +342,18 @@ class LearnerReminderJobsIntegrationTests extends ApiIntegrationTest {
             assertThat(jdbc.queryForObject("select setting_value from system_settings where setting_key = ?", String.class, key))
                     .isEqualTo(day + "/" + first);
 
-            CountDownLatch start = new CountDownLatch(1);
-            Callable<Integer> resume = () -> {
-                start.await();
-                return runner.runBatches(key, day, atNoon, cursor -> {
-                    assertThat(cursor).isEqualTo(first);
-                    int count = persistReminder(second);
-                    return new ScheduledJobRunner.Batch(count, null);
-                });
-            };
-            try (var workers = Executors.newFixedThreadPool(2)) {
-                var one = workers.submit(resume);
-                var two = workers.submit(resume);
-                start.countDown();
-                assertThat(one.get(15, TimeUnit.SECONDS) + two.get(15, TimeUnit.SECONDS)).isEqualTo(1);
-            }
+            // One worker resumes after the first page. The other waits for its cursor row, then finds the period done.
+            AtomicInteger delivered = new AtomicInteger();
+            int afterWaiting = withRowLock(jdbc, "system_settings",
+                    pause -> delivered.set(runner.runBatches(key, day, atNoon, cursor -> {
+                        assertThat(cursor).isEqualTo(first);
+                        int count = persistReminder(second);
+                        pause.run();
+                        return new ScheduledJobRunner.Batch(count, null);
+                    })),
+                    () -> runner.runBatches(key, day, atNoon, cursor -> fail("The other worker delivered this page.")));
+            assertThat(delivered).hasValue(1);
+            assertThat(afterWaiting).isZero();
             assertThat(of(firstEmail, NotificationType.DAILY_GOAL_REMINDER)).hasSize(1);
             assertThat(of(secondEmail, NotificationType.DAILY_GOAL_REMINDER)).hasSize(1);
             assertThat(jdbc.queryForObject("select setting_value from system_settings where setting_key = ?", String.class, key))

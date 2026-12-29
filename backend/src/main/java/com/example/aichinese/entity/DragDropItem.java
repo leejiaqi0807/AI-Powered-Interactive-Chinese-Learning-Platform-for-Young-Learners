@@ -39,5 +39,5 @@ public class DragDropItem extends BaseEntity {
     private String distractors;
 
     @Column(name = "sort_order", nullable = false)
-    private Integer sortOrder = 0;
+    private Integer sortOrder;
 }

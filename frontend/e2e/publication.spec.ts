@@ -30,7 +30,7 @@ async function fillWord(row: Locator, word: (typeof words)[number]) {
 }
 
 async function interruptWrite(page: Page, endpoint: RegExp, button: Locator, error: Locator) {
-  await resetNextRequest(page, (url) => endpoint.test(url.pathname))
+  await resetNextRequest(page, endpoint)
   await button.click()
   await expect(error).toBeVisible({ timeout: 30_000 })
 }
@@ -216,7 +216,7 @@ test('a new class stays private until publication, then its first learner finish
   await form.locator('textarea').fill('Order food and drinks at a weekend market.')
   await form.locator('select[id$="-theme"]').selectOption({ index: 1 })
   await form.locator('select[id$="-best-after"]').selectOption({ index: 1 })
-  await interruptWrite(page, /\/admin\/classes$/, form.getByTestId('new-class-create'), form.getByRole('alert'))
+  await interruptWrite(page, /\/admin\/classes(?:\?|$)/, form.getByTestId('new-class-create'), form.getByRole('alert'))
   await expect(form.getByTestId('class-title')).toHaveValue(course)
   await form.getByTestId('new-class-create').click()
   await expect(page.locator('h1')).toHaveText(course)
@@ -293,7 +293,6 @@ test('a new class stays private until publication, then its first learner finish
   await expect(page.locator('h1')).toHaveText('Buying tea')
   await expect(page.locator('a.student-lesson-activity')).toHaveCount(3)
   await expect(page.getByTestId('quiz-start')).toBeEnabled()
-  if (!/^e2e\.market\.\d+@example\.test$/.test(learner.email)) throw new Error('Invalid local class fixture')
   for (const [index, word] of words.entries()) {
     const [hanzi, , meaning] = word
     const other = requireFixture(words[(index + 1) % words.length], 'paired word')

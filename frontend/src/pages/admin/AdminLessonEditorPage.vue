@@ -56,7 +56,7 @@
           <StatusPill :label="t(`adminClasses.statuses.${editor.status}`)" :tone="contentStatusTone(editor.status)" />
           <span class="type-caption">{{ statusText }}</span>
         </span>
-        <!-- Just published: the class page, where its other lessons are, is the next step (A3.34). -->
+        <!-- Just published: the class page, where its other lessons are, is the next step. -->
         <RouterLink
           v-if="justPublished && editor.status === 'PUBLISHED'"
           class="btn btn-secondary btn-sm"
@@ -73,8 +73,21 @@
         :error-title="failure?.titleKey ? t(failure.titleKey) : undefined"
       >
         <!-- A failed save can be repeated from here; a load error has its own retry in the page's error state. -->
-        <template v-if="failure?.retry" #actions>
+        <template v-if="failure?.review || failure?.retry" #actions>
           <button
+            v-if="failure.review"
+            ref="reviewButton"
+            type="button"
+            class="btn btn-secondary btn-sm"
+            :disabled="writePending"
+            :aria-busy="pendingAction === 'review'"
+            data-testid="review-saved"
+            @click="reviewSaved"
+          >
+            {{ t('lessonEditor.reviewSaved') }}
+          </button>
+          <button
+            v-else
             type="button"
             class="btn btn-secondary btn-sm"
             :disabled="writePending"
@@ -370,7 +383,7 @@ const tabs = computed<RouteTab[]>(() => [
   { label: t('lessonEditor.tabs.preview'), to: tabRoute('preview'), icon: 'eye' },
 ])
 
-// Status: what the lesson is for learners right now (A3.14, A3.34).
+// Status: what the lesson is for learners right now.
 
 const justPublished = ref(false)
 const statusRef = ref<HTMLElement | null>(null)
@@ -468,7 +481,7 @@ function applyEditor(next: LessonEditor, keepEdits?: boolean): void {
     dirty.value &&
     (!next.editable || !editor.value || contentSnapshot(next) !== contentSnapshot(editor.value))
   ) {
-    failure.value = { message: () => t('lessonEditor.concurrentEdit') }
+    askForReview(next)
     return
   }
   const preserve = keepEdits ?? dirty.value
@@ -477,6 +490,47 @@ function applyEditor(next: LessonEditor, keepEdits?: boolean): void {
   failure.value = null
   if (next.hasUnpublishedChanges || next.status !== 'PUBLISHED') justPublished.value = false
   if (!preserve) fillContent(next)
+}
+
+/** The title, unit or phrases changed elsewhere while there are edits to them here: nothing is replaced unasked. */
+function askForReview(latest: LessonEditor): void {
+  const { editable } = latest
+  failure.value = {
+    message: () => t(editable ? 'lessonEditor.concurrentEdit' : 'lessonEditor.concurrentArchive'),
+    review: true,
+  }
+}
+
+/**
+ * Shows the lesson as it is saved now. An edit to a field that nobody else has changed stays in the form; where both
+ * changed the same one, the saved text shows.
+ */
+async function reviewSaved(): Promise<void> {
+  const base = editor.value
+  if (!base || writePending.value) return
+  const stillOpen = guardLesson()
+  await runPageAction(
+    'review',
+    async (isCurrent) => {
+      const latest = await lessonEditorApi.get(base.lessonId)
+      if (!isCurrent()) return
+      const before = savedLessonContent(base)
+      const typed = content.value
+      applyEditor(latest, false)
+      if (!latest.editable) return
+      const saved = content.value
+      const merged = <K extends keyof LessonContentPayload>(key: K) =>
+        JSON.stringify(saved[key]) === JSON.stringify(before[key]) ? typed[key] : saved[key]
+      content.value = { title: merged('title'), unitId: merged('unitId'), keyPhrases: merged('keyPhrases') }
+    },
+    (reason) => {
+      failure.value = { message: () => resolveApiError(reason, t('classes.lessonLoadError')), review: true }
+    },
+  )
+  await restoreFocusIfDropped(
+    () => [reviewButton.value, document.getElementById('lesson-title'), statusRef.value],
+    stillOpen,
+  )
 }
 
 // Retrying navigation to a confirmed copy must not create a second draft.
@@ -503,14 +557,21 @@ usePageRedirect(() => {
 })
 
 const pendingAction = ref<
-  'save' | 'publish' | 'discard' | 'archive' | 'restoreLesson' | 'restoreQuestion' | 'copy' | null
+  'save' | 'review' | 'publish' | 'discard' | 'archive' | 'restoreLesson' | 'restoreQuestion' | 'copy' | null
 >(null)
 const saving = computed(() => pendingAction.value !== null)
 const saveDraftButton = ref<HTMLButtonElement | null>(null)
 const publishButton = ref<HTMLButtonElement | null>(null)
 const archiveLessonButton = ref<HTMLButtonElement | null>(null)
 const restoreLessonButton = ref<HTMLButtonElement | null>(null)
-const failure = shallowRef<{ titleKey?: string; message: () => string; retry?: () => void } | null>(null)
+const reviewButton = ref<HTMLButtonElement | null>(null)
+const failure = shallowRef<{
+  titleKey?: string
+  message: () => string
+  retry?: () => void
+  /** Another version is waiting to be shown over the edits here. */
+  review?: boolean
+} | null>(null)
 const noticeRef = ref<{ $el: HTMLElement } | null>(null)
 // Save and Publish are at the end of a long page, the notice at its top: bring it into view.
 watch(
@@ -525,17 +586,22 @@ const panelSaving = ref(false)
 const pendingQuizDraft = ref(false)
 
 function onQuizError(reason: unknown): void {
-  failure.value = { message: showLatest(reason) ?? (() => resolveApiError(reason, t('lessonEditor.quiz.error'))) }
+  reportFailure(reason, 'lessonEditor.quiz.error')
+}
+
+/** A change overtaken by one made elsewhere has no retry: the admin first checks the version now shown. */
+function reportFailure(reason: unknown, fallbackKey: string, retry?: () => void): void {
+  if (reason instanceof LessonOvertakenError) showLatest(reason.latest)
+  else failure.value = { message: () => resolveApiError(reason, t(fallbackKey)), retry }
 }
 
 /**
  * After a change made elsewhere has overtaken one sent from here, the page shows that version (unless edits typed here
  * would be lost with it) and says so.
  */
-function showLatest(reason: unknown): (() => string) | null {
-  if (!(reason instanceof LessonOvertakenError)) return null
-  applyEditor(reason.latest)
-  return failure.value?.message ?? (() => t('lessonEditor.changedElsewhere'))
+function showLatest(latest: LessonEditor): void {
+  applyEditor(latest)
+  failure.value ??= { message: () => t('lessonEditor.changedElsewhere') }
 }
 
 /** The class can be archived and quiz questions can lock without a write to the lesson itself. */
@@ -550,8 +616,7 @@ function sameLessonVersion(current: LessonEditor, latest: LessonEditor): boolean
 /** An open confirmation belongs to the version the admin reviewed before the background read. */
 function reviewRefresh(latest: LessonEditor): void {
   dialog.value = null
-  applyEditor(latest)
-  failure.value ??= { message: () => t('lessonEditor.changedElsewhere') }
+  showLatest(latest)
 }
 
 function applyPanelUpdate(latest: LessonEditor): void {
@@ -677,7 +742,7 @@ async function saveContent(restoreFocus = false): Promise<void> {
     },
     (reason) => {
       if (reason instanceof LessonOvertakenError) {
-        failure.value = { message: () => t('lessonEditor.concurrentEdit') }
+        askForReview(reason.latest)
         return
       }
       failure.value = {
@@ -861,7 +926,18 @@ async function confirmAction(): Promise<void> {
     (isCurrent) =>
       action === 'publish' ? publishLesson(current, isCurrent) : archiveOrDiscard(current, action, isCurrent),
     (reason) => {
-      dialogFailure.value = { reason, fallback: showLatest(reason) ?? (() => t(`lessonEditor.${action}.error`)) }
+      let errorKey = `lessonEditor.${action}.error`
+      if (reason instanceof LessonOvertakenError) {
+        errorKey = 'lessonEditor.changedElsewhere'
+        applyEditor(reason.latest)
+        // Archived elsewhere, the lesson leaves nothing to confirm; edits that collide with it are reviewed on the page.
+        if (!reason.latest.editable || failure.value) {
+          dialog.value = null
+          failure.value ??= { message: () => t(errorKey) }
+          return
+        }
+      }
+      dialogFailure.value = { reason, fallback: () => t(errorKey) }
     },
   )
   if (!done || !stillOpen()) return
@@ -900,13 +976,10 @@ async function restoreLesson(): Promise<void> {
       showToast(t(key, { title: next.title }))
     },
     (reason) => {
-      failure.value = {
-        message: showLatest(reason) ?? (() => resolveApiError(reason, t('lessonEditor.archive.restoreError'))),
-        retry: () => {
-          restoreLessonButton.value?.focus()
-          void restoreLesson()
-        },
-      }
+      reportFailure(reason, 'lessonEditor.archive.restoreError', () => {
+        restoreLessonButton.value?.focus()
+        void restoreLesson()
+      })
     },
   )
   await restoreFocusIfDropped(
@@ -949,13 +1022,11 @@ async function openCopy(): Promise<void> {
         }
       }
     },
-    (reason) => {
-      failure.value = { message: () => resolveApiError(reason, t('lessonEditor.copy.error')), retry: copyLesson }
-    },
+    (reason) => reportFailure(reason, 'lessonEditor.copy.error', copyLesson),
   )
 }
 
-// Undo of a deleted question (A3.36)
+// Undo of a deleted question
 
 function offerQuestionUndo(question: EditorQuestion, quizId: number): void {
   const stillOpen = guardLesson()
@@ -983,17 +1054,7 @@ function offerQuestionUndo(question: EditorQuestion, quizId: number): void {
         )
         if (isCurrent()) applyEditor(next)
       },
-      (reason) => {
-        const overtaken = showLatest(reason)
-        if (overtaken) {
-          failure.value = { message: overtaken }
-          return
-        }
-        failure.value = {
-          message: () => resolveApiError(reason, t('lessonEditor.question.error')),
-          retry: restore,
-        }
-      },
+      (reason) => reportFailure(reason, 'lessonEditor.question.error', restore),
     )
   }
   showToast(t('lessonEditor.question.deleted', { number: question.number }), {

@@ -34,7 +34,7 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useResponsibleAiGuidance } from '@/composables/useResponsibleAiGuidance'
 
 /**
- * The Responsible AI guidance in a drawer over the learner's page (X2.22): the seven sections of the public page, read
+ * The Responsible AI guidance in a drawer over the learner's page: the seven sections of the public page, read
  * in place and scrolled in the drawer, so a signed-in learner never lands on the public site. The ×, Escape or the
  * scrim close it.
  */

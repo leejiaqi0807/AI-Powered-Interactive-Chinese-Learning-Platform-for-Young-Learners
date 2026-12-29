@@ -61,7 +61,7 @@ function detail(overrides: Partial<AdminPracticeSetDetail> = {}): AdminPracticeS
   }
 }
 
-/** A set nobody can play yet (A4.17): its history is its creation. */
+/** A set nobody can play yet: its history is its creation. */
 function draft(overrides: Partial<AdminPracticeSetDetail> = {}): AdminPracticeSetDetail {
   return detail({
     status: 'DRAFT',
@@ -133,6 +133,7 @@ describe('AdminPracticeLibraryPage', () => {
   })
 
   it('lists the sets by title, type, level, status and date, and filters them by type on the server', async () => {
+    vi.setSystemTime(new Date(2026, 5, 1))
     const wrapper = await mountPage()
 
     expect(api.practiceSets).toHaveBeenCalledWith({
@@ -287,7 +288,7 @@ describe('AdminPracticeLibraryPage', () => {
     expect(wrapper.get('[data-testid="library-clear"]').text()).toBe('Clear filters')
   })
 
-  it('shows who played a published set, its history, then Archive, Unpublish and Edit (A4.10)', async () => {
+  it('shows who played a published set, its history, then Archive, Unpublish and Edit', async () => {
     const wrapper = await openFirstSet()
 
     expect(api.practiceSet).toHaveBeenCalledWith('LISTENING', 4)
@@ -321,7 +322,7 @@ describe('AdminPracticeLibraryPage', () => {
     expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
   })
 
-  it('shows a draft with its history only, and publishes it at once; Undo unpublishes it (A4.17, A4.18)', async () => {
+  it('shows a draft with its history only, and publishes it at once; Undo unpublishes it', async () => {
     api.practiceSet.mockResolvedValue(draft())
     const publishedAt = '2026-05-10T12:00:02.123456+08:00'
     api.changePracticeSet.mockResolvedValue(detail({ updatedAt: publishedAt }))
@@ -362,7 +363,7 @@ describe('AdminPracticeLibraryPage', () => {
     expect(toast(wrapper).find('button').exists()).toBe(false)
   })
 
-  it('archives a published set at once, without a question; Undo puts it back published (A4.14)', async () => {
+  it('archives a published set at once, without a question; Undo puts it back published', async () => {
     api.changePracticeSet.mockResolvedValue(detail({ status: 'ARCHIVED' }))
     const wrapper = await openFirstSet()
 
@@ -381,7 +382,7 @@ describe('AdminPracticeLibraryPage', () => {
     expect(toast(wrapper).text()).toBe('Restored: “Ordering food”.')
   })
 
-  it('unpublishes a published set at once; Undo publishes it again (A4.13)', async () => {
+  it('unpublishes a published set at once; Undo publishes it again', async () => {
     api.changePracticeSet.mockResolvedValue(draft())
     const wrapper = await openFirstSet()
 
@@ -406,7 +407,7 @@ describe('AdminPracticeLibraryPage', () => {
     ['DRAFT', 'Ordering food is restored as a draft.'],
     ['PUBLISHED', 'Restored: “Ordering food”.'],
   ] as const)(
-    'restores an archived set from its row, as the server puts it back (%s); Undo archives it (A4.14, A4.19)',
+    'restores an archived set from its row, as the server puts it back (%s); Undo archives it',
     async (status, message) => {
       api.practiceSets.mockResolvedValue(pageOf([archivedRow]))
       api.changePracticeSet.mockResolvedValue(detail({ status }))

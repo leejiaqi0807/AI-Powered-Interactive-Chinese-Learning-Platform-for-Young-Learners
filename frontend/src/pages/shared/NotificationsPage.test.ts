@@ -422,7 +422,7 @@ describe('NotificationsPage', () => {
     await row(wrapper, 0).get('[data-testid="notification-mark-read"]').trigger('click')
     await flushPromises()
 
-    // S3.18: the row stays without its pill and button, so nothing moves under the pointer; the counts follow.
+    // The row stays without its pill and button, so nothing moves under the pointer; the counts follow.
     expect(rows(wrapper)).toHaveLength(2)
     expect(row(wrapper, 0).text()).not.toContain('Unread')
     expect(row(wrapper, 0).find('[data-testid="notification-mark-read"]').exists()).toBe(false)

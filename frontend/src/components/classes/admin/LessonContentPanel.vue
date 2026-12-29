@@ -314,8 +314,7 @@ function videoChange(current: LessonEditor, upload: VideoUpload | undefined, sig
 
 /** Uploads a chosen file, or one confirmed after it was looked into. Removes the lesson's video when none is given. */
 async function writeVideo(chosen?: File | VideoUpload): Promise<void> {
-  if (videoBusy.value || !props.editor.editable) return
-  if (!isCurrent()) return
+  if (videoBusy.value || !props.editor.editable || !isCurrent()) return
   const current = props.editor
   const hadControlFocus =
     document.activeElement === removeVideoButton.value ||

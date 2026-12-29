@@ -8,9 +8,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Arrays;
-import java.util.EnumMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -71,8 +69,6 @@ public class LearningPlanService {
     private static final Duration DRAFT_IN_PROGRESS = Duration.ofMinutes(2);
     private static final String PATH_FINISHED =
             "You have finished every lesson on your path. Set a new goal when more lessons are published.";
-    private static final int MAX_REASON_TEXT = PlanRequests.GoalInput.MAX_REASON_TEXT;
-    private static final int MAX_GOAL_TEXT = PlanRequests.GoalInput.MAX_GOAL_TEXT;
 
     private final StudentLearningAccessService accessService;
     private final LearningPlanRepository planRepository;
@@ -91,17 +87,11 @@ public class LearningPlanService {
 
     /** The choices of the setup (and of "Update my goal"). */
     public PlanResponses.Options options() {
-        Map<PlanSelfLevel, MandarinLevel> checkStarts = new EnumMap<>(PlanSelfLevel.class);
-        for (PlanSelfLevel level : PlanSelfLevel.values()) {
-            checkStarts.put(level, level.checkStart());
-        }
         return new PlanResponses.Options(
                 Arrays.stream(PlanReason.values())
                         .map(reason -> new PlanResponses.ReasonOption(reason, reason.suggestedGoals()))
                         .toList(),
                 Arrays.stream(PlanPace.values()).map(PlanResponses.PaceBand::of).toList(),
-                checkStarts,
-                MAX_GOAL_TEXT,
                 // The day goal() checks a deadline against.
                 clock.today());
     }
@@ -187,6 +177,8 @@ public class LearningPlanService {
             PlanComposer.Placement placement =
                     PlanComposer.onPathOf(plan.getPathStartLevel(), PlanCodec.placement(plan), catalogue);
             PlanComposer.Candidates candidates = PlanComposer.candidates(requestedGoal, placement, catalogue);
+            // Only a started plan has finished lessons to keep. A setup draft of a learner who already did the whole path
+            // loses nothing, and still names the classes for the goal.
             if (expected != null && PlanComposer.pathFinished(plan.getPathStartLevel(), catalogue, candidates)) {
                 throw new ResponseStatusException(BAD_REQUEST, PATH_FINISHED);
             }
@@ -276,7 +268,7 @@ public class LearningPlanService {
 
     /**
      * "Pick this first" on the road map: the optional class the learner wants first (null for the plan's own order),
-     * kept with the plan so that Home shows the same class (S3.19/S3.20) on any device. It applies to the plan on
+     * kept with the plan so that Home shows the same class on any device. It applies to the plan on
      * screen: the learner's plan, or before one was started, the setup's plan.
      */
     public PlanResponses.Plan pickClass(SecurityUserDetails currentUser, PlanRequests.ClassPickRequest request,
@@ -419,7 +411,7 @@ public class LearningPlanService {
         return receipts.completed(submission.id(), currentUser.getUserId(), submission.input(), Long.class);
     }
 
-    /** Inputs read before calling SparkBot. Only a setup draft carries the setup state to verify before saving. */
+    /** Inputs read before calling SparkBot. Only a setup draft carries the setup to verify before saving. */
     private record ComposeInputs(
             User user,
             PlanSnapshot expected,
@@ -488,8 +480,9 @@ public class LearningPlanService {
         }
         PlanComposer.Composed composed = PlanComposer.compose(
                 effectiveGoal, inputs.placement(), inputs.candidates(), aiDraft, saveToday);
+        // A goal edit or retake always has the plan or draft it rebuilds.
         LearningPlan rebuilt = current != null ? current : edited;
-        Long pick = change != Change.BUILD && rebuilt != null ? rebuilt.getPickedClassId() : null;
+        Long pick = change == Change.BUILD ? null : rebuilt.getPickedClassId();
         LearningPlan plan = newVersion(locked, inputs.expectedSetup() != null, effectiveGoal, saveToday,
                 clock.serverTimeAt(saveInstant));
         return save(plan, inputs.placement(), inputs.checkedAt(), composed, aiDraft, pick);
@@ -576,7 +569,6 @@ public class LearningPlanService {
     /** An in-place retake updates the assessment while preserving the original path and self-selection. */
     private static void applyPlacement(LearningPlan plan, PlanComposer.Placement placement, LocalDateTime checkedAt) {
         plan.setPlacedLevel(placement.level());
-        plan.setHeadStart(placement.headStart());
         plan.setKnownSkills(PlanCodec.names(placement.knownSkills()));
         plan.setNewSkills(PlanCodec.names(placement.newSkills()));
         plan.setLevelCheckedAt(checkedAt);
@@ -617,13 +609,12 @@ public class LearningPlanService {
         }
     }
 
-    /** A draft is replaced as a whole. Its id, setup state and committed skip revision identify what the learner was editing. */
-    private record SetupSnapshot(PlanSetupState state, Long draftId, long skipRevision) {
+    /** A draft is replaced as a whole. Its id and the committed skip revision identify what the learner was editing. */
+    private record SetupSnapshot(Long draftId, long skipRevision) {
     }
 
     private static SetupSnapshot setupSnapshotOf(StudentProfile student, LearningPlan draft) {
-        return new SetupSnapshot(
-                student.getPlanSetupState(), draft == null ? null : draft.getId(), student.getPlanSkipRevision());
+        return new SetupSnapshot(draft == null ? null : draft.getId(), student.getPlanSkipRevision());
     }
 
     private StudentProfile lockStudent(SecurityUserDetails currentUser) {
@@ -675,8 +666,8 @@ public class LearningPlanService {
     // Inputs
 
     private PlanComposer.Goal goal(PlanRequests.GoalInput input, LocalDate today) {
-        String reasonText = AiInputSanitizer.sanitize(input.reasonText(), MAX_REASON_TEXT);
-        String ownWords = AiInputSanitizer.sanitize(input.goalText(), MAX_GOAL_TEXT);
+        String reasonText = AiInputSanitizer.sanitize(input.reasonText(), PlanRequests.GoalInput.MAX_REASON_TEXT);
+        String ownWords = AiInputSanitizer.sanitize(input.goalText(), PlanRequests.GoalInput.MAX_GOAL_TEXT);
         if (input.reason() == PlanReason.OTHER && reasonText == null && ownWords == null) {
             throw new ResponseStatusException(BAD_REQUEST, "Tell us your reason in your own words.");
         }
@@ -706,7 +697,7 @@ public class LearningPlanService {
             throw new ResponseStatusException(BAD_REQUEST, LevelCheckService.FINISH_FIRST_MESSAGE);
         }
         return placementOf(input.selfLevel(),
-                levelCheckService.evaluate(studentId, input.selfLevel().checkStart(), input.answers(), input.runToken()));
+                levelCheckService.evaluate(studentId, LevelCheckService.DEFAULT_START, input.answers(), input.runToken()));
     }
 
     /** Where a finished (graded) level check placed the student. */

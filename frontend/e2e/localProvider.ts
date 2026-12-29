@@ -78,13 +78,15 @@ const provider = createServer((req, res) => {
   })
 })
 
+const drinkQuestion = { chinese: '你喝什么？', pinyin: 'Nǐ hē shénme?', translation: 'What do you drink?' }
+
 function modelText(body: string): string {
   const order = cafeOrders.find((drink) => body.includes('给我' + drink))
   if (body.includes('The learner has ended the conversation.'))
     return JSON.stringify({
       goodbye: { chinese: '再见！', pinyin: 'Zàijiàn!', translation: 'Goodbye!' },
       feedback: 'You used a complete sentence about tea.',
-      newExpressions: [{ chinese: '你喝什么？', pinyin: 'Nǐ hē shénme?', translation: 'What do you drink?' }],
+      newExpressions: [drinkQuestion],
       wordsUsed: [{ chinese: '茶', pinyin: 'chá', translation: 'Tea' }],
       remember: order
         ? [
@@ -96,17 +98,15 @@ function modelText(body: string): string {
           ]
         : ['I drink tea.'],
     })
-  if (body.includes('Reply as Xiaomei.') && model.omitReplyField) {
-    const reply = { chinese: '你喝什么？', pinyin: 'Nǐ hē shénme?', translation: 'What do you drink?' }
-    return JSON.stringify({ reply: { ...reply, [model.omitReplyField]: undefined } })
-  }
+  if (body.includes('Reply as Xiaomei.') && model.omitReplyField)
+    return JSON.stringify({ reply: { ...drinkQuestion, [model.omitReplyField]: undefined } })
   if (body.includes('Reply as Xiaomei.'))
     return JSON.stringify({
       ...(order ? { naturalVersion: '请给我一杯' + order + '。', tip: 'Use 请 to make a polite request.' } : {}),
       ...(body.includes('给水我') ? { naturalVersion: '请给我一杯水。' } : {}),
       reply: body.includes('我喝茶')
         ? { chinese: '好喝吗？', pinyin: 'Hǎo hē ma?', translation: 'Is it good?' }
-        : { chinese: '你喝什么？', pinyin: 'Nǐ hē shénme?', translation: 'What do you drink?' },
+        : drinkQuestion,
     })
   if (body.includes('Write a short beginner Mandarin story'))
     return JSON.stringify({

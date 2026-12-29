@@ -289,7 +289,7 @@ class AdminPracticeLibraryIntegrationTests extends ApiIntegrationTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.status").value("ARCHIVED"));
             mockMvc.perform(api.authGet(studentPath, student)).andExpect(status().isNotFound());
-            // A restored set is a draft again (A4.19): an admin publishes it once it is checked.
+            // A restored set is a draft again: an admin publishes it once it is checked.
             mockMvc.perform(api.authPost(setPath + "/restore", admin))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.status").value("DRAFT"))
@@ -551,8 +551,8 @@ class AdminPracticeLibraryIntegrationTests extends ApiIntegrationTest {
     }
 
     /**
-     * The Undo of Archive puts a published set back as it was, published (A4.14), where Restore from the list makes it a
-     * draft (A4.19). Edits of a published set are audited and show in its History; edits of a draft are not.
+     * The Undo of Archive puts a published set back as it was, published, where Restore from the list makes it a
+     * draft. Edits of a published set are audited and show in its History; edits of a draft are not.
      */
     @Test
     void anUndoneArchiveIsPublishedAgainAndOnlyLiveEditsAreAudited() throws Exception {
@@ -929,7 +929,7 @@ class AdminPracticeLibraryIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
-    void anEditKeepsTheItemsOfASetSoARunAndItsMistakesGoOn() throws Exception {
+    void anEditKeepsTheItemKeysSoASecondWrongAnswerIsTheSameMistake() throws Exception {
         String admin = api.adminToken();
         String student = api.registerStudent(uniqueEmail("library-edit-student"));
         String title = "Drinks Heard " + uniqueSuffix();
@@ -945,7 +945,7 @@ class AdminPracticeLibraryIntegrationTests extends ApiIntegrationTest {
             mockMvc.perform(api.playCurrent(studentPath + "/check", student, Map.of("itemKey", firstKey, "answer", "rice")))
                     .andExpect(jsonPath("$.data.correct").value(false));
 
-            // A typo fixed while the student is playing: the run goes on, and a second wrong answer is the same mistake.
+            // A typo is fixed: the reopened set has the same items, and a second wrong answer is the same mistake.
             body.put("title", title + " (fixed)");
             body.put("items", List.of(tea, heard("What does 水 (shuǐ) mean?", "水", "water", "milk")));
             mockMvc.perform(api.editCurrent(LISTENING + "/" + id, admin, body)).andExpect(status().isOk());

@@ -23,7 +23,7 @@ public class FlashcardItem extends BaseEntity {
     private Flashcard flashcard;
 
     @Column(name = "sort_order", nullable = false)
-    private Integer sortOrder = 0;
+    private Integer sortOrder;
 
     @Column(name = "hanzi", nullable = false, length = 100)
     private String hanzi;

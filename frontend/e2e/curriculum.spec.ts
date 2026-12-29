@@ -7,7 +7,7 @@ import { buildPlanPreview, changeUnits, expectReadOnlyQuiz, publishedUnits } fro
 import { fixtureSql, readFixture, studentId } from './localDatabase'
 import { useLocalSpeech } from './localSpeech'
 import { finishCourse } from './courseJourney'
-import { expect, postponeSetup, registerStudent, resultOf, signIn, signOut, test } from './support'
+import { expect, postponeSetup, registerStudent, requiredAttribute, resultOf, signIn, signOut, test } from './support'
 
 const ZHANG_YI = { ...E2E_ACCOUNTS.student, name: 'Zhang Yi', email: 'zhang.yi@fyp.local' }
 
@@ -75,7 +75,6 @@ test('a new learner plays every published stop and retries each failed checkpoin
   expect(stops).toHaveLength(Number(fixtureSql('SELECT COUNT(*) FROM learn_lessons')))
   const learner = await registerStudent(page, 'Curriculum Learner', 'curriculum')
   const { email } = learner
-  if (!/^e2e\.curriculum\.\d+@example\.test$/.test(email)) throw new Error('Unexpected fixture address')
   await postponeSetup(page)
   const saved = () =>
     readFixture<{ xp: number; stops: number; attempts: number; worst: number }>(`
@@ -100,16 +99,7 @@ test('a new learner plays every published stop and retries each failed checkpoin
         for (const added of additions) await expect(page.getByTestId('level-' + added.id)).toHaveCount(0)
         await signOut(page, learner)
         await signIn(page, E2E_ACCOUNTS.admin, '/admin/content/learning-path')
-        for (const position of new Set(additions.map((item) => item.position))) {
-          const row = page.getByTestId('unit-row-' + position)
-          await expect(row).toContainText('Draft')
-          await page.getByTestId('open-unit-' + position).click()
-          await page.getByTestId('unit-publish').click()
-          await page.getByTestId('confirm-dialog-confirm').click()
-          await expect(page.getByTestId('unit-unpublish')).toBeVisible()
-          await page.reload()
-          await expect(row).toContainText('Published')
-        }
+        await changeUnits(page, [...new Set(additions.map((item) => item.position))], true)
         await signOut(page, E2E_ACCOUNTS.admin)
         const updated = result<CurriculumPath>(page, 'path')
         await signIn(page, learner, '/student/learn')
@@ -133,7 +123,6 @@ test('a new learner plays every published stop and retries each failed checkpoin
         await guide.getByRole('button', { name: 'Got it' }).click()
         await expect(guide).toBeHidden()
         seen.add(stop.unit)
-        process.stdout.write('GUIDE_AUDIT ' + stop.unit + ' ' + list.length + '\n')
       }
       const checkpoint = stop.kind === 'CHECKPOINT'
       let start
@@ -198,12 +187,9 @@ test('a new learner plays every published stop and retries each failed checkpoin
         replays++
         await page.getByTestId('lesson-continue').click()
         await expect(page).toHaveURL('/student/learn')
-        process.stdout.write('CHECKPOINT_AUDIT ' + stop.id + ' 0 60 70 100\n')
       }
       expect(saved()).toEqual({ xp: total, stops: count, attempts: count + replays, worst: 100 })
       if (count === original.length || count === stops.length) expect(path.nextLesson).toBeNull()
-      const row = [stop.id, stop.kind, lesson.questions.length, total, lessons]
-      process.stdout.write('CURRICULUM_AUDIT ' + row.join(' ') + '\n')
     })
   }
   await page.reload()
@@ -423,9 +409,9 @@ test('a shortened level tests only live content before Home offers a paid review
   await page.goto('/student/home')
   const review = page.getByTestId('home-next').getByTestId('daily-review').getByRole('link')
   await expect(review).toBeVisible()
-  const target = await review.getAttribute('href')
+  const target = await requiredAttribute(review, 'href')
   expect(target).toMatch(/^\/student\/learn\/lessons\/\d+$/)
-  const id = Number(target!.split('/').at(-1))
+  const id = Number(target.split('/').at(-1))
   const stop =
     readFixture<Stop>(`SELECT HEX(JSON_OBJECT('id',l.id,'kind',l.lesson_kind,'xp',l.xp_reward,'answers',JSON_OBJECTAGG(q.id,q.answer)))
     FROM learn_lessons l JOIN learn_questions q ON q.lesson_id=l.id JOIN learn_units u ON l.unit_id=u.id
@@ -442,7 +428,7 @@ test('a shortened level tests only live content before Home offers a paid review
   expect(balance()).toBe('190\t8\t' + (before[2]! + 2))
   await page.goto('/student/home')
   await expect(review).toBeVisible()
-  await expect(review).not.toHaveAttribute('href', target!)
+  await expect(review).not.toHaveAttribute('href', target)
   await signOut(page, learner)
   await signIn(page, E2E_ACCOUNTS.admin, pathAdmin)
   await changeUnits(page, withheld, true)

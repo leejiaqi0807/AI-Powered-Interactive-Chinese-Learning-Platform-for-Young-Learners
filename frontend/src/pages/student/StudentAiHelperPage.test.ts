@@ -104,7 +104,7 @@ describe('StudentAiHelperPage', () => {
       'Story',
       'Pronunciation & handwriting',
     ])
-    // The count is shown only once it stops the AI (S9.13).
+    // The count is shown only once it stops the AI.
     expect(wrapper.find('[data-testid="ai-requests-today"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="ai-blocked"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="talk-tab"]').text()).toBe(`|${NOTICE}`)

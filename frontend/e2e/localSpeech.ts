@@ -2,9 +2,10 @@ import type { Locator, Page } from '@playwright/test'
 
 /**
  * Replaces the browser's speech: no real speakers, microphone or online speech service. Returns the texts it was given
- * to read out. In manual and turns modes a text neither starts nor ends, as on a device that stays silent.
- * `success`: calls start and end. `fail-first`: the first text fails and the later ones are read to the end. `turns`: speech recognition hears 取消, then
- * finds no microphone, then hears 你好.
+ * to read out. In manual, turns and silent modes a text neither starts nor ends, as on a device that stays silent.
+ * `success`: calls start and end. `fail-first`: the first text fails and the later ones are read to the end.
+ * `turns`: speech recognition hears 取消, then finds no microphone, then hears 你好. `silent`: its first turn hears
+ * nothing once the test calls `finishSilentTurn()`, and every later turn hears nothing at once.
  */
 export async function useLocalSpeech(
   page: Page,

@@ -142,7 +142,7 @@ describe('AdminUsersPage', () => {
     const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users')
 
     expect(wrapper.findAll('[data-testid="admin-users-row"]')).toHaveLength(2)
-    // The tab's count says how many there are; one page needs no pager (A2.01).
+    // The tab's count says how many there are; one page needs no pager.
     expect(wrapper.find('nav.pagination').exists()).toBe(false)
     expect(listQueries()).toEqual([{ page: 0, size: 10 }])
     // One tab, All users, with the number of accounts.
@@ -291,7 +291,7 @@ describe('AdminUsersPage', () => {
     expect(router.currentRoute.value.query).toEqual({ account: 'ACTIVE', user: '7' })
   })
 
-  it('opens the user named in the address (A2.09) and asks for a reason before deactivating (A2.05, A2.08)', async () => {
+  it('opens the user named in the address and asks for a reason before deactivating', async () => {
     usersApi.deactivate.mockResolvedValue(
       detailOf(
         { ...farah, active: false },
@@ -404,7 +404,7 @@ describe('AdminUsersPage', () => {
     expect(admin.text()).not.toContain('Signed up as a learner')
   })
 
-  it('shows who deactivated an account and reactivates it at once, without a question or a reason (X1.20)', async () => {
+  it('shows who deactivated an account and reactivates it at once, without a question or a reason', async () => {
     usersApi.get.mockResolvedValue(
       detailOf(daniel, {
         deactivation: {
@@ -576,7 +576,7 @@ describe('AdminUsersPage', () => {
   it('keeps pending invites cancellable while sending and resending are paused', async () => {
     platformSettings.mockResolvedValueOnce(publicSettings({ emailDeliveryAvailable: false }))
     usersApi.invites.mockResolvedValue([inviteForMei])
-    const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users')
+    const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users', { attachTo: document.body })
     // Only a setting on the server ends this pause, so the notice names it instead of asking to try later.
     expect(wrapper.get('#invites-paused').text()).toContain(
       'email is switched off on the server (SMTP_ENABLED is false)',
@@ -584,9 +584,13 @@ describe('AdminUsersPage', () => {
     expect(wrapper.get('[data-testid="admin-users-invite"]').attributes('disabled')).toBeDefined()
     expect(wrapper.get('[data-testid="admin-users-resend-invite"]').attributes('disabled')).toBeDefined()
     expect(wrapper.get('[data-testid="admin-users-cancel-invite"]').attributes('disabled')).toBeUndefined()
-    await wrapper.get('#invites-paused button').trigger('click')
+    const check = wrapper.get<HTMLButtonElement>('#invites-paused button')
+    check.element.focus()
+    await check.trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-testid="admin-users-resend-invite"]').attributes('disabled')).toBeUndefined()
+    // The notice took its button with it.
+    expect(document.activeElement).toBe(wrapper.get('[data-testid="admin-users-invite"]').element)
     expect(usersApi.invite).not.toHaveBeenCalled()
   })
 
@@ -777,7 +781,7 @@ describe('AdminUsersPage', () => {
     expect(dialog.get('h2').text()).toBe('Invite admin')
     expect(dialog.text()).toContain('Admins manage classes, users and AI settings.')
     expect(dialog.text()).toContain('They get an email link to set a password.')
-    // A2.07: the field names the fix under itself, and Send invite waits until it is fixed.
+    // The field names the fix under itself, and Send invite waits until it is fixed.
     await wrapper.get('[data-testid="admin-users-invite-email"]').setValue('not-an-email')
     await wrapper.get('#admin-users-invite-form').trigger('submit')
     expect(wrapper.get('#admin-users-invite-error').text()).toBe('Enter a full email address, like name@example.com.')
@@ -800,7 +804,7 @@ describe('AdminUsersPage', () => {
     expect(invites).toContain('mei@example.com · requested 18 May, 10:00 AM')
   })
 
-  it('cancels a pending invite at once, says its link no longer works, and lists the rest (X1.19)', async () => {
+  it('cancels a pending invite at once, says its link no longer works, and lists the rest', async () => {
     const farid = { ...inviteForMei, id: 4, email: 'farid.admin@example.com', sentAt: '2026-05-18T14:00:00' }
     usersApi.invites.mockResolvedValue([inviteForMei, farid])
     usersApi.cancelInvite.mockResolvedValue(null)

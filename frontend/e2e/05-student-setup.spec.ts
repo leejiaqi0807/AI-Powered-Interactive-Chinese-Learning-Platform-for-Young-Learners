@@ -13,12 +13,14 @@ import {
   expectFocusMode,
   expectLeaveStep,
   failedWith,
+  postponeSetup,
   registerStudent,
   requireFixture,
   resetNextRequest,
   resultOf,
   sidebar,
   test,
+  toast,
 } from './support'
 
 // New learners sign up through the Create account form (a new e-mail on every run) and land in the first-run setup.
@@ -125,10 +127,20 @@ test('replacing a setup draft in another tab preserves the new draft until its o
   await page.getByTestId('focus-close').click()
   await page.getByTestId('confirm-dialog-confirm').click()
   await expect(page.getByRole('alert')).toContainText('Your learning plan changed')
-  await welcome.getByTestId('setup-secondary').click()
-  await welcome.getByTestId('confirm-dialog-confirm').click()
-  await expect(welcome).toHaveURL(/\/student\/home$/)
+  // The tab whose draft is gone goes on with the one that replaced it.
+  await page.getByTestId('setup-show-latest').click()
+  await expect(toast(page, 'Your plan changed. The latest saved version is shown.')).toBeVisible()
+  await expect(page.getByTestId('plan-result').locator('.plan-result-goal-title')).toHaveText('Study or exchange')
+  await postponeSetup(welcome)
   await startMyPath(replacement)
+
+  // Once a plan is started elsewhere, an edit of the draft leads to that plan.
+  await page.getByTestId('setup-secondary').click()
+  await page.getByTestId('edit-goal-dialog').locator('textarea').fill('Study in Shanghai')
+  await page.getByTestId('save-rebuild').click()
+  await expect(page.getByRole('alert')).toContainText('Your learning plan changed')
+  await page.getByRole('button', { name: 'Try again', exact: true }).click()
+  await expect(page).toHaveURL('/student/progress/plan')
 })
 
 for (const action of ['confirm', 'skip'] as const) {

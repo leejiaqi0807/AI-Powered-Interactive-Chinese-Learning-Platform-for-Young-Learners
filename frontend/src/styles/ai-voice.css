@@ -196,7 +196,7 @@
 
 .ai-tone-legend span {
   width: 1.25rem;
-  border-top: 2px solid var(--text-primary);
+  border-top: var(--border-width-thick) solid var(--text-primary);
 }
 
 .ai-tone-legend .is-target {

@@ -32,7 +32,7 @@
             lang="zh-CN"
             >{{ card.chinese }}</strong
           >
-          <span class="class-flashcard-pinyin">{{ card.pinyin }}</span>
+          <span class="class-flashcard-pinyin" lang="zh-Latn">{{ card.pinyin }}</span>
           <span class="class-flashcard-flip">
             <IconGlyph name="refresh" :size="14" />{{ t('classPlayer.flashcards.showMeaning') }}
           </span>
@@ -41,7 +41,7 @@
           <strong class="class-flashcard-meaning"><CjkText :text="card.meaning" /></strong>
           <span class="class-flashcard-pinyin">
             <span class="cjk-text" lang="zh-CN">{{ card.chinese }}</span>
-            · {{ card.pinyin }}
+            · <span lang="zh-Latn">{{ card.pinyin }}</span>
           </span>
           <span class="class-flashcard-flip">
             <IconGlyph name="refresh" :size="14" />{{ t('classPlayer.flashcards.showPhrase') }}

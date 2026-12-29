@@ -16,7 +16,6 @@ import type { AdminClassPage, LessonEditor } from '../src/types/adminClasses'
 import type { ApiResponse, AuthResponse } from '../src/types/api'
 import type { AdminLearningPath } from '../src/types/learn'
 import { E2E_BACKEND_PORT, E2E_FRONTEND_URL, NEW_STUDENT_PASSWORD, type E2eAccount } from './accounts'
-import { responseInspector } from './responseAudit'
 
 export { expect }
 
@@ -58,7 +57,6 @@ export const test = base.extend<{
     await use(browserName === 'chromium' ? [failedWith(401)] : [])
   },
   context: async ({ context, expectedConsoleErrors }, use) => {
-    await observeAudit(context)
     const check = watchBrowserErrors(context, expectedConsoleErrors)
     await use(context)
     check()
@@ -68,7 +66,6 @@ export const test = base.extend<{
     const expected = [...expectedConsoleErrors]
     const check = watchBrowserErrors(page.context(), expected)
     try {
-      await observeAudit(page.context())
       await use({ page, expectedConsoleErrors: expected })
     } finally {
       await page.close()
@@ -76,121 +73,6 @@ export const test = base.extend<{
     check()
   },
 })
-
-/** Works for the default Playwright context and for separate signed-in devices. */
-export async function observeAudit(context: BrowserContext) {
-  if (process.env.E2E_CONTROL_AUDIT === '1') {
-    // Only source locations and event types from this test context. No form values, hrefs or query strings.
-    const controls = new Set<string>()
-    context.on('console', (message) => {
-      if (message.type() !== 'debug') return
-      const line = message.text()
-      if (
-        /^((?:CONTROL|EVENT|BRANCH)_AUDIT [\w/.-]+\.vue:\d+:\d+ [\w.]+|VIEW_AUDIT [\w/.-]+\.vue)$/.test(line) &&
-        !controls.has(line)
-      ) {
-        controls.add(line)
-        process.stdout.write(line + '\n')
-      }
-    })
-    await context.addInitScript({
-      content: `
-        if (location.origin === '${E2E_FRONTEND_URL}') {
-          const seen = new Set()
-          window.__auditBranch = (at, outcome) => {
-            const key = at + ' ' + Number(outcome)
-            if (seen.has(key)) return
-            seen.add(key)
-            console.debug('BRANCH_AUDIT ' + key)
-          }
-          window.__auditView = file => {
-            if (seen.has(file)) return
-            seen.add(file)
-            console.debug('VIEW_AUDIT ' + file)
-          }
-          function record(element, type) {
-            const key = element.getAttribute('data-audit-at') + ' ' + type
-            if (seen.has(key)) return
-            seen.add(key)
-            console.debug('CONTROL_AUDIT ' + key)
-          }
-          for (const type of ['click','input','change','submit','dragstart','drop','pointerdown']) {
-            document.addEventListener(type, event => {
-              const target = event.target.closest?.('[data-audit-at]')
-              if (target && !target.classList.contains('overlay') && (type === 'submit' || target.tagName !== 'FORM') &&
-                  (type !== 'pointerdown' || target.tagName === 'CANVAS')) record(target,type)
-              if (type === 'change' && target?.tagName === 'SELECT') record(target, 'option.' + target.selectedIndex)
-            }, true)
-          }
-          document.addEventListener('mousedown', event => {
-            if (event.target.matches?.('.overlay[data-audit-at]')) record(event.target, 'mousedown')
-          }, true)
-          document.addEventListener('keydown', event => {
-            if (event.target.matches?.('[role="button"][data-audit-at]') &&
-                (event.key === 'Enter' || event.key === ' ')) record(event.target, 'keyboard')
-          }, true)
-          const observed = new WeakSet()
-          function observe(element) {
-            if (element.hasAttribute('data-audit-at')) record(element, 'mounted')
-            if (!element.hasAttribute('data-audit-watch') || observed.has(element)) return
-            observed.add(element)
-            const [location, ...names] = element.getAttribute('data-audit-watch').split(' ')
-            for (const name of names) {
-              element.addEventListener(name.split('.')[0], event => {
-                if (name === 'keydown.esc' && event.key !== 'Escape') return
-                const key = location + ' ' + name
-                if (seen.has(key)) return
-                seen.add(key)
-                console.debug('EVENT_AUDIT ' + key)
-              }, { passive: true })
-            }
-          }
-          new MutationObserver(mutations => {
-            for (const mutation of mutations) for (const node of mutation.addedNodes) {
-              if (node.nodeType !== 1) continue
-              observe(node)
-              for (const element of node.querySelectorAll('[data-audit-at],[data-audit-watch]')) observe(element)
-            }
-          }).observe(document, { childList:true, subtree:true })
-        }`,
-    })
-  }
-  // Only browser requests, separate from API setup and teardown. Never log form data, headers or query strings.
-  if (process.env.E2E_AUDIT === '1') {
-    const inspect = process.env.AUDIT_OPENAPI
-      ? responseInspector(JSON.parse(await readFile(process.env.AUDIT_OPENAPI, 'utf8')))
-      : null
-    function logRequest(method: string, url: string, status: number | 'failed', source: string) {
-      const { origin, pathname } = new URL(url)
-      if (origin === E2E_FRONTEND_URL && pathname.startsWith('/api/v1/')) {
-        process.stdout.write(`API_AUDIT ${method} ${pathname} ${status} ${source}\n`)
-      }
-    }
-    context.on('response', (response) => {
-      // Only the presence of the server correlation header is useful here. Never log its value.
-      const headers = response.headers()
-      const source = headers['x-audit-varied'] ? 'varied' : headers['x-request-id'] ? 'server' : 'unattributed'
-      logRequest(response.request().method(), response.url(), response.status(), source)
-      if (inspect && source === 'server' && response.ok() && headers['content-type']?.startsWith('application/json')) {
-        const { origin, pathname } = new URL(response.url())
-        if (origin !== E2E_FRONTEND_URL || !pathname.startsWith('/api/v1/')) return
-        const method = response.request().method()
-        void inspect(response, pathname).then((result) => {
-          process.stdout.write(`SHAPE_AUDIT ${method} ${pathname} ${response.status()} ${result}\n`)
-        })
-      }
-    })
-    context.on('requestfailed', (request) => logRequest(request.method(), request.url(), 'failed', 'network'))
-    function observePage(page: Page) {
-      page.on('framenavigated', (frame) => {
-        if (frame !== page.mainFrame() || !frame.url().startsWith(E2E_FRONTEND_URL + '/')) return
-        process.stdout.write('UI_AUDIT ' + new URL(frame.url()).pathname + '\n')
-      })
-    }
-    for (const page of context.pages()) observePage(page)
-    context.on('page', observePage)
-  }
-}
 
 /** The backend API, for set-up, clean-up and checks that need no page: called directly, not through the Vite proxy. */
 export const API_BASE_URL = `http://127.0.0.1:${E2E_BACKEND_PORT}/api/v1`
@@ -287,8 +169,7 @@ export async function adminUnitUrl(request: APIRequestContext, headers: Record<s
   const base = API_BASE_URL + '/admin/learning-path'
   const { levels } = await resultOf<AdminLearningPath>(request.get(base, { headers }))
   const unit = levels.flatMap((level) => level.units).find((item) => item.number === number)
-  if (!unit) throw new Error(`Missing learning path unit ${number}`)
-  return `${base}/units/${unit.id}`
+  return `${base}/units/${requireFixture(unit, `learning path unit ${number}`).id}`
 }
 
 /**
@@ -309,8 +190,7 @@ export async function vary<T extends object>(
       const result = await apiResponse<T>(response)
       expect(result.data).toBeTruthy()
       const changed = typeof values === 'function' ? values(result.data) : values
-      const headers = process.env.E2E_AUDIT === '1' ? { ...response.headers(), 'x-audit-varied': '1' } : undefined
-      await route.fulfill({ response, headers, json: { ...result, data: { ...result.data, ...changed } } })
+      await route.fulfill({ response, json: { ...result, data: { ...result.data, ...changed } } })
     },
     options,
   )
@@ -428,6 +308,14 @@ export async function switchLanguage(page: Page, label: 'EN' | 'BM' | '中文'):
   await page.getByRole('button', { name: new RegExp(`^${label}, `) }).click()
 }
 
+/** Switches the language of a signed-in page and waits until the account has kept the choice. */
+export async function saveLanguage(page: Page, label: 'EN' | 'BM' | '中文', language: string): Promise<void> {
+  const saved = page.waitForResponse('**/api/v1/users/me/profile')
+  await switchLanguage(page, label)
+  expect(await resultOf(saved)).toMatchObject({ preferredLanguage: language })
+  await expect(page.locator('html')).toHaveAttribute('lang', language)
+}
+
 /** Signs in through the API and returns the Authorization header (`data.token` of POST /auth/login) for direct calls. */
 export async function apiAuthHeaders(request: APIRequestContext, account: E2eAccount): Promise<Record<string, string>> {
   const { token } = await resultOf<AuthResponse>(
@@ -449,7 +337,6 @@ export async function bestEffortApi(
       console.warn(`bestEffortApi teardown returned non-OK status: ${response.status()}`)
     }
   } catch (error) {
-    // Best-effort teardown: log visibly without masking the primary test failure.
     console.warn('bestEffortApi teardown failed:', error)
   }
 }

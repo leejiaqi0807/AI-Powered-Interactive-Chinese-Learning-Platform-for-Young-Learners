@@ -23,7 +23,7 @@ export type AiResponseReportReason =
   | 'UNCLEAR_EXPLANATION'
   | 'INAPPROPRIATE_CONTENT'
   | 'SCORE_SEEMS_WRONG'
-  /** An AI-written plan text that does not match what the learner wrote in the setup (X2.23). */
+  /** An AI-written plan text that does not match what the learner wrote in the setup. */
   | 'DOES_NOT_MATCH_INPUT'
   | 'OTHER'
 /** Provider-backed AI feature keys that appear in the admin usage summary and request-log filter (excludes HINT). */

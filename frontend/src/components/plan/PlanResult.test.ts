@@ -186,7 +186,7 @@ describe('PlanResult', () => {
     expect(lines()).toEqual(['+ 每周闪卡练习', '在练习中，针对阅读重点'])
   })
 
-  it('says a learner who skipped the level check starts from the first lesson and can take it later (S1.25)', () => {
+  it('says a learner who skipped the level check starts from the first lesson and can take it later', () => {
     const wrapper = mountResult(
       learningPlan({
         level: { ...NEW_LEVEL, selfSelected: true },
@@ -315,7 +315,7 @@ describe('PlanResult', () => {
     expect(wrapper.find('[data-testid="plan-result-known"]').exists()).toBe(false)
   })
 
-  it('sets the daily goal in place in the typical week, with what it means in lessons (S1.09)', async () => {
+  it('sets the daily goal in place in the typical week, with what it means in lessons', async () => {
     xp.setDailyGoal.mockResolvedValue({ dailyGoalXp: 30, bonusXp: 5, newBadges: ['XP_STARTER'] })
     const wrapper = mountResult()
     await flushPromises()

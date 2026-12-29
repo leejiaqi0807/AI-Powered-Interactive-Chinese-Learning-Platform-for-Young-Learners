@@ -16,6 +16,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Gatherers;
 
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.domain.PageRequest;
@@ -371,8 +372,8 @@ public class NotificationService {
     public void deleteForAccount(Long userId, Map<String, List<Long>> targetIdsByType) {
         forEachLockedBatch(userId, null, notificationRepository::deleteByIdIn);
         TreeSet<Long> noticeIds = new TreeSet<>();
-        targetIdsByType.forEach((type, ids) -> PaginationUtils.forEachBatch(ids, STATUS_BATCH_SIZE,
-                batch -> noticeIds.addAll(notificationRepository.findIdsByTarget(type, batch))));
+        targetIdsByType.forEach((type, ids) -> ids.stream().gather(Gatherers.windowFixed(STATUS_BATCH_SIZE))
+                .forEach(batch -> noticeIds.addAll(notificationRepository.findIdsByTarget(type, batch))));
         forEachLocked(List.copyOf(noticeIds), notificationRepository::deleteByIdIn);
     }
 
@@ -414,7 +415,7 @@ public class NotificationService {
     }
 
     private void forEachLocked(List<Long> ids, Consumer<List<Long>> action) {
-        PaginationUtils.forEachBatch(ids, STATUS_BATCH_SIZE, batch -> {
+        ids.stream().gather(Gatherers.windowFixed(STATUS_BATCH_SIZE)).forEach(batch -> {
             List<Long> locked = notificationRepository.lockIdsInOrder(batch, null);
             if (!locked.isEmpty()) {
                 action.accept(locked);

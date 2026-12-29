@@ -69,7 +69,7 @@ describe('AdminAnalyticsPage', () => {
     expect(wrapper.text()).toContain('78%')
 
     const content = wrapper.findAll('[data-testid="admin-insights-content-row"]').map((row) => row.text())
-    // Classes and lessons are Published, Draft or Archived (A5.06).
+    // Classes and lessons are Published, Draft or Archived.
     expect(content).toHaveLength(3)
     expect(content[0]).toContain('Published')
     expect(content[0]).toContain('68 · 85%')

@@ -55,7 +55,8 @@ describe('SayStep (say a phrase from the lesson)', () => {
 
   it('asks in its own dialog first: Not now closes it without the microphone, Allow lets the browser ask', async () => {
     const wrapper = mountStep()
-    expect(wrapper.text()).toContain('bàba · dad')
+    expect(wrapper.get('.learn-question-pinyin').text()).toBe('bàba · dad')
+    expect(wrapper.get('.learn-question-pinyin [lang="zh-Latn"]').text()).toBe('bàba')
     expect(wrapper.text()).toContain('Not graded. Play your recording back and compare it with the model.')
 
     await wrapper.get('[data-testid="say-record"]').trigger('click')

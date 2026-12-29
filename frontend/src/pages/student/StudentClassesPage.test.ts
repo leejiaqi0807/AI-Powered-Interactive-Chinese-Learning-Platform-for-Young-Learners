@@ -89,6 +89,7 @@ describe('StudentClassesPage', () => {
   })
 
   it('shows each class with its initials, progress and next lesson; an archived one only opens', async () => {
+    vi.setSystemTime(new Date(2026, 5, 1))
     api.myClasses.mockResolvedValue(overview([entry(), archived]))
     const { wrapper } = await mountPage()
 

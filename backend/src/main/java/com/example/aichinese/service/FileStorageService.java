@@ -10,6 +10,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Gatherers;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -25,7 +26,6 @@ import com.example.aichinese.service.UploadStorageSupport.FileSignature;
 import com.example.aichinese.service.UploadStorageSupport.UploadMetadata;
 import com.example.aichinese.service.UploadStorageSupport.UploadPolicy;
 import com.example.aichinese.util.AfterCommit;
-import com.example.aichinese.util.PaginationUtils;
 
 import jakarta.persistence.EntityManager;
 import lombok.AccessLevel;
@@ -162,7 +162,7 @@ public class FileStorageService {
                 .map(UploadStorageSupport.ManagedFileRef::of)
                 .toList();
         List<Long> ids = refs.stream().map(UploadStorageSupport.ManagedFileRef::id).toList();
-        PaginationUtils.forEachBatch(ids, DELETE_BATCH_SIZE, uploadedFileRepository::deleteAllByIdInBatch);
+        ids.stream().gather(Gatherers.windowFixed(DELETE_BATCH_SIZE)).forEach(uploadedFileRepository::deleteAllByIdInBatch);
         files.forEach(entityManager::detach);
         UploadStorageSupport.deleteManagedFileRefs(supportDirectory(), refs);
     }

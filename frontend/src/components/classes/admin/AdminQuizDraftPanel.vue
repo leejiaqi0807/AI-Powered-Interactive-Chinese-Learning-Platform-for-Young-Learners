@@ -92,7 +92,7 @@ import { QUIZ_SIZE } from '@/utils/lessonEditor'
 import { serverMessageOr } from '@/utils/serverMessages'
 
 /**
- * AI-assisted quiz draft of the lesson editor (A3.25–A3.28): SparkBot drafts up to the questions the quiz still needs
+ * AI-assisted quiz draft of the lesson editor: SparkBot drafts up to the questions the quiz still needs
  * (`remaining`, a lesson quiz has exactly 5); the parent adds them for the admin to check. Nothing is saved here.
  */
 const props = defineProps<{

@@ -12,8 +12,8 @@ import com.example.aichinese.util.ExceptionLogUtils;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Background jobs: the admins' daily summary e-mail (ReviewQueueDigestService) and the learners' daily-goal and
- * mistakes reminders (LearnerReminderJobs). {@code app.scheduling.enabled=false} (APP_SCHEDULING_ENABLED) switches
+ * Background jobs: the admins' daily summary e-mail (ReviewQueueDigestService), the learners' daily-goal and mistakes
+ * reminders (LearnerReminderJobs) and the hourly removal of expired records (ExpiredRecordCleanup). {@code app.scheduling.enabled=false} (APP_SCHEDULING_ENABLED) switches
  * them off; the tests do, and call the jobs with a fixed clock instead.
  */
 @Slf4j

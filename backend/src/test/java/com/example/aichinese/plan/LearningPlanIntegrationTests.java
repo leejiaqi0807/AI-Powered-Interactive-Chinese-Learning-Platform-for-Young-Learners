@@ -608,7 +608,6 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
             assertThat(activePlan(email).getId()).isEqualTo(before);
             assertThat(kept.path("progress").path("status").asString()).isEqualTo("COMPLETE");
             assertThat(kept.path("level").path("placed").asString()).isEqualTo(check.path("level").asString());
-            assertThat(activePlan(email).isHeadStart()).isTrue();
             assertThat(kept.path("level").required("targetReached").asBoolean()).isTrue();
 
             // Nor does a goal change empty it when no unit is published at that level.
@@ -744,6 +743,31 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authGet(HOME, token))
                 .andExpect(jsonPath("$.data.plan.pathFinished").value(true));
         rejectedGoalMessage(token, goal("WORK", List.of("SMALL_TALK"), "HOURS_1_TO_2", List.of()));
+    }
+
+    /**
+     * A learner can finish the path before setting up a plan. The setup still gives them one, with the classes for their
+     * goal, and lets them edit the goal until they start it; the started plan is then kept like any finished one.
+     */
+    @Test
+    void aFirstPlanAfterTheWholePathStillNamesTheClassesForTheGoal() throws Exception {
+        String email = uniqueEmail("plan-path-first");
+        String token = api.registerStudent(email);
+        finishLessons(email, learnLessonRepository.findPathInOrder().stream().map(LearnLesson::getId).toList(),
+                LocalDateTime.now().minusHours(1));
+        try (var course = temporaryPublishedClass(api.adminToken(), "Travel food stories " + uniqueSuffix())) {
+            JsonNode built = api.okData(api.jsonPost(PLAN, token, Map.of("goal", TRAVEL_GOAL, "levelCheck",
+                    Map.of("selfLevel", "NEW_TO_MANDARIN", "skipped", true, "answers", List.of()))));
+            assertThat(built.required("pathFinished").asBoolean()).isTrue();
+            assertThat(learnUnitNumbers(built)).allMatch(number -> number == 0);
+            assertThat(built.path("steps")).isNotEmpty().allMatch(step -> "CLASS".equals(step.path("kind").asString()));
+
+            JsonNode edited = updateGoal(token, goal("WORK", List.of("SMALL_TALK"), "HOURS_1_TO_2", List.of()));
+            assertThat(edited.path("id").asLong()).isNotEqualTo(built.path("id").asLong());
+            mockMvc.perform(api.authPost(PLAN + "/confirm", token)).andExpect(status().isOk());
+            assertThat(activePlan(email).getId()).isEqualTo(edited.path("id").asLong());
+            assertThat(rejectedGoalMessage(token, TRAVEL_GOAL)).startsWith("You have finished every lesson on your path.");
+        }
     }
 
     private static boolean isClass(JsonNode step, Long classId) {
@@ -1419,7 +1443,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
             mockMvc.perform(api.authGet(PLAN + "/overview", token))
                     .andExpect(jsonPath("$.data.plan.optionalClass.title").value(marketTitle));
 
-            // "Pick this first" is kept with the plan, and Home names the picked class (S3.19/S3.20).
+            // "Pick this first" is kept with the plan, and Home names the picked class.
             mockMvc.perform(api.jsonPut(PLAN + "/class-pick", token, Map.of("classId", station)))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.pickedClassId").value(station));

@@ -1,13 +1,13 @@
 /* Landing page hero, postcard, feature previews and learning plan. */
 .public-shell--landing {
   --landing-ink: #29253e;
+  --landing-violet: #623e91;
   background: var(--surface-page);
 }
 
 .landing {
   display: grid;
   gap: clamp(var(--space-10), 4.8vw, var(--space-20));
-  min-width: 0;
 }
 
 .landing > * {
@@ -72,7 +72,7 @@
 }
 
 .landing-title em {
-  color: #623e91;
+  color: var(--landing-violet);
   font-family: Georgia, var(--font-hanzi);
   letter-spacing: -0.045em;
   white-space: nowrap;
@@ -148,13 +148,13 @@
 }
 
 .landing-word {
-  --postcard-inset: clamp(12px, 1.5vw, 20px);
+  --postcard-inset: clamp(var(--space-3), 1.5vw, var(--space-5));
   position: relative;
   margin: 0;
   padding: 7px;
   min-width: 0;
   border: 1px solid #d9ccb8;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   background: linear-gradient(115deg, #fffcf5, #fcf5e7);
   box-shadow:
     0 12px 22px -13px #4932465c,
@@ -211,10 +211,10 @@
 
 .postcard-controls {
   position: absolute;
-  inset: auto 8px 8px auto;
+  inset: auto var(--space-2) var(--space-2) auto;
   display: flex;
   align-items: center;
-  padding: 2px;
+  padding: var(--space-0-5);
   border: 1px solid #57403540;
   border-radius: var(--radius-pill);
   background: #fff9eb;
@@ -259,7 +259,7 @@
   position: absolute;
   inset: 8% auto auto var(--postcard-inset);
   display: grid;
-  gap: 2px;
+  gap: var(--space-0-5);
   color: #4d263d;
 }
 
@@ -281,7 +281,7 @@
 
 .postcard-message {
   position: relative;
-  padding: 14px var(--postcard-inset) 24px;
+  padding: 14px var(--postcard-inset) var(--space-6);
   color: #402a3a;
 }
 
@@ -303,7 +303,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 2px 10px;
+  gap: var(--space-0-5) var(--space-2-5);
   margin-inline-end: 72px;
 }
 
@@ -366,7 +366,7 @@
 }
 
 .postcard-note {
-  margin: 10px 0 4px;
+  margin: var(--space-2-5) 0 var(--space-1);
   font: 600 1.05rem / 1.6 var(--font-hanzi);
   letter-spacing: 0.02em;
 }
@@ -385,7 +385,7 @@
 }
 
 .postcard-message .landing-listen {
-  margin-top: 8px;
+  margin-top: var(--space-2);
 }
 
 .landing-word.is-speaking .postcard-hanzi {
@@ -534,7 +534,7 @@
   align-content: start;
   gap: var(--space-2);
   min-width: 0;
-  padding: 6px 6px var(--space-5);
+  padding: var(--space-1-5) var(--space-1-5) var(--space-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--surface-card);
@@ -542,7 +542,7 @@
 }
 
 .landing-how-item > :is(h3, p) {
-  margin-inline: clamp(6px, 0.8vw, 12px);
+  margin-inline: clamp(var(--space-1-5), 0.8vw, var(--space-3));
 }
 
 .landing-how-item h3 {
@@ -817,7 +817,7 @@
 
 .landing-plan .landing-section-title span {
   display: block;
-  color: #623e91;
+  color: var(--landing-violet);
   font:
     italic 600 1.09em / 1.18 Georgia,
     var(--font-hanzi);
@@ -849,7 +849,7 @@
   align-items: center;
   gap: var(--space-2) var(--space-2-5);
   min-width: 0;
-  padding-inline: clamp(16px, 1.7vw, 26px);
+  padding-inline: clamp(var(--space-4), 1.7vw, 26px);
 }
 
 .landing-step + .landing-step {
@@ -981,7 +981,7 @@
     align-content: center;
     column-gap: var(--space-3);
     row-gap: var(--space-1);
-    padding: 6px var(--space-3) 6px 6px;
+    padding: var(--space-1-5) var(--space-3) var(--space-1-5) var(--space-1-5);
   }
 
   .landing-how-item > :is(h3, p) {

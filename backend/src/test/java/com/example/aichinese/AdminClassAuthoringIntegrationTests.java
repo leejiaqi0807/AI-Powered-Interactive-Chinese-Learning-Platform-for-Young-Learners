@@ -244,7 +244,7 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
     }
 
     /**
-     * A3.16 and A3.19: a lesson's Flashcards activity has cards of its own (one without any reviews the key
+     * A lesson's Flashcards activity has cards of its own (one without any reviews the key
      * phrases), and each quiz answer may carry feedback the learner reads on that wrong pick. Changes published to a
      * lesson of a published class tell its learners ("Lesson updated").
      */
@@ -491,7 +491,7 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
                                 Map.of("chinese", "再见", "pinyin", "zàijiàn", "meaning", "goodbye")))))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("This lesson already has an activity of this type."));
-        mockMvc.perform(api.jsonPost(lesson + "/quizzes", admin, Map.of("title", "Second quiz")))
+        mockMvc.perform(api.jsonPost(lesson + "/quizzes", admin, Map.of("hintsAllowed", false)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("This lesson already has a quiz."));
         mockMvc.perform(api.jsonPost(quizQuestionsPath, admin, sampleQuestions.get(2)))
@@ -978,6 +978,51 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk());
     }
 
+    /** A restored lesson reopens a class that was complete: those learners are told, unless they knew the lesson already. */
+    @Test
+    void restoringALessonTellsTheLearnersWhoseClassWasComplete() throws Exception {
+        String admin = api.adminToken();
+        PublishedClass published = api.publishedClass(admin, "Restored lesson " + uniqueSuffix());
+        String finished = memberOf(published, "restored-finished");
+        String informed = memberOf(published, "restored-informed");
+        String finishedAll = memberOf(published, "restored-finished-all");
+        String learning = memberOf(published, "restored-learning");
+        for (String email : List.of(finished, informed, finishedAll)) {
+            finishPublishedLessons(email, published.classId());
+        }
+        long added = api.publishedLesson(admin, published.unitId(), "Archived by mistake").required("lessonId").asLong();
+        markOnlyNotificationRead(informed);
+        finishPublishedLessons(finishedAll, published.classId());
+
+        String lesson = ADMIN + "/lessons/" + added;
+        mockMvc.perform(api.authPost(lesson + "/archive", admin)).andExpect(status().isOk());
+        assertThat(notificationsOf(finished)).isEmpty();
+        mockMvc.perform(api.authPost(lesson + "/restore", admin)).andExpect(status().isOk());
+        assertThat(notificationsOf(finished)).singleElement().satisfies(notification -> {
+            assertThat(notification.getTitle()).isEqualTo("New lesson");
+            assertThat(notification.getTargetPath()).isEqualTo("/student/classes/" + published.classId() + "/lessons/" + added);
+        });
+        assertThat(notificationsOf(informed)).hasSize(1);
+        assertThat(notificationsOf(finishedAll)).isEmpty();
+        assertThat(notificationsOf(learning)).isEmpty();
+    }
+
+    private String memberOf(PublishedClass published, String label) throws Exception {
+        String email = uniqueEmail(label);
+        api.join(api.registerStudent(email), published.classId());
+        return email;
+    }
+
+    private void finishPublishedLessons(String email, Long classId) {
+        jdbc.update("""
+                insert ignore into lesson_progress
+                    (student_id, lesson_id, version, completed, completed_at, last_accessed_at, created_at, updated_at)
+                select ?, l.id, 0, 1, now(6), now(6), now(6), now(6)
+                from lessons l join learning_modules m on m.id = l.module_id
+                where m.course_package_id = ? and l.content_status = 'PUBLISHED' and l.revision_of_lesson_id is null
+                """, studentProfile(email).getId(), classId);
+    }
+
     /** A live class takes 6 published lessons: the editor of one more says so before the admin has written it. */
     @Test
     void aLessonOfAFullClassWaitsUntilAnotherIsArchived() throws Exception {
@@ -1156,12 +1201,14 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
         long questionId = api.read(lesson, admin).requiredAt("/quiz/questions/0/id").asLong();
         Map<String, Object> edit = new HashMap<>(LearningApiTestClient.quizQuestions().get(0));
         edit.put("questionText", "An edited question " + uniqueSuffix());
-        mockMvc.perform(api.jsonPut(lesson + "/questions/" + questionId, admin, edit))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.hasUnpublishedChanges").value(true));
+        JsonNode edited = api.okData(api.jsonPut(lesson + "/questions/" + questionId, admin, edit));
+        assertThat(edited.required("hasUnpublishedChanges").asBoolean()).isTrue();
         mockMvc.perform(api.authGet(classPath, admin))
                 .andExpect(jsonPath("$.data.units[0].lessons[0].hasUnpublishedChanges").value(true));
-        mockMvc.perform(list).andExpect(waits);
+        // The list dates the lesson by that edit, as its editor does.
+        mockMvc.perform(list).andExpect(waits)
+                .andExpect(jsonPath("$.data.items[?(@.hasUnpublishedChanges == true)].updatedAt")
+                        .value(contains(edited.required("updatedAt").asString())));
 
         // A learner submits the published quiz: its questions are locked, so the edit can no longer be published.
         String studentToken = api.registerStudent(uniqueEmail("stale-copy-student"));
@@ -1379,7 +1426,7 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
         String quizzes = path + "/quizzes?operationId=" + UUID.randomUUID();
         String original = api.read(path, admin).required("updatedAt").asString();
         String activities = path + "/activities?operationId=" + UUID.randomUUID();
-        var quiz = Map.of("title", "Fruit", "hintsAllowed", false);
+        var quiz = Map.of("hintsAllowed", false);
         var activity = Map.of("type", "FLASHCARDS", "title", "Fruit cards", "cards", List.of());
         var created = api.okData(api.jsonPost(quizzes, admin, quiz).param("expectedUpdatedAt", original));
         long quizId = created.required("quiz").path("id").asLong();

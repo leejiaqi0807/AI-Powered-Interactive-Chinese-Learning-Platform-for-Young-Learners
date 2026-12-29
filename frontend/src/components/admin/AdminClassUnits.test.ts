@@ -144,7 +144,7 @@ describe('AdminClassUnits', () => {
     expect(wrapper.find('[data-testid="add-unit"]').exists()).toBe(false)
   })
 
-  it('adds the second unit (X2.08) and says so (X1.09)', async () => {
+  it('adds the second unit and says so', async () => {
     const added = adminClassPage({ units: UNITS })
     api.addUnit.mockResolvedValue(added)
     const wrapper = await mountUnits([FIRST_UNIT])
@@ -176,7 +176,7 @@ describe('AdminClassUnits', () => {
     expect(wrapper.findAll('button').filter((button) => button.text() === 'Add lesson')).toHaveLength(2)
   })
 
-  it('renames a unit from a dialog that holds its name (X2.12) and says so (X1.10)', async () => {
+  it('renames a unit from a dialog that holds its name and says so', async () => {
     api.renameUnit.mockResolvedValue(adminClassPage({ units: UNITS }))
     const wrapper = await mountUnits()
 

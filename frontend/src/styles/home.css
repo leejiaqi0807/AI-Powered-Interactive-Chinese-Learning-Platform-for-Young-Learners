@@ -52,9 +52,7 @@
 .home-desk {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(18rem, 26%, 23.75rem);
-  align-items: stretch;
   gap: var(--grid-gap);
-  min-width: 0;
 }
 
 /* The next step: a sheet in two halves. */

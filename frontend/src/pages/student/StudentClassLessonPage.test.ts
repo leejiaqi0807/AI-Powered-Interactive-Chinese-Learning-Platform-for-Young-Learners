@@ -226,6 +226,21 @@ describe('StudentClassLessonPage', () => {
     expect(wrapper.find('.data-notice').exists()).toBe(false)
   })
 
+  it('still says that the lesson is unavailable while a failed refresh is retried', async () => {
+    const withdrawn = lesson({ available: false })
+    api.lesson.mockResolvedValueOnce(withdrawn).mockRejectedValueOnce(new Error('offline'))
+    const { wrapper } = await mountLesson()
+    receiveDataChange('study:activity')
+    await flushPromises()
+    const refreshed = deferred<StudentLesson>()
+    api.lesson.mockReturnValueOnce(refreshed.promise)
+    await wrapper.get('.data-notice button').trigger('click')
+    expect(wrapper.get('.state-panel h2').text()).toBe('This lesson is no longer available')
+    refreshed.resolve(withdrawn)
+    await flushPromises()
+    expect(wrapper.find('.data-notice').exists()).toBe(false)
+  })
+
   it('keeps attempt numbers stable across pages of a withdrawn lesson without offering a retake', async () => {
     api.lesson.mockResolvedValue(lesson({ available: false, quiz: { ...quiz, attemptCount: 6 } }))
     api.quizHistory.mockImplementation(async (_quiz: number, page: number) => ({

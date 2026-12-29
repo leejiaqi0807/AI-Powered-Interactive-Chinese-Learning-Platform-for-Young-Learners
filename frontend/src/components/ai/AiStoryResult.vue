@@ -69,7 +69,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useId, watch } from 'vue'
+import { computed, ref, useId } from 'vue'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
@@ -113,8 +113,6 @@ function toggleReading(): void {
   if (readingIndex.value === null) readFrom(0)
   else speech.stopSpeaking()
 }
-
-watch(() => props.story, speech.stopSpeaking)
 
 defineExpose({ stopReading: speech.stopSpeaking })
 </script>

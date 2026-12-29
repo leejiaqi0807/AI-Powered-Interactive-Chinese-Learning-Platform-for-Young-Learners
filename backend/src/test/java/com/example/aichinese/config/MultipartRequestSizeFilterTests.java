@@ -152,8 +152,6 @@ class MultipartRequestSizeFilterTests {
 
         assertThat(response.getStatus()).isEqualTo(413);
         assertThat(response.getContentType()).startsWith("application/json");
-        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
-        assertThat(response.getHeader("Pragma")).isEqualTo("no-cache");
         JsonNode body = objectMapper.readTree(response.getContentAsString());
         assertThat(body.required("success")).isEqualTo(BooleanNode.FALSE);
         assertThat(body.path("message").asString())

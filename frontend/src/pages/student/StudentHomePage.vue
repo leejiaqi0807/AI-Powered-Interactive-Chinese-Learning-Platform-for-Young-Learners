@@ -71,7 +71,7 @@
         </button>
       </div>
 
-      <!-- The goal is a strip across the top, the first day included (S3.01, S3.03, S3.15, S3.16). -->
+      <!-- The goal is a strip across the top, the first day included. -->
       <section v-if="plan" class="panel home-strip" aria-labelledby="home-goal-title" data-testid="home-goal">
         <span class="plan-icon-tile" aria-hidden="true"
           ><IconGlyph :name="REASON_ICONS[plan.reason]" :size="20"

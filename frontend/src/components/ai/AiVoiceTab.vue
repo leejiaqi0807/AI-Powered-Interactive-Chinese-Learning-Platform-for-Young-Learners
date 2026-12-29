@@ -28,13 +28,13 @@
           </div>
           <div class="field">
             <label class="field-label" :for="`${baseId}-lesson`">{{ t('aiHelper.lessonOptional') }}</label>
-            <select :id="`${baseId}-lesson`" v-model="lessonId" class="select" :disabled="locked">
+            <select :id="`${baseId}-lesson`" ref="lessonSelect" v-model="lessonId" class="select" :disabled="locked">
               <option :value="null">{{ t('aiHelper.noLesson') }}</option>
               <option v-for="lesson in lessons" :key="lesson.id" :value="lesson.id">{{ lesson.title }}</option>
             </select>
             <p v-if="lessonsResource.error.value" class="field-error" role="alert">
               {{ lessonsResource.error.value }}
-              <button class="btn btn-link btn-sm" type="button" @click="refreshLessons">
+              <button class="btn btn-link btn-sm" type="button" @click="retryLessons">
                 {{ t('common.retry') }}
               </button>
             </p>
@@ -266,7 +266,7 @@ import { hasServerMessage, isWriteOutcomeUnknown } from '@/utils/apiError'
 import { hasHan } from '@/utils/cjkText'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formText } from '@/utils/formText'
-import { formatClock, formatFileSize } from '@/utils/format'
+import { formatClock, formatFileSize, formatOversize } from '@/utils/format'
 import { operationId } from '@/utils/retryableSubmission'
 import { SERVER_MESSAGE, serverMessageOr } from '@/utils/serverMessages'
 import { uploadAccept, uploadFileIssue } from '@/utils/uploadFormat'
@@ -338,6 +338,7 @@ const checkTypeOptions = computed<SegmentedOption<PracticeCheckType>[]>(() => [
 const lessonId = ref<number | null>(null)
 const target = ref('')
 const cleanTarget = computed(() => formText(target.value))
+const lessonSelect = ref<HTMLSelectElement | null>(null)
 const targetInput = ref<HTMLInputElement | null>(null)
 const submitButton = ref<HTMLButtonElement | null>(null)
 const recordButton = ref<HTMLButtonElement | null>(null)
@@ -385,6 +386,12 @@ watch(lessonId, (chosen) => {
   if (chosen !== null) lessonDropped.value = false
 })
 
+/** Trying again takes the button away with its error. */
+function retryLessons(): void {
+  refreshLessons()
+  void restoreFocusIfDropped(() => lessonSelect.value)
+}
+
 function dropLesson(): void {
   lessonId.value = null
   lessonDropped.value = true
@@ -421,10 +428,11 @@ function formatUploadIssue(file: File): string | null {
   const issue = uploadFileIssue(file, mode.value.uploadKind, maxBytes.value)
   if (!issue) return null
   if (issue === 'fileTooLarge') {
+    // Only a limit that is known can be exceeded.
+    const max = maxBytes.value!
     return t('aiHelper.fileTooLarge', {
-      size: formatFileSize(file.size, appLocale.value),
-      // Only a limit that is known can be exceeded.
-      max: formatFileSize(maxBytes.value!, appLocale.value),
+      size: formatOversize(file.size, max, appLocale.value),
+      max: formatFileSize(max, appLocale.value),
     })
   }
   if (issue === 'fileEmpty') return t('aiHelper.fileEmpty')
@@ -506,7 +514,8 @@ function chooseFile(event: Event): void {
 }
 
 async function startRecording(): Promise<void> {
-  if (result.value || type.value !== 'RECORDING' || !typeAvailable.value || props.blocked || locked.value) return
+  // The AI status can change while the browser is asked about the microphone.
+  if (!typeAvailable.value || props.blocked) return
   pausePreview()
   failure.value = null
   await recorder.start()

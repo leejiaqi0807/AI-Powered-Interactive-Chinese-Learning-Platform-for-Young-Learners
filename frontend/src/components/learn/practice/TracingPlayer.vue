@@ -5,7 +5,10 @@
         <p class="practice-trace-tiles" lang="zh-CN">
           <span v-for="(glyph, position) in glyphs" :key="position" class="hanzi-tile">{{ glyph }}</span>
         </p>
-        <p class="practice-trace-word">{{ caption }}</p>
+        <p class="practice-trace-word">
+          <span v-if="item.pinyin" lang="zh-Latn">{{ item.pinyin }}</span>
+          <template v-if="item.pinyin && item.meaning"> · </template>{{ item.meaning }}
+        </p>
         <p class="practice-counter" aria-live="polite" data-testid="stroke-count">
           {{
             byCharacter
@@ -106,7 +109,7 @@ const run = usePracticeRun(props.set, t)
 const item = props.set.items[0]!
 const glyphs = tracingGlyphs(item.hanzi!)
 const characters = glyphs.join('')
-/** "xué · to learn": under the characters, and again on the done card. */
+/** "xué · to learn" on the done card. */
 const caption = [item.pinyin, item.meaning].filter(Boolean).join(' · ')
 const required = props.set.strokeCount!
 const strokes = shallowRef<StrokePoint[][]>([])

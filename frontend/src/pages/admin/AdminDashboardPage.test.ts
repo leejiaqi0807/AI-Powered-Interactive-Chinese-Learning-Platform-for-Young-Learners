@@ -72,7 +72,8 @@ describe('AdminDashboardPage', () => {
     overview.dashboard.mockResolvedValue(dashboard())
   })
 
-  it('shows Class drafts, AI reports and Support with their counts, first items and links (A1.01)', async () => {
+  it('shows Class drafts, AI reports and Support with their counts, first items and links', async () => {
+    vi.setSystemTime(new Date(2026, 5, 1))
     const { wrapper } = await mountAtRoute(AdminDashboardPage, '/admin/dashboard')
 
     expect(wrapper.get('h1').text()).toBe('Dashboard')
@@ -119,7 +120,7 @@ describe('AdminDashboardPage', () => {
     expect(wrapper.get('[data-testid="admin-home-queue-reports"]').text()).toContain('Nothing waiting.')
   })
 
-  it('shows placeholder cards while the dashboard loads (A1.06)', async () => {
+  it('shows placeholder cards while the dashboard loads', async () => {
     const pending = deferred<AdminDashboardResponse>()
     overview.dashboard.mockReturnValue(pending.promise)
     const { wrapper } = await mountAtRoute(AdminDashboardPage, '/admin/dashboard')

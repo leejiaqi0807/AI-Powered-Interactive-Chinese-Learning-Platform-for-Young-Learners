@@ -53,9 +53,6 @@ export interface PlanPaceBand {
 export interface PlanOptions {
   readonly reasons: readonly { readonly key: PlanReason; readonly goals: readonly PlanGoal[] }[]
   readonly paces: readonly PlanPaceBand[]
-  /** Single source of truth from the server for where each self-level estimate starts the adaptive check. */
-  readonly checkStarts: Readonly<Record<PlanSelfLevel, MandarinLevel>>
-  readonly goalTextMax: number
   /** The platform's day (yyyy-MM-dd), which the server checks a goal date against: not the browser's. */
   readonly today: string
 }

@@ -10,6 +10,7 @@ import {
   expect,
   postponeSetup,
   registerStudent,
+  requiredAttribute,
   requireFixture,
   resetNextRequest,
   resultOf,
@@ -347,7 +348,7 @@ test('when audio cannot play, a skip has no answer record, while wrong ratings d
   await expect(page.getByTestId('daily-goal')).toContainText('30 / 20 XP')
   expect(totals()).toBe('9\t0')
   const next = page.getByTestId('next-set')
-  const target = requireFixture(await next.getAttribute('href'), 'next set')
+  const target = await requiredAttribute(next, 'href')
   await next.click()
   await expect(page).toHaveURL(target)
   await expect(page.getByTestId('listening-player')).toBeVisible()

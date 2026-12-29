@@ -170,7 +170,7 @@ public final class ClassRequests {
             Boolean hintsAllowed) {
     }
 
-    /** A card of a lesson's Flashcards activity: learners see the word, then flip for its pinyin and meaning (A3.16). */
+    /** A card of a lesson's Flashcards activity: learners see the word, then flip for its pinyin and meaning. */
     public record Card(
             @NotBlank(message = "Chinese is required for every card.")
             @Size(max = 100, message = "Chinese must be 100 characters or fewer.")

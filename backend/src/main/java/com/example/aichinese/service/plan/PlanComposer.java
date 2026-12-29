@@ -61,9 +61,6 @@ public final class PlanComposer {
     static final int MAX_PLAN_CLASSES = 3;
     private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}]+");
 
-    private static final Comparator<PlanClass> JOINED_FIRST =
-            Comparator.comparing((PlanClass option) -> !option.joined());
-
     private PlanComposer() {
     }
 
@@ -407,25 +404,21 @@ public final class PlanComposer {
      */
     private static List<Step> withClasses(Goal goal, List<Step> learnSteps,
             Map<PlanClass, Long> anchors, Map<StepRef, String> reasons, int contentWeeks) {
-        List<Step> steps = new ArrayList<>(learnSteps.size() + anchors.size());
+        List<PlanClass> classes = anchors.keySet().stream()
+                .sorted(Comparator.comparing(option -> !option.joined())).toList();
+        List<Step> steps = new ArrayList<>(learnSteps.size() + classes.size());
         if (learnSteps.isEmpty()) {
-            anchors.keySet().stream()
-                    .sorted(JOINED_FIRST)
-                    .forEach(option -> steps.add(classStep(goal, option, reasons, 1, contentWeeks)));
+            classes.forEach(option -> steps.add(classStep(goal, option, reasons, 1, contentWeeks)));
             return steps;
         }
-        Map<Long, List<PlanClass>> classesByUnit = new LinkedHashMap<>();
-        for (Step learn : learnSteps) {
-            classesByUnit.put(learn.refId(), new ArrayList<>());
-        }
-        List<PlanClass> firstBucket = classesByUnit.get(learnSteps.getFirst().refId());
-        anchors.forEach((option, anchorId) ->
-                classesByUnit.getOrDefault(anchorId, firstBucket).add(option));
+        Map<Long, List<PlanClass>> classesByUnit = new HashMap<>();
+        learnSteps.forEach(learn -> classesByUnit.put(learn.refId(), new ArrayList<>()));
+        List<PlanClass> withFirstUnit = classesByUnit.get(learnSteps.getFirst().refId());
+        classes.forEach(option -> classesByUnit.getOrDefault(anchors.get(option), withFirstUnit).add(option));
         for (Step learn : learnSteps) {
             steps.add(learn);
-            List<PlanClass> here = classesByUnit.get(learn.refId());
-            here.sort(JOINED_FIRST);
-            here.forEach(option -> steps.add(classStep(goal, option, reasons, learn.weekFrom(), contentWeeks)));
+            classesByUnit.get(learn.refId())
+                    .forEach(option -> steps.add(classStep(goal, option, reasons, learn.weekFrom(), contentWeeks)));
         }
         return steps;
     }

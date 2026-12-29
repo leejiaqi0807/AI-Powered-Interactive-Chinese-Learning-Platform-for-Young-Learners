@@ -76,7 +76,10 @@
                   >
                     <li v-for="(card, index) in activity.cards" :key="index" class="tag is-outline">
                       <strong class="hanzi" lang="zh-CN">{{ card.chinese }}</strong>
-                      <span>{{ [card.pinyin, card.meaning].filter(Boolean).join(' · ') }}</span>
+                      <span>
+                        <span v-if="card.pinyin" lang="zh-Latn">{{ card.pinyin }}</span>
+                        <template v-if="card.pinyin && card.meaning"> · </template>{{ card.meaning }}
+                      </span>
                     </li>
                   </ul>
                   <span v-else class="row-list-meta">{{ t('lessonEditor.preview.cardsFromPhrases') }}</span>
@@ -125,7 +128,7 @@ import LessonVideo from '@/components/classes/LessonVideo.vue'
 import '@/styles/classes.css'
 
 /**
- * Previews the learner-facing material in the current draft, including unsaved edits from the Content tab (A3.31).
+ * Previews the learner-facing material in the current draft, including unsaved edits from the Content tab.
  */
 const props = defineProps<{ editor: LessonEditor; contentRoute: RouteLocationRaw }>()
 const emit = defineEmits<{

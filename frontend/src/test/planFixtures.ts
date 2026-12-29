@@ -18,15 +18,6 @@ export function planOptions(): PlanOptions {
       { key: 'HOURS_1_TO_2', minMinutesPerDay: 60, maxMinutesPerDay: 120 },
       { key: 'HOURS_2_PLUS', minMinutesPerDay: 120, maxMinutesPerDay: null },
     ],
-    checkStarts: {
-      NEW_TO_MANDARIN: 'NEW_TO_MANDARIN',
-      A_LITTLE: 'BEGINNER_1',
-      THE_BASICS: 'BEGINNER_2',
-      ELEMENTARY: 'ELEMENTARY',
-      INTERMEDIATE: 'INTERMEDIATE',
-      NOT_SURE: 'BEGINNER_1',
-    },
-    goalTextMax: 200,
     today: '2026-05-18',
   }
 }

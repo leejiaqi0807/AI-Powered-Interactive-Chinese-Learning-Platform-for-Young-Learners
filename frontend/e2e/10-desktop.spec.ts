@@ -1,7 +1,7 @@
 import type { Page, TestInfo } from '@playwright/test'
 
 import { E2E_ACCOUNTS } from './accounts'
-import { expect, newStudent, registerStudent, resultOf, signIn, switchLanguage, test } from './support'
+import { expect, newStudent, registerStudent, saveLanguage, signIn, switchLanguage, test } from './support'
 import { adminPages, learnerPages } from './workspacePaths'
 
 const audit = process.env.E2E_AUDIT === '1'
@@ -82,7 +82,6 @@ async function checkDesktop(page: Page, info: TestInfo, paths: string[], languag
             )
             expect.soft(missing, path + ' ' + language + ' ' + width + ' accessible names').toEqual([])
           }
-          process.stdout.write(`DESKTOP_AUDIT ${path} ${width}x${height} ${overflow} ${language}\n`)
           if (width === 1280) {
             const file = (path.slice(1).replaceAll('/', '-') || 'landing') + '.' + language + '.png'
             await page.screenshot({ path: info.outputPath(file), fullPage: true })
@@ -112,16 +111,7 @@ test('administration pages and content editor tabs fit desktop widths', async ({
   await checkDesktop(page, info, adminPages)
 })
 
-async function saveLanguage(page: Page, label: 'EN' | 'BM' | '中文', language: string) {
-  const saved = page.waitForResponse(
-    (r) => r.url().endsWith('/api/v1/users/me/profile') && r.request().method() === 'PUT',
-  )
-  await switchLanguage(page, label)
-  expect(await resultOf(saved)).toMatchObject({ preferredLanguage: language })
-  await expect(page.locator('html')).toHaveAttribute('lang', language)
-}
-
-// The full language matrix uses the same positions and viewport sizes as the standard English checks.
+// The audited run repeats the same pages and viewport sizes in the other two languages.
 if (audit) {
   for (const [label, language, leave, discard] of [
     ['BM', 'ms', 'Keluar dari kuiz', 'Buang cubaan'],

@@ -334,11 +334,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
     void acceptingAnInviteLiftsTheSignInPauseOfThatDevice() throws Exception {
         String email = uniqueEmail("invite-lockout");
         long inviteId = sendInvite(api.adminToken(), email).path("id").asLong();
-        String clientIp = nextClientIp();
-        for (int attempt = 0; attempt < 5; attempt++) {
-            mockMvc.perform(api.loginRequest(email, "Not-this-one-1").with(fromRemoteAddress(clientIp)))
-                    .andExpect(status().isUnauthorized());
-        }
+        String clientIp = lockOutDevice(email);
         mockMvc.perform(inviteLink("accept", acceptance(knownInviteToken(inviteId))).with(fromRemoteAddress(clientIp)))
                 .andExpect(status().isOk());
 
@@ -421,7 +417,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
         return principalFor(email);
     }
 
-    /** "Cancel invite" (A2.04): the invite leaves the pending list and its link stops working; it is audited. */
+    /** "Cancel invite": the invite leaves the pending list and its link stops working; it is audited. */
     @Test
     void aCancelledInviteLinkNoLongerWorks() throws Exception {
         String email = uniqueEmail("users-invite-cancel");

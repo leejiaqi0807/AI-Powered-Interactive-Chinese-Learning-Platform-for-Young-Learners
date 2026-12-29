@@ -36,7 +36,7 @@ public class LearnLesson extends BaseEntity {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "lesson_kind", nullable = false, length = 20)
-    private LearnLessonKind lessonKind = LearnLessonKind.LESSON;
+    private LearnLessonKind lessonKind;
 
     @Column(name = "minutes", nullable = false)
     private Integer minutes;

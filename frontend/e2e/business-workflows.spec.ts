@@ -13,9 +13,11 @@ import {
   CONNECTION_RESET,
   expect,
   failedWith,
+  numberIn,
   playbackVideo,
   postponeSetup,
   registerStudent,
+  requiredAttribute,
   resetNextRequest,
   resultOf,
   signIn,
@@ -311,7 +313,7 @@ async function growCatalogue(request: APIRequestContext) {
           characters: [{ character: '你', pinyin: 'nǐ', meaning: 'you' }],
         })
         await post(route + '/activities', { type: 'MATCHING', title: 'Match the phrases', pairs: [hello, goodbye] })
-        const result = await post<LessonEditor>(route + '/quizzes', { title: 'Greetings', hintsAllowed: false })
+        const result = await post<LessonEditor>(route + '/quizzes', { hintsAllowed: false })
         const quiz = requireFixture(result.quiz, 'quiz')
         for (const [word, meaning] of words)
           await post(route + '/quizzes/' + quiz.id + '/questions', {
@@ -435,8 +437,7 @@ test('a support case beyond the first page stays identifiable across the admin d
   await items.last().click()
   const detail = page.getByTestId('admin-support-detail')
   await expect(detail).toContainText(reader.email)
-  const number = Number((await items.last().innerText()).match(/#(\d+)/)?.[1])
-  expect(number).toBeGreaterThan(0)
+  const number = await numberIn(items.last().innerText(), /#(\d+)/)
   const target = Number(
     fixtureSql(`SELECT id FROM support_requests WHERE request_number=${number} AND requester_user_id=${owner}`),
   )
@@ -483,8 +484,7 @@ test('a support case beyond the first page stays identifiable across the admin d
   const note = notes.filter({ hasText: received.message })
   await expect(note).toHaveCount(1)
   await expect(note).toBeVisible()
-  const linked = Number((await note.innerText()).match(/#(\d+)/)?.[1])
-  expect(linked).toBeGreaterThan(0)
+  const linked = await numberIn(note.innerText(), /#(\d+)/)
   const id = Number(
     fixtureSql(`SELECT id FROM support_requests WHERE request_number=${linked} AND requester_user_id=${owner}`),
   )
@@ -530,7 +530,6 @@ test('a support case beyond the first page stays identifiable across the admin d
 test('both desktop workspaces switch at the exact navigation and spacing boundaries and a keyboard learner can undo after four seconds', async ({
   page,
 }) => {
-  test.setTimeout(90_000)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   async function navigation() {
     const main = page.locator('.dashboard-main')
@@ -641,7 +640,7 @@ test('temporary withdrawal of the entire path and practice library keeps the adv
   const home = page.getByTestId('home-next')
   await expect(home).toContainText('Planning a team project')
   const original = goal()
-  const route = await home.getByRole('link').first().getAttribute('href')
+  const route = await requiredAttribute(home.getByRole('link').first(), 'href')
   expect(route).toMatch(/\/student\/learn\/lessons\/\d+/)
   await signOut(page, student)
 
@@ -673,8 +672,7 @@ test('temporary withdrawal of the entire path and practice library keeps the adv
   const swap = async (action: 'publish' | 'unpublish') => {
     const selected = rows.first()
     await expect(selected).toContainText(action === 'publish' ? 'Draft' : 'Published')
-    const key = await selected.getAttribute('data-set-key')
-    expect(key).toBeTruthy()
+    const key = await requiredAttribute(selected, 'data-set-key')
     const title = await selected.locator('td').first().innerText()
     await selected.click()
     await expect(details).toContainText(title)
@@ -685,7 +683,7 @@ test('temporary withdrawal of the entire path and practice library keeps the adv
     expect((await reload).status()).toBe(200)
     await expect(details).toBeHidden()
     await expect(page.locator(`[data-set-key="${key}"]`)).toHaveCount(0)
-    return key!
+    return key
   }
   while (await rows.count()) {
     expect(switched.length).toBeLessThan(100)
@@ -726,7 +724,7 @@ test('temporary withdrawal of the entire path and practice library keeps the adv
   await page.goto('/student/home')
   await expect(home).toContainText('Planning a team project')
   expect(goal()).toBe(original)
-  await expect(home.getByRole('link').first()).toHaveAttribute('href', route!)
+  await expect(home.getByRole('link').first()).toHaveAttribute('href', route)
   await home.getByRole('link').first().click()
   await expect(page.getByTestId('skip')).toBeVisible()
 })

@@ -2,6 +2,7 @@ package com.example.aichinese;
 
 import static com.example.aichinese.support.LearningApiTestClient.ADMIN_EMAIL;
 import static com.example.aichinese.support.LearningApiTestClient.fromNewClient;
+import static com.example.aichinese.support.LearningApiTestClient.noStore;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueSuffix;
 import static com.example.aichinese.support.MailAssertions.supportReplies;
@@ -19,6 +20,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -135,6 +137,8 @@ class SupportIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.messages[0].hasScreenshot").value(true))
                 .andExpect(jsonPath("$.data.messages[0].attachment").doesNotExist());
         mockMvc.perform(api.authGet(learnerPath, token)).andExpect(status().isOk())
+                .andExpect(noStore())
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
                 .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, startsWith("attachment;")))
                 .andExpect(content().bytes(screenshot));
         mockMvc.perform(api.authGet(learnerPath, api.registerStudent(uniqueEmail("other-screen"))))
@@ -449,7 +453,7 @@ class SupportIntegrationTests extends ApiIntegrationTest {
                        last_support_reply_at = last_support_reply_at - interval 1 hour,
                        closes_at = closes_at - interval 1 hour, updated_at = ?
                  where id = ?
-                """, later.updatedAt(), first);
+                """, Timestamp.valueOf(later.updatedAt()), first);
         var deadline = supportService.get(first).request().closesAt();
 
         supportService.solve(admin, first, null, null);
@@ -461,7 +465,7 @@ class SupportIntegrationTests extends ApiIntegrationTest {
         var queue = supportService.queue(SupportRequestStatus.ANSWERED, subject, 0, 20);
         assertThat(queue.requests().items()).extracting(row -> row.id()).containsExactly(first, second);
 
-        jdbc.update("update support_requests set closes_at = ? where id = ?", later.closesAt(), first);
+        jdbc.update("update support_requests set closes_at = ? where id = ?", Timestamp.valueOf(later.closesAt()), first);
         var tied = supportService.queue(SupportRequestStatus.ANSWERED, subject, 0, 20);
         assertThat(tied.requests().items()).extracting(row -> row.id()).containsExactly(second, first);
     }
@@ -730,8 +734,8 @@ class SupportIntegrationTests extends ApiIntegrationTest {
         String token = api.registerStudent(email);
         String other = api.registerStudent(uniqueEmail("other-requests"));
         int number = createRequest(token, "My request");
-        int anonymous = api.okData(visitorRequest(
-                Map.of("email", email, "topic", "ACCOUNT", "message", "Another request"))).path("number").asInt();
+        int anonymous = api.sendVisitorRequest(
+                Map.of("email", email, "topic", "ACCOUNT", "message", "Another request"));
         mockMvc.perform(api.authGet(OWN, token)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalItems").value(1))
                 .andExpect(jsonPath("$.data.items[0].number").value(number));
@@ -784,8 +788,7 @@ class SupportIntegrationTests extends ApiIntegrationTest {
         String email = uniqueEmail("visitor-retry");
         UUID key = UUID.randomUUID();
         var visitor = Map.of("email", email, "topic", "OTHER", "message", "Can you help?", "operationId", key);
-        int number = api.okData(visitorRequest(visitor))
-                .path("number").asInt();
+        int number = api.sendVisitorRequest(visitor);
         mockMvc.perform(visitorRequest(visitor))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.number").value(number));
         mockMvc.perform(visitorRequest(
@@ -859,8 +862,8 @@ class SupportIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authPost(request + "/replies/" + (replyId - 1) + "/publish", admin)).andExpect(status().isNotFound());
 
         // A second attempt replaces the first: only the last reply can be published, or the learner would read it twice.
-        long secondId = api.data(mockMvc.perform(api.jsonPost(request + "/replies", admin, Map.of("body", "Open Account.")))
-                .andReturn()).at("/messages/2/id").asLong();
+        long secondId = api.okData(api.jsonPost(request + "/replies", admin, Map.of("body", "Open Account.")))
+                .at("/messages/2/id").asLong();
         mockMvc.perform(api.authPost(publish, admin)).andExpect(status().isConflict());
         String publishLast = request + "/replies/" + secondId + "/publish";
         for (int attempt = 0; attempt < 2; attempt++) {
@@ -878,9 +881,8 @@ class SupportIntegrationTests extends ApiIntegrationTest {
                         "It worked."))
                 .andExpect(status().isOk());
 
-        int visitorNumber = api.data(mockMvc.perform(visitorRequest(
-                        Map.of("email", uniqueEmail("visitor-publish"), "topic", "OTHER", "message", "Hello")))
-                .andReturn()).path("number").asInt();
+        int visitorNumber = api.sendVisitorRequest(
+                Map.of("email", uniqueEmail("visitor-publish"), "topic", "OTHER", "message", "Hello"));
         String visitor = ADMIN + "/" + supportRequestId(visitorNumber);
         long visitorReply = api.data(mockMvc.perform(api.jsonPost(visitor + "/replies", admin, Map.of("body", "Hi")))
                 .andExpect(jsonPath("$.data.readsInbox").value(false)).andReturn()).at("/messages/1/id").asLong();
@@ -989,6 +991,64 @@ class SupportIntegrationTests extends ApiIntegrationTest {
         assertThat(supportReplies(mailSender, email)).hasSize(1);
         // The answer arrived after the manual close. It supersedes the unread "without a new reply" notice.
         assertThat(notificationsOf(email)).extracting(Notification::getTitle).containsExactly("Support replied");
+    }
+
+    /**
+     * The server stopped while mailing a reply, so its outcome was never recorded. After the limit it counts as
+     * unconfirmed, and staff can publish it. An outcome that does arrive later leaves the published reply as it is.
+     */
+    @Test
+    void aReplyWhoseOutcomeWasLostCanBePublishedAndALateOutcomeChangesNothing() throws Exception {
+        String email = uniqueEmail("reply-lost");
+        String token = api.registerStudent(email);
+        int number = createRequest(token, "Lost outcome");
+        long requestId = supportRequestId(number);
+        String admin = api.adminToken();
+        String request = ADMIN + "/" + requestId;
+        List<Long> published = new ArrayList<>();
+        doAnswer(invocation -> {
+            SimpleMailMessage mail = invocation.getArgument(0);
+            if (mail.getSubject().startsWith("Re: #")) {
+                // Two minutes is the limit: just before it the reply still waits, after it the outcome is lost.
+                long replyId = pendingReplyAged(requestId, 110);
+                mockMvc.perform(api.authGet(request, admin))
+                        .andExpect(jsonPath("$.data.messages[1].deliveryStatus").value("PENDING"));
+                String publish = request + "/replies/" + replyId + "/publish";
+                mockMvc.perform(api.authPost(publish, admin)).andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.messages[1].deliveryStatus").value("PENDING"));
+                pendingReplyAged(requestId, 130);
+                mockMvc.perform(api.authGet(request, admin))
+                        .andExpect(jsonPath("$.data.request.status").value("OPEN"))
+                        .andExpect(jsonPath("$.data.messages[1].deliveryStatus").value("UNCONFIRMED"));
+                mockMvc.perform(api.authPost(publish, admin)).andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.request.status").value("ANSWERED"))
+                        .andExpect(jsonPath("$.data.messages[1].deliveryStatus").value("IN_APP"));
+                published.add(replyId);
+            }
+            return null;
+        }).when(mailSender).send(any(SimpleMailMessage.class));
+
+        mockMvc.perform(api.jsonPost(request + "/replies", admin, Map.of("body", "Open Account.")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.request.status").value("ANSWERED"))
+                .andExpect(jsonPath("$.data.messages[1].deliveryStatus").value("IN_APP"));
+
+        assertThat(published).hasSize(1);
+        mockMvc.perform(api.authGet(OWN + "/" + number, token))
+                .andExpect(jsonPath("$.data.messages.length()").value(2))
+                .andExpect(jsonPath("$.data.messages[1].id").value(published.getFirst()));
+        assertThat(notificationsOf(email)).extracting(Notification::getTitle).containsExactly("Support replied");
+        assertThat(jdbc.queryForObject("select count(*) from audit_logs where action_type = 'SUPPORT_REPLY_SENT' and target_id = ?",
+                Long.class, requestId)).isOne();
+    }
+
+    /** The request's reply that is still being mailed, made to look {@code seconds} old. */
+    private long pendingReplyAged(long requestId, int seconds) {
+        long replyId = jdbc.queryForObject(
+                "select id from support_messages where request_id = ? and delivery_status = 'PENDING'", Long.class, requestId);
+        jdbc.update("update support_messages set created_at = ? where id = ?",
+                Timestamp.valueOf(LocalDateTime.now().minusSeconds(seconds)), replyId);
+        return replyId;
     }
 
     /** Support closes the request with this admin path. */

@@ -42,7 +42,7 @@ describe('useXiaomeiSummaryMemory', () => {
     api.xiaomeiMemory.mockResolvedValue([NOTE_1, NOTE_2])
   })
 
-  function createMemory(opts: { conversation?: () => number; endedOnScreen?: () => boolean } = {}) {
+  function createMemory(opts: { conversation?: () => number; showsNotes?: () => boolean } = {}) {
     const onUsed = vi.fn()
     const onToast = vi.fn<(...args: ToastEvent) => void>()
     const { result: state, wrapper } = withSetup(() => {
@@ -50,7 +50,7 @@ describe('useXiaomeiSummaryMemory', () => {
       return useXiaomeiSummaryMemory({
         getConversation: opts.conversation ?? (() => 1),
         getContext: () => ({ scenario: 'CAFE', turns: [{ speaker: 'STUDENT', text: '你好' }] }),
-        showsNotes: opts.endedOnScreen ?? (() => true),
+        showsNotes: opts.showsNotes ?? (() => true),
         hasNotesView: () => !isUnmounted(),
         t: (key) => key,
         onUsed,
@@ -82,8 +82,8 @@ describe('useXiaomeiSummaryMemory', () => {
     api.xiaomeiSummary.mockResolvedValueOnce(makeSummary())
     api.forgetXiaomeiNote.mockReturnValueOnce(firstForget.promise).mockReturnValueOnce(secondForget.promise)
 
-    let endedOnScreen = true
-    const { state, onToast } = createMemory({ endedOnScreen: () => endedOnScreen })
+    let onScreen = true
+    const { state, onToast } = createMemory({ showsNotes: () => onScreen })
     await state.loadSummary()
     expect(state.memory.value).toEqual([NOTE_1, NOTE_2])
 
@@ -106,7 +106,7 @@ describe('useXiaomeiSummaryMemory', () => {
     expect(state.memory.value).toEqual([NOTE_2])
     expect(state.memoryError.value).toBe('aiHelper.memoryForgetError')
 
-    // Undo routes failure inline while the ended summary is on screen, and to a toast once off screen.
+    // Undo routes failure inline while the notes are on screen, and to a toast once off screen.
     const undo = onToast.mock.lastCall?.[1]
     if (!undo) throw new Error('Expected an Undo action after forgetting the first note.')
     expect(undo.label).toBe('common.undo')
@@ -117,7 +117,7 @@ describe('useXiaomeiSummaryMemory', () => {
     expect(state.memoryError.value).toBe('aiHelper.memoryRestoreError')
     expect(onToast).toHaveBeenCalledTimes(1)
 
-    endedOnScreen = false
+    onScreen = false
     api.restoreXiaomeiNote.mockRejectedValueOnce(rejected)
     undo.run()
     await flushPromises()

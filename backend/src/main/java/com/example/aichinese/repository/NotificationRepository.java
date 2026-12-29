@@ -45,10 +45,8 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 
     boolean existsByUserIdAndNotificationType(Long userId, NotificationType notificationType);
 
-    /** Locks this row alone: a derived query would join the user and lock the account as well. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select n from Notification n where n.id = :id and n.user.id = :userId")
-    Optional<Notification> findLockedByIdAndUserId(@Param("id") Long id, @Param("userId") Long userId);
+    Optional<Notification> findLockedByIdAndUserId(Long id, Long userId);
 
     /** Bounded ascending slice of the user's notification ids for deterministic primary-key locking. */
     @Query("""

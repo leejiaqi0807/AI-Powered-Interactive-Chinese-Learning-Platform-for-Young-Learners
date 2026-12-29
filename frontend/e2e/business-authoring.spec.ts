@@ -157,10 +157,7 @@ test('a full draft enforces class and lesson limits, previews a MOV and the larg
       )
       .toBe(true)
     await page.getByTestId('video-close').click()
-    await page
-      .locator('main a[href="' + editor + '"]')
-      .last()
-      .click()
+    await materials.click()
     await expect(input).toBeEnabled()
   }
   expect(calls).toBe(2)

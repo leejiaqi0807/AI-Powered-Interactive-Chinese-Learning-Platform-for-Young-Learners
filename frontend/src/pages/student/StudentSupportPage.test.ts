@@ -210,6 +210,24 @@ describe('My requests', () => {
     expect(wrapper.text()).toContain('This request is closed.')
   })
 
+  it('keeps the open request on the page while a failed refresh is retried', async () => {
+    const { wrapper } = await mountAtRoute(StudentSupportPage, path + '?request=101')
+    api.get.mockRejectedValueOnce(new Error('offline'))
+    receiveDataChange('support:message')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Hello 101')
+    expect(wrapper.get('[data-testid="ticket-close"]').attributes('disabled')).toBeDefined()
+
+    const updated = deferred<LearnerConversation>()
+    api.get.mockReturnValueOnce(updated.promise)
+    await wrapper.get('.data-notice button').trigger('click')
+    expect(wrapper.text()).toContain('Hello 101')
+    updated.resolve(thread(101))
+    await flushPromises()
+    expect(wrapper.find('.data-notice').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="ticket-close"]').attributes('disabled')).toBeUndefined()
+  })
+
   it('keeps the version a screenshot answers when an earlier background read finishes', async () => {
     const { wrapper, router } = await mountAtRoute(StudentSupportPage, path + '?request=101')
     const refresh = deferred<LearnerConversation>()
@@ -361,12 +379,16 @@ describe('My requests', () => {
     api.get.mockResolvedValueOnce(ticket)
     api.screenshot.mockRejectedValueOnce(new Error('offline')).mockReturnValueOnce(pending.promise)
     vi.spyOn(window, 'open').mockReturnValue(null)
-    const { wrapper, router } = await mountAtRoute(StudentSupportPage, path + '?request=101')
+    const { wrapper, router } = await mountAtRoute(StudentSupportPage, path + '?request=101', {
+      attachTo: document.body,
+    })
     const open = wrapper.get('[data-testid="ticket-screenshot"]')
     await open.trigger('click')
     await flushPromises()
     expect(api.screenshot).toHaveBeenCalledWith(101, 102)
     expect(wrapper.get('[role="alert"]').text()).toContain('Could not open the screenshot')
+    // Disabled while it downloaded, the button dropped the focus.
+    expect(document.activeElement).toBe(open.element)
     await open.trigger('click')
     expect(open.attributes('disabled')).toBeDefined()
     await router.push(path + '?request=102')

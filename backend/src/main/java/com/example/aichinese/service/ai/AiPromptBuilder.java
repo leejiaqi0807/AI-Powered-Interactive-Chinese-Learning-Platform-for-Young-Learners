@@ -60,11 +60,8 @@ public final class AiPromptBuilder {
 
     private static final String INSTRUCTION_PRACTICE_CHECK = String.join(" ",
             "This is a practice check: when the work can be judged, give a practice score from 0 to 100 and short, specific, encouraging feedback.",
+            "The learner attached a photo of their own handwriting. Judge only what is visible (stroke shape, proportion, balance and missing or extra strokes).",
             "Be honest about what you could not judge. The score is for self-practice only and is not an official assessment.");
-
-    private static final String INSTRUCTION_IMAGE =
-            "The learner attached a photo of their own handwriting. Judge only what is visible (stroke shape, proportion, "
-                    + "balance and missing or extra strokes), and say so briefly if you cannot read the image.";
 
     private AiPromptBuilder() {
     }
@@ -78,7 +75,7 @@ public final class AiPromptBuilder {
             AiProviderPrompt.AiImageInput image) {
         return new AiProviderPrompt(
                 featureKey.name(),
-                buildSystemInstruction(featureKey, language, expectJson, image != null),
+                buildSystemInstruction(featureKey, language, expectJson),
                 PersonalDataRedactor.redact(userPrompt),
                 expectJson,
                 redactHistory(history),
@@ -98,8 +95,7 @@ public final class AiPromptBuilder {
                 .toList();
     }
 
-    private static String buildSystemInstruction(
-            AiFeatureKey featureKey, String language, boolean expectJson, boolean withImage) {
+    private static String buildSystemInstruction(AiFeatureKey featureKey, String language, boolean expectJson) {
         String languageInstruction = switch (language) {
             case LanguageCodes.MALAY -> INSTRUCTION_MALAY;
             case LanguageCodes.CHINESE_SIMPLIFIED -> INSTRUCTION_CHINESE;
@@ -113,9 +109,6 @@ public final class AiPromptBuilder {
         }
         if (featureKey == AiFeatureKey.PRACTICE_CHECK) {
             instruction.append(' ').append(INSTRUCTION_PRACTICE_CHECK);
-        }
-        if (withImage) {
-            instruction.append(' ').append(INSTRUCTION_IMAGE);
         }
         if (expectJson) {
             instruction.append(' ').append(INSTRUCTION_JSON);

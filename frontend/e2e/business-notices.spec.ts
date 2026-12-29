@@ -171,7 +171,6 @@ test('replacing a lesson notice and leaving the class each retire the earlier re
   page,
   otherDevice,
 }) => {
-  test.setTimeout(90_000)
   const learner = await registerStudent(page, 'Class Reader', 'notice-lesson')
   const owner = userId(learner.email)
   await postponeSetup(page)

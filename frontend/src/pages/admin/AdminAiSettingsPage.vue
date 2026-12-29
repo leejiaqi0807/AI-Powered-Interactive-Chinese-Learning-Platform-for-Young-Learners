@@ -5,10 +5,11 @@
     <DataNotice :error="conflict ? (settingsResource.error.value ?? t('adminAi.editConflict')) : actionError">
       <template v-if="conflict" #actions>
         <button
+          ref="loadSavedButton"
           type="button"
           class="btn btn-secondary btn-sm"
           :disabled="settingsResource.pending.value"
-          @click="settingsResource.reload"
+          @click="loadSaved"
         >
           {{ t('adminAi.loadSaved') }}
         </button>
@@ -165,7 +166,7 @@ import { adminAiMessages } from '@/plugins/adminAiMessages'
 import { aiSafetyMessages, normalizeEditableAiNotice } from '@/plugins/aiSafetyMessages'
 import type { AdminAiSettings, AdminAiSettingsUpdate } from '@/types/ai'
 import { resolveApiError } from '@/utils/apiError'
-import { restoreFocusIfDropped } from '@/utils/focus'
+import { hasControlFocus, restoreFocusIfDropped } from '@/utils/focus'
 import { formText } from '@/utils/formText'
 import { formatDateTime, formatNumber } from '@/utils/format'
 import { holdsFields, versionedSave } from '@/utils/versionedSave'
@@ -204,8 +205,9 @@ const lastChange = history.data
 const form = reactive<AdminAiSettingsUpdate>({ aiNoticeText: '', sensitiveWordFilter: true, aiSafetyCheck: true })
 const noticeField = ref<HTMLTextAreaElement | null>(null)
 const saveButton = ref<HTMLButtonElement | null>(null)
+const loadSavedButton = ref<HTMLButtonElement | null>(null)
 const saving = ref(false)
-const { guardRequest } = useStaleGuard()
+const { isUnmounted, guardRequest } = useStaleGuard()
 const cleanNotice = computed(() => formText(form.aiNoticeText))
 const { error: noticeError, validate: validateNotice } = useFieldCheck(cleanNotice, (text) =>
   text ? null : t('adminAi.noticeRequired'),
@@ -246,6 +248,14 @@ function hintsSaved(message: string): void {
   void history.reload()
 }
 
+async function loadSaved(): Promise<void> {
+  await settingsResource.reload()
+  void restoreFocusIfDropped(
+    () => [loadSavedButton.value, noticeField.value],
+    () => !isUnmounted(),
+  )
+}
+
 function save(): void {
   const original = settings.value
   if (!original || saving.value || conflict.value || !changed.value) return
@@ -258,7 +268,7 @@ function save(): void {
 
 async function saveSettings(revision: string): Promise<boolean> {
   const isStale = guardRequest()
-  const hadFocus = Boolean(document.activeElement && document.activeElement !== document.body)
+  const hadFocus = hasControlFocus()
   hintsChanged = false
   saving.value = true
   actionFailure.value = null

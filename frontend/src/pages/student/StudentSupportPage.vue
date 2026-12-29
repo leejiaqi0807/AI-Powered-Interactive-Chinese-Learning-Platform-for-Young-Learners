@@ -61,7 +61,7 @@
 
       <section v-hold-height="thread.loading.value" class="panel support-panel" :aria-label="t('nav.support')">
         <ResourcePanel
-          v-if="selected && (thread.loading.value || thread.error.value)"
+          v-if="!conversation && (thread.loading.value || thread.error.value)"
           :resource="thread"
           :loading-title="t('common.loadingTitle')"
           :error-title="t('inbox.loadError')"
@@ -73,6 +73,8 @@
             </h2>
             <StatusPill :label="statusText(conversation.request.status)" :tone="tone(conversation.request.status)" />
           </div>
+          <!-- A failed update keeps what was read, and the message being written, on the page. -->
+          <DataNotice :error="thread.error.value" :error-title="t('inbox.loadError')" @retry="thread.reload" />
           <ol class="support-messages">
             <li v-for="entry in conversation.messages" :key="entry.id" :class="{ 'from-support': entry.fromSupport }">
               <div class="support-heading">
@@ -89,7 +91,7 @@
                 :disabled="opening.has(entry.id)"
                 :aria-busy="opening.has(entry.id)"
                 data-testid="ticket-screenshot"
-                @click="openScreenshot(entry.id)"
+                @click="openScreenshot(entry.id, $event)"
               >
                 {{ t('inbox.openScreenshot') }}
               </button>
@@ -98,7 +100,7 @@
               </p>
             </li>
           </ol>
-          <p v-if="conversation.request.status === 'SOLVED'" class="field-hint">{{ t('inbox.closed') }}</p>
+          <p v-if="solved" class="field-hint">{{ t('inbox.closed') }}</p>
           <p v-else-if="conversation.request.closesAt" class="field-hint">
             {{ t('inbox.deadline', { time: formatDateTime(conversation.request.closesAt, locale) }) }}
           </p>
@@ -112,11 +114,7 @@
             }}</RouterLink>
           </p>
         </template>
-        <form
-          v-show="!selected || (conversation && conversation.request.status !== 'SOLVED')"
-          class="form-grid"
-          @submit.prevent="submit"
-        >
+        <form v-show="!selected || (conversation && !solved)" class="form-grid" @submit.prevent="submit">
           <fieldset v-show="!selected" class="form-grid" :disabled="!!selected || sending">
             <div class="field">
               <label for="ticket-topic" class="field-label">
@@ -187,11 +185,11 @@
           <p id="ticket-privacy" class="field-hint">{{ t('inbox.privacy') }}</p>
           <div class="form-actions">
             <button
-              v-if="canReply"
+              v-if="conversation && !solved"
               type="button"
               class="btn btn-secondary"
               data-testid="ticket-close"
-              :disabled="busy"
+              :disabled="busy || !canReply"
               @click="confirming = true"
             >
               {{ t('inbox.close') }}
@@ -207,7 +205,7 @@
             </button>
           </div>
         </form>
-        <div v-if="conversation?.request.status === 'SOLVED' && cleanBody" class="field">
+        <div v-if="solved && cleanBody" class="field">
           <label class="field-label" for="ticket-draft">{{ t('inbox.savedDraft') }}</label>
           <textarea id="ticket-draft" rows="4" class="textarea" :value="body" readonly />
         </div>
@@ -234,6 +232,7 @@ import { RouterLink, useRoute } from 'vue-router'
 import { supportApi } from '@/api/ops'
 import AppToast from '@/components/common/AppToast.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import DataNotice from '@/components/common/DataNotice.vue'
 import FileField from '@/components/common/FileField.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
@@ -260,7 +259,7 @@ import { apiErrorStatus, isWriteOutcomeUnknown, resolveApiError } from '@/utils/
 import { openFileDownload } from '@/utils/download'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formText } from '@/utils/formText'
-import { formatDate, formatDateTime, formatFileSize } from '@/utils/format'
+import { formatDate, formatDateTime, formatFileSize, formatOversize } from '@/utils/format'
 import { vHoldHeight } from '@/utils/holdHeight'
 import { QUEUE_STATUS_KEYS, SUPPORT_TOPICS, SUPPORT_TOPIC_KEYS } from '@/utils/opsLabels'
 import { parseRecordId } from '@/utils/recordId'
@@ -307,9 +306,12 @@ const fileError = computed(() => {
   const file = refusedFile.value
   if (!file) return null
   if (!file.tooLarge) return t('inbox.screenshotRefused')
-  const size = formatFileSize(file.size, locale.value)
   // Only a limit that is known can be exceeded.
-  return t('inbox.screenshotTooLarge', { size, max: formatFileSize(screenshotMax.value!, locale.value) })
+  const max = screenshotMax.value!
+  return t('inbox.screenshotTooLarge', {
+    size: formatOversize(file.size, max, locale.value),
+    max: formatFileSize(max, locale.value),
+  })
 })
 function updateScreenshot(file = upload.value?.input?.files?.[0]) {
   const issue = file ? uploadFileIssue(file, 'image', screenshotMax.value) : null
@@ -338,9 +340,9 @@ function removeScreenshot() {
 const closure = retryableSubmission()
 const confirming = ref(false)
 const lastMessageId = computed(() => conversation.value?.messages.at(-1)?.id)
-const readable = computed(() => !thread.pending.value && !thread.error.value && !!lastMessageId.value)
-/** Until the request is closed the learner can add to it, waiting or answered, or close it. */
-const canReply = computed(() => readable.value && conversation.value?.request.status !== 'SOLVED')
+const solved = computed(() => conversation.value?.request.status === 'SOLVED')
+/** Until the request is closed the learner can add to it, waiting or answered, or close it, from its latest version. */
+const canReply = computed(() => !solved.value && !!lastMessageId.value && !thread.pending.value && !thread.error.value)
 const followUps = retryableSubmission<{ body: string; after: number; updatedAt: string }>('session', {
   keyOf: (request) => request.body,
   resetOnError: (reason) => apiErrorStatus(reason) === 409,
@@ -417,9 +419,10 @@ function refreshAll() {
   if (selected.value) void thread.reload()
 }
 
-async function openScreenshot(messageId: number) {
+async function openScreenshot(messageId: number, event: MouseEvent) {
   const target = selected.value
   if (isStale() || !target || opening.has(messageId)) return
+  const button = event.currentTarget as HTMLElement
   const current = guardSelection()
   opening.add(messageId)
   screenshotError.value = null
@@ -434,6 +437,7 @@ async function openScreenshot(messageId: number) {
   } finally {
     opening.delete(messageId)
   }
+  await restoreFocusIfDropped(() => button, current, { preventScroll: true })
 }
 
 function applyReceipt(updated: LearnerConversation, current: () => boolean) {
@@ -473,7 +477,7 @@ async function closeRequest() {
       refreshInbox()
       if (isStale() || selected.value !== target) return
       await thread.reload()
-      if (conversation.value?.request.status === 'SOLVED') return
+      if (solved.value) return
     }
     if (current()) failure.value = { reason, fallback: () => t('inbox.closeError') }
   } finally {

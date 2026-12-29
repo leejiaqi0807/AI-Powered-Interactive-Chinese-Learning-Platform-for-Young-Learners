@@ -324,7 +324,8 @@ public class SupportService {
         });
         if (delivery != null && delivery.mail() != null) {
             boolean accepted = emailDispatcher.send(delivery.mail());
-            transactions.writeReadCommitted(() -> finishDelivery(requestId, delivery.messageId(), accepted));
+            transactions.writeReadCommitted(() ->
+                    finishDelivery(currentUser.getUserId(), requestId, delivery.messageId(), accepted));
         }
         return transactions.readOnly(() -> {
             currentAccount.require(currentUser);
@@ -378,15 +379,21 @@ public class SupportService {
         notices.answered(request, messageId);
     }
 
-    private void finishDelivery(Long requestId, long messageId, boolean accepted) {
+    private void finishDelivery(Long authorId, Long requestId, long messageId, boolean accepted) {
+        // The audit entry's foreign key locks its author. Every support write locks accounts before the request.
+        User author = entityManager.find(User.class, authorId, LockModeType.PESSIMISTIC_READ);
         SupportRequest request = entityManager.find(SupportRequest.class, requestId, LockModeType.PESSIMISTIC_WRITE);
         if (request == null) {
             return;
         }
         SupportMessage message = messageRepository.findById(messageId).orElseThrow();
+        if (message.getDeliveryStatus() == SupportDeliveryStatus.IN_APP) {
+            // Staff stopped waiting for this outcome and published the reply: the learner has read access already.
+            return;
+        }
         message.setDeliveryStatus(accepted ? SupportDeliveryStatus.ACCEPTED : SupportDeliveryStatus.UNCONFIRMED);
         if (accepted) {
-            auditLogService.record(message.getAuthor(), "SUPPORT_REPLY_SENT", target(request), null,
+            auditLogService.record(author, "SUPPORT_REPLY_SENT", target(request), null,
                     "Email transport accepted the reply to request #" + request.getNumber() + ".");
             if (Objects.equals(messageId, messageRepository.latestMessageId(requestId))) {
                 publishAnswer(request, messageId);
@@ -409,7 +416,7 @@ public class SupportService {
         SupportMessage message = messageRepository.findById(messageId)
                 .filter(found -> found.isFromSupport() && found.getRequest().getId().equals(requestId))
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Reply was not found."));
-        if (message.getDeliveryStatus() == SupportDeliveryStatus.UNCONFIRMED) {
+        if (message.deliveryStatusAt(LocalDateTime.now()) == SupportDeliveryStatus.UNCONFIRMED) {
             if (request.getStatus() == SupportRequestStatus.SOLVED) {
                 throw new ResponseStatusException(BAD_REQUEST, SOLVED_REQUEST);
             }
@@ -600,6 +607,7 @@ public class SupportService {
     }
 
     private SupportRequestDetailResponse toDetail(SupportRequest request) {
+        LocalDateTime now = LocalDateTime.now();
         List<SupportRequestDetailResponse.Message> messages = messageRepository
                 .findByRequestIdOrderByIdAsc(request.getId()).stream()
                 .map(message -> new SupportRequestDetailResponse.Message(
@@ -608,7 +616,7 @@ public class SupportService {
                         message.getAuthor() == null ? null : message.getAuthor().getDisplayName(),
                         message.getBody(),
                         message.getCreatedAt(),
-                        message.getDeliveryStatus(),
+                        message.deliveryStatusAt(now),
                         message.getAttachment() == null ? null : new SupportRequestDetailResponse.Attachment(
                                 message.getAttachment().getFileName(),
                                 message.getAttachment().getFileSize())))

@@ -283,7 +283,7 @@
   list-style: none;
 }
 
-.plan-result-ai {
+.plan-form-note.plan-result-ai {
   flex-wrap: wrap;
   row-gap: var(--space-1);
 }

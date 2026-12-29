@@ -116,8 +116,7 @@ public class PlanAdvisor {
             prompt.append("They want to get better at: ").append(words(goal.focus())).append(".\n");
         }
         prompt.append(placement.checked() ? "Level check: " : "Self-selected level: ").append(levelName(placement.level()))
-                .append(placement.headStart() && placement.answered() > 0 && !placement.knownSkills().isEmpty()
-                        ? " with a head start" : "");
+                .append(placement.headStart() && !placement.knownSkills().isEmpty() ? " with a head start" : "");
         if (!placement.knownSkills().isEmpty()) {
             prompt.append("; already knows ").append(words(placement.knownSkills()));
         }
@@ -135,12 +134,13 @@ public class PlanAdvisor {
         var classes = candidates.classes().stream().collect(Collectors.partitioningBy(PlanClass::joined));
         var joinedClasses = classes.get(true);
         var optionalClasses = classes.get(false);
-        int maxOptional = Math.max(0, PlanComposer.MAX_PLAN_CLASSES - joinedClasses.size());
+        // The candidates hold fewer joined classes than a plan has places.
+        int maxOptional = PlanComposer.MAX_PLAN_CLASSES - joinedClasses.size();
         if (!joinedClasses.isEmpty()) {
             prompt.append("Classes the student already joined (include these):\n");
             appendClassOptions(prompt, joinedClasses);
         }
-        if (!optionalClasses.isEmpty() && maxOptional > 0) {
+        if (!optionalClasses.isEmpty()) {
             prompt.append("Optional classes the student may add (at most ").append(maxOptional).append("):\n");
             appendClassOptions(prompt, optionalClasses);
         }

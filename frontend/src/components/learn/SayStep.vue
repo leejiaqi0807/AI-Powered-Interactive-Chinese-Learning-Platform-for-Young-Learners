@@ -11,7 +11,10 @@
       <ListenButtons v-if="!recorder.isBusy.value" :text="hanzi" prompt @play="stopPlayback" />
       <div class="learn-question-word">
         <p class="hanzi learn-question-hanzi" lang="zh-CN">{{ hanzi }}</p>
-        <p v-if="caption" class="learn-question-pinyin">{{ caption }}</p>
+        <p v-if="pinyin || meaning" class="learn-question-pinyin">
+          <span v-if="pinyin" lang="zh-Latn">{{ pinyin }}</span>
+          <template v-if="pinyin && meaning"> · </template>{{ meaning }}
+        </p>
       </div>
     </div>
 
@@ -144,8 +147,6 @@ const mic = useMicPermission(
   },
   { checkOnRequest: true },
 )
-
-const caption = computed(() => [props.pinyin, props.meaning].filter(Boolean).join(' · '))
 
 useStepHeading(useTemplateRef('heading'))
 

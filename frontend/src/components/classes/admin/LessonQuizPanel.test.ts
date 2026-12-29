@@ -198,7 +198,7 @@ describe('LessonQuizPanel', () => {
       false,
       true,
     ])
-    // Only the AI draft has Keep, before its Edit (A3.28).
+    // Only the AI draft has Keep, before its Edit.
     expect(rows.map((row) => row.find('[data-testid="keep-question"]').exists())).toEqual([
       false,
       false,
@@ -397,7 +397,9 @@ describe('LessonQuizPanel', () => {
     await saveQuestionText(wrapper, 'My edit')
     expect(api.updateQuestion.mock.calls.map(([version]) => version.updatedAt)).toEqual(['lesson-version'])
     expect(wrapper.get<HTMLTextAreaElement>('[role="dialog"] textarea').element.value).toBe('My edit')
-    expect(wrapper.get('[role="dialog"] [role="alert"]').text()).toContain('Copy your edits before reloading the page.')
+    expect(wrapper.get('[role="dialog"] [role="alert"]').text()).toContain(
+      'Copy your edits, then close this and open it again',
+    )
   })
 
   it('saves an edited question although the lesson was changed elsewhere, unless it was that question', async () => {
@@ -418,8 +420,12 @@ describe('LessonQuizPanel', () => {
     )
     await editQuestion(wrapper, 2, 'My question?')
     expect(api.updateQuestion).toHaveBeenCalledOnce()
-    expect(wrapper.get('[role="dialog"] [role="alert"]').text()).toContain('Copy your edits before reloading the page.')
+    expect(wrapper.get('[role="dialog"] [role="alert"]').text()).toContain(
+      'Copy your edits, then close this and open it again',
+    )
     expect(wrapper.get<HTMLTextAreaElement>('[role="dialog"] textarea').element.value).toBe('My question?')
+    // The page takes the version that overtook this one, so the question opens with it next time.
+    expect(wrapper.emitted('updated')?.at(-1)).toEqual([expect.objectContaining({ updatedAt: 'theirs again' })])
   })
 
   it.each([
@@ -464,8 +470,9 @@ describe('LessonQuizPanel', () => {
     await editQuestion(wrapper, 2, 'My question?')
     const stored = lesson({ questions: questionsWithSecond('My question?', 300) }, { updatedAt: 'mine' })
 
+    // The second save is refused, then sent again over the first one. That answer is lost too, and nothing was stored.
     api.updateQuestion.mockRejectedValueOnce(REFUSED).mockRejectedValueOnce(LOST)
-    api.get.mockResolvedValueOnce(stored)
+    api.get.mockResolvedValueOnce(stored).mockResolvedValueOnce(stored)
     await saveQuestionText(wrapper, 'My better question?')
     expect(api.updateQuestion.mock.calls.map((call) => [call[0].updatedAt, call[1], call[2].questionText])).toEqual([
       ['lesson-version', 101, 'My question?'],
@@ -524,7 +531,9 @@ describe('LessonQuizPanel', () => {
     api.updateQuestion.mockRejectedValueOnce(REFUSED)
     api.get.mockResolvedValueOnce(stored('Their question?'))
     await saveQuestionText(wrapper, 'My better question?')
-    expect(wrapper.get('[role="dialog"] [role="alert"]').text()).toContain('Copy your edits before reloading the page.')
+    expect(wrapper.get('[role="dialog"] [role="alert"]').text()).toContain(
+      'Copy your edits, then close this and open it again',
+    )
     api.get.mockResolvedValueOnce(lesson({ questions: questions(5) }))
     await cancelQuestion(wrapper)
     await flushPromises()
@@ -675,7 +684,7 @@ describe('LessonQuizPanel', () => {
 
     expect(api.addQuiz).toHaveBeenCalledWith(
       expect.objectContaining({ lessonId: 11, updatedAt: 'lesson-version' }),
-      { title: 'University Life', hintsAllowed: false },
+      { hintsAllowed: false },
       expect.any(String),
     )
     expect(api.addQuestion).toHaveBeenCalledWith(
@@ -720,7 +729,7 @@ describe('LessonQuizPanel', () => {
     await flushPromises()
     expect(api.addQuiz).toHaveBeenCalledWith(
       expect.objectContaining({ lessonId: 11, updatedAt: 'lesson-version' }),
-      { title: 'University Life', hintsAllowed: true },
+      { hintsAllowed: true },
       expect.any(String),
     )
   })

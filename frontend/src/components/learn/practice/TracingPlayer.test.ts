@@ -55,6 +55,8 @@ describe('TracingPlayer', () => {
     const done = () => wrapper.get('[data-testid="tracing-done"]')
     const pad = wrapper.getComponent({ name: 'TracingPad' })
 
+    expect(wrapper.get('.practice-trace-word').text()).toBe('xué · to learn')
+    expect(wrapper.get('.practice-trace-word [lang="zh-Latn"]').text()).toBe('xué')
     expect(done().attributes('disabled')).toBeDefined()
     expect(wrapper.get('[data-testid="stroke-count"]').text()).toBe('0 of 2 strokes')
     // A guided set shows the model; there is no hint switch to leave on all the time.

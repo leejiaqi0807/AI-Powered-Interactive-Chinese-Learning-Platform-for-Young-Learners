@@ -37,7 +37,7 @@
               {{ t(set.stage === 'INDEPENDENT' ? 'adminLearning.faintAfterHint' : 'adminLearning.faintFromStart') }}
             </dd>
           </template>
-          <!-- Nobody plays a draft: it has no "Played by" (A4.17). -->
+          <!-- Nobody plays a draft: it has no "Played by". -->
           <template v-if="set.status !== 'DRAFT'">
             <dt>{{ t('adminLearning.playedBy') }}</dt>
             <dd>{{ t('adminLearning.learnersCount', { count: formatNumber(set.playedBy) }, set.playedBy) }}</dd>
@@ -103,7 +103,7 @@ import { formatDateTime, formatNumber } from '@/utils/format'
 import { PRACTICE_ITEM_KEYS, STATUS_KEYS } from '@/utils/learnLabels'
 
 /**
- * A Practice set's details (A4.10, A4.17): its level and size, who played it once it was published, its history (what
+ * A Practice set's details: its level and size, who played it once it was published, its history (what
  * happened, who and when), and what can be done with it now. By its buttons it says that a save led here, or why an
  * action on the set failed.
  */

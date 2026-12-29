@@ -164,7 +164,7 @@
       test-id="update-goal-drawer"
       @close="closeUpdate"
     >
-      <!-- A failed rebuild says so at the top, where it is seen first; the draft stays to try again (S12.12). -->
+      <!-- A failed rebuild says so at the top, where it is seen first; the draft stays to try again. -->
       <p
         v-if="actionError"
         ref="errorNotice"
@@ -176,22 +176,13 @@
         <IconGlyph name="alert" :size="18" /><span>{{ actionError }}</span>
       </p>
       <template v-if="drawerOptions">
-        <p
-          v-if="data && deadlinePassed(data.goal.deadline, effectiveToday) && !deadlineReady(draft)"
-          class="callout is-compact"
-          role="status"
-          data-testid="deadline-passed"
-        >
-          <IconGlyph name="calendar" :size="16" /><span>{{
-            t(data.goal.deadline === effectiveToday ? 'plan.page.deadlineToday' : 'plan.page.deadlinePassed')
-          }}</span>
-        </p>
         <fieldset class="field-set" :disabled="rebuilding">
           <legend class="sr-only">{{ t('plan.page.update') }}</legend>
           <GoalForm
             v-model="draft"
             :options="drawerOptions"
             :sections="['reason', 'goals', 'deadline', 'pace', 'focus']"
+            :saved-deadline="data?.goal.deadline"
             compact
           />
         </fieldset>
@@ -234,7 +225,7 @@
       </template>
     </AppOverlay>
 
-    <!-- Closing the drawer with changes in it asks first (X2.31); without changes it just closes. -->
+    <!-- Closing the drawer with changes in it asks first; without changes it just closes. -->
     <ConfirmDialog v-if="leaveDialog.open" v-bind="leaveDialog" :message="discardMessage" />
     <ConfirmDialog
       v-else
@@ -267,7 +258,6 @@ import ResourcePanel from '@/components/common/ResourcePanel.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import GoalForm from '@/components/plan/GoalForm.vue'
 import {
-  deadlinePassed,
   deadlineReady,
   draftFromPlan,
   emptyDraft,
@@ -360,7 +350,7 @@ onDataChange(['day'], () => {
 })
 
 /**
- * The drawer opens on the plan's own goal: there is nothing to rebuild until the learner changes it (S12.11), unless the
+ * The drawer opens on the plan's own goal: there is nothing to rebuild until the learner changes it, unless the
  * plan can start again.
  */
 const baselineDraft = computed(() =>
@@ -496,7 +486,7 @@ watch(effectiveToday, (today) => {
   if (updating.value) draft.value = withoutPassedDeadline(draft.value, today)
 })
 
-/** Cancel, × and Escape: changes to the goal are lost on close, so the learner confirms that first (X2.31). */
+/** Cancel, × and Escape: changes to the goal are lost on close, so the learner confirms that first. */
 function closeUpdate(): void {
   if (dirty.value) discarding.value = true
   else updating.value = false

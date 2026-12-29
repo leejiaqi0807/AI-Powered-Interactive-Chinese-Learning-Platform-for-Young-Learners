@@ -71,7 +71,6 @@
   grid-template-columns: minmax(0, 1fr) clamp(264px, 26vw, var(--list-column));
   grid-template-rows: minmax(0, 1fr);
   gap: var(--grid-gap);
-  min-width: 0;
   /* Leave room for the voice controls and a transcript entry when a service notice wraps. */
   min-height: 32rem;
   max-height: max(34rem, calc(var(--page-content-height) - var(--tab-height) - var(--section-gap)));
@@ -406,10 +405,6 @@
   from {
     transform: scaleY(0.4);
   }
-
-  to {
-    transform: scaleY(1);
-  }
 }
 
 .ai-talk-tools {
@@ -650,7 +645,6 @@
 .ai-talk-summary {
   display: grid;
   gap: var(--space-4);
-  min-width: 0;
 }
 
 .ai-summary-head {
@@ -826,7 +820,6 @@
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-medium);
   line-height: var(--line-height-snug);
-  overflow-wrap: anywhere;
 }
 
 .ai-natural.is-said .ai-natural-zh {
@@ -1048,5 +1041,13 @@
   .ai-talk-voice .filter-chip[aria-pressed='true'],
   .ai-talk-scenarios .filter-chip[aria-pressed='true'] {
     border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .ai-talk-scenarios .filter-chip:disabled[aria-pressed='true'] {
+    border-color: GrayText;
+    background: GrayText;
+    color: Canvas;
   }
 }

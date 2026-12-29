@@ -1,6 +1,7 @@
 package com.example.aichinese.repository;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -76,6 +77,21 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long
             order by t.id limit 1
             """)
     LocalDateTime findSessionStart(@Param("userId") Long userId, @Param("familyId") String familyId);
+
+    /**
+     * Up to {@code limit} tokens of ended sign-ins, locked: every token of the sign-in expired before {@code now}. Until
+     * then its rotated tokens stay, because presenting one again reveals a stolen cookie, and the first one holds the
+     * time of the sign-in. Rows that another transaction holds are left for the next run.
+     */
+    @Query(value = """
+            select t.id from refresh_tokens t
+            where t.expires_at < :now and not exists (
+                select 1 from refresh_tokens live
+                where live.user_id = t.user_id and live.family_id = t.family_id and live.expires_at >= :now)
+            order by t.expires_at limit :limit
+            for update of t skip locked
+            """, nativeQuery = true)
+    List<Long> lockEnded(@Param("now") LocalDateTime now, @Param("limit") int limit);
 
     /** Omits {@code clearAutomatically} because account deletion continues mutating the managed {@code User}. */
     @Modifying(flushAutomatically = true)

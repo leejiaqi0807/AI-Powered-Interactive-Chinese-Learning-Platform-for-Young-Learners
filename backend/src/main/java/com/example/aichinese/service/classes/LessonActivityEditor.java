@@ -159,7 +159,7 @@ class LessonActivityEditor {
     }
 
     /**
-     * Replaces the activity's cards (A3.16: Chinese · Pinyin · Meaning). An activity without cards has its learners
+     * Replaces the activity's cards (Chinese · Pinyin · Meaning). An activity without cards has its learners
      * review the lesson's key phrases.
      */
     private void applyCards(Flashcard flashcards, List<LessonResponses.KeyPhrase> cards, boolean isNew) {

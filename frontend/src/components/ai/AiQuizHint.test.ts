@@ -66,7 +66,7 @@ describe('AiQuizHint (SparkBot hints in the Quick quiz)', () => {
     // Three options: one may go, so the right answer is never the only one left.
     expect(card.get('.ai-hint-title').text()).toBe('SparkBot hint')
     expect(card.get('.ai-hint-text').text()).toBe('Question 1: it isn’t “我是老师。”.')
-    // The AI quiz has no XP, so the card says nothing about it (S8.19).
+    // The AI quiz has no XP, so the card says nothing about it.
     expect(card.text()).not.toMatch(/\bXP\b/i)
     expect(card.findAll('p')).toHaveLength(2)
     const options = wrapper.findAll('.ai-question')[0]!.findAll('.ai-option')

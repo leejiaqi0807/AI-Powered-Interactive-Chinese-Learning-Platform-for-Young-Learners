@@ -112,7 +112,7 @@ import { useLessonDrawerClose } from './useLessonPanelGuard'
 
 /**
  * Add or edit one of a lesson's 3 fixed activities with its rows: flashcards' cards, tracing characters or matching
- * pairs. The slot it opens from sets the type (A3.16). The parent mounts it for one opening, so the draft starts from
+ * pairs. The slot it opens from sets the type. The parent mounts it for one opening, so the draft starts from
  * the activity it is given.
  */
 const props = defineProps<{

@@ -53,7 +53,7 @@ import { restoreFocusIfDropped } from '@/utils/focus'
 
 /**
  * The learner's AI hints on the Account page: Automatic (after being stuck a while), Only when I ask, or Off, with what
- * the rule of their level means. A change saves straight away and says what hints do now, with Undo (S14.14, S14.15).
+ * the rule of their level means. A change saves straight away and says what hints do now, with Undo.
  */
 const props = defineProps<{ disabled?: boolean }>()
 const emit = defineEmits<{ saved: ToastEvent }>()

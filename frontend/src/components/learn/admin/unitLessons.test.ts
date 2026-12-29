@@ -46,7 +46,7 @@ describe('unitLessonsLabel', () => {
   })
 })
 
-/** A unit row's line (A4.01): its lessons, then the learners who started it; nobody can start a draft. */
+/** A unit row's line: its lessons, then the learners who started it; nobody can start a draft. */
 describe('unitRowMeta', () => {
   it.each([
     ['en', greetings, '7 lessons + bonus chest · 8 learners started'],
@@ -60,7 +60,7 @@ describe('unitRowMeta', () => {
   })
 })
 
-/** The unit drawer's line under its title (A4.02): its level, its learners and its status. */
+/** The unit drawer's line under its title: its level, its learners and its status. */
 describe('unitDrawerMeta', () => {
   it.each([
     ['en', greetings, 'HSK 1 · 8 learners started · Published'],

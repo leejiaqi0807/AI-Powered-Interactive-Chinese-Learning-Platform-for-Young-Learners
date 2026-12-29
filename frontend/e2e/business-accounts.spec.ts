@@ -7,7 +7,6 @@ import {
   expect,
   failedWith,
   newStudent,
-  observeAudit,
   postponeSetup,
   registerStudent,
   sidebar,
@@ -80,15 +79,11 @@ test('a real browser restart remembers only the selected session and sign out cl
 }, info) => {
   const learner = await accountHome(page, 'persist')
   const directory = info.outputPath('disposable-profile')
-  const restart = async () => {
-    const device = await chromium.launchPersistentContext(directory, {
+  const restart = () =>
+    chromium.launchPersistentContext(directory, {
       baseURL: E2E_FRONTEND_URL,
       headless: true,
-      ...(process.env.E2E_DESKTOP_EDGE === '1' ? { channel: 'msedge' } : {}),
     })
-    await observeAudit(device)
-    return device
-  }
   const path = '/student/account'
   for (const keep of [false, true]) {
     const device = await restart()

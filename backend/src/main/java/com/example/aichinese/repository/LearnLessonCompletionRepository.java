@@ -48,12 +48,8 @@ public interface LearnLessonCompletionRepository extends JpaRepository<LearnLess
             @Param("kinds") Collection<LearnLessonKind> kinds,
             Pageable page);
 
-    /** Locks this row alone: a derived query would join the lesson, which all learners share, and lock it as well. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select c from LearnLessonCompletion c where c.student.id = :studentId and c.lesson.id = :lessonId")
-    Optional<LearnLessonCompletion> findLockedByStudentIdAndLessonId(
-            @Param("studentId") Long studentId,
-            @Param("lessonId") Long lessonId);
+    Optional<LearnLessonCompletion> findLockedByStudentIdAndLessonId(Long studentId, Long lessonId);
 
     long countByStudentId(Long studentId);
 

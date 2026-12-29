@@ -14,10 +14,8 @@ import com.example.aichinese.service.StoredFileDownload;
 import com.example.aichinese.util.FileNames;
 
 /**
- * Response for a private file download. {@code Cache-Control: no-store} and {@code Pragma: no-cache} are not set
- * here: ApiInterceptorConfig already sets them once on every route that serves a private file (under
- * /api/v1/students, /api/v1/users and /api/v1/admin), and a second copy from the response entity would repeat each
- * header.
+ * Response for a private file download. Spring Security adds {@code nosniff} and forbids storing the file, but only
+ * while the response has no {@code Cache-Control}, {@code Pragma} or {@code Expires} of its own: set none here.
  */
 final class FileDownloadResponseBuilder {
 
@@ -66,10 +64,7 @@ final class FileDownloadResponseBuilder {
     }
 
     private static ResponseEntity.BodyBuilder privateDownload() {
-        return ResponseEntity.ok()
-                .header("X-Content-Type-Options", "nosniff")
-                .header(HttpHeaders.EXPIRES, "Thu, 01 Jan 1970 00:00:00 GMT")
-                .header("Cross-Origin-Resource-Policy", "same-origin");
+        return ResponseEntity.ok().header("Cross-Origin-Resource-Policy", "same-origin");
     }
 
     private static MediaType resolveMediaType(String contentType) {

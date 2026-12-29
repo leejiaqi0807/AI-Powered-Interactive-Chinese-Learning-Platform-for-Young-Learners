@@ -32,22 +32,14 @@ for (const [role, entry, path, selector] of entries) {
     expectedConsoleErrors,
   }) => {
     const endpoint = '/api/v1/' + path
-    let failures = 0
     expectedConsoleErrors.push(CONNECTION_RESET)
-    await resetNextRequest(
-      page,
-      (url) => url.pathname === endpoint,
-      () => {
-        failures++
-      },
-    )
+    await resetNextRequest(page, (url) => url.pathname === endpoint)
     if (role === 'public') await page.goto(entry)
     else await signIn(page, E2E_ACCOUNTS[role], entry)
     const content = (selector.startsWith('$') ? page.getByTestId(selector.slice(1)) : page.locator(selector)).first()
     const retry = page.getByRole('button', { name: 'Try again', exact: true })
     await expect(retry).toBeVisible()
     await expect(content).toBeHidden()
-    expect(failures).toBe(1)
     const loaded = page.waitForResponse(
       (response) => new URL(response.url()).pathname === endpoint && response.request().method() === 'GET',
     )

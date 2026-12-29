@@ -38,7 +38,7 @@ async function removeFirstOptionAndSave(correctText: string) {
 }
 
 describe('LessonQuestionDrawer', () => {
-  it('starts a new multiple-choice question with four answers to tick (A3.19)', () => {
+  it('starts a new multiple-choice question with four answers to tick', () => {
     const wrapper = mountDrawer(null)
 
     expect(wrapper.get('h2').text()).toBe('New question')
@@ -71,7 +71,7 @@ describe('LessonQuestionDrawer', () => {
     expect(wrapper.text()).not.toContain('The word order you enter')
   })
 
-  it('writes the feedback of each answer, and says which answer is right (A3.19)', async () => {
+  it('writes the feedback of each answer, and says which answer is right', async () => {
     const wrapper = mountDrawer(null)
     await wrapper.get('textarea').setValue('What does 茶 mean?')
     const rows = wrapper.findAll('[data-testid="answer-row"]')

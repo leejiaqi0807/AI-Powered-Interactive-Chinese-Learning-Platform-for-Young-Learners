@@ -145,16 +145,9 @@
 
     <template v-else>
       <h1 class="sr-only">{{ lesson?.title ?? t('nav.classes') }}</h1>
+      <!-- A lesson shown here is unavailable, and goes on saying so while it is read again. -->
       <StatePanel
-        v-if="loading"
-        heading-tag="h2"
-        tone="loading"
-        spacious
-        :title="t('classes.loading')"
-        :message="t('studentClasses.lesson.loading')"
-      />
-      <StatePanel
-        v-else-if="lesson && !lesson.available"
+        v-if="lesson"
         heading-tag="h2"
         tone="empty"
         icon="archive"
@@ -166,6 +159,14 @@
           <RouterLink class="btn btn-primary" :to="classRoute">{{ t('classes.openClass') }}</RouterLink>
         </template>
       </StatePanel>
+      <StatePanel
+        v-else-if="loading"
+        heading-tag="h2"
+        tone="loading"
+        spacious
+        :title="t('classes.loading')"
+        :message="t('studentClasses.lesson.loading')"
+      />
       <ClassLoadError
         v-else-if="loadError"
         :title="t('classes.lessonLoadError')"
@@ -175,7 +176,7 @@
         :reason="resource.errorReason.value"
         @retry="resource.reload"
       />
-      <section v-if="lesson && !lesson.available && quiz?.bestAttemptId" class="panel student-lesson-quiz">
+      <section v-if="quiz?.bestAttemptId" class="panel student-lesson-quiz">
         <h2 class="card-title">{{ t('classes.lessonQuiz') }}</h2>
         <LessonQuizResults :key="quiz.id" :quiz="quiz" />
       </section>

@@ -76,14 +76,14 @@ public class SecurityConfig {
             ObjectMapper objectMapper,
             Environment environment,
             CorsConfig.CorsAllowedOrigins corsAllowedOrigins,
-            // Keep this parameter name: it picks CorsConfig's bean over the MVC HandlerMappingIntrospector.
             CorsConfigurationSource corsConfigurationSource) throws Exception {
         boolean production = ProductionProfiles.isActive(environment);
         http
                 .cors(cors -> cors.configurationSource(corsConfigurationSource))
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                // X-Content-Type-Options: nosniff and X-Frame-Options: DENY are Spring Security's defaults and stay on.
+                // Spring Security's defaults stay on: X-Content-Type-Options: nosniff, X-Frame-Options: DENY and a
+                // Cache-Control with no-store on every response that sets no caching header of its own.
                 .headers(headers -> headers
                         .contentSecurityPolicy(csp -> csp.policyDirectives(CONTENT_SECURITY_POLICY))
                         .referrerPolicy(ref -> ref.policy(

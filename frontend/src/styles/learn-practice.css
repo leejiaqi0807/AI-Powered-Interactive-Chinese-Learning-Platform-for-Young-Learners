@@ -148,7 +148,6 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-2);
-  min-width: 0;
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-md);
   color: var(--text-primary);
@@ -702,22 +701,15 @@
   scroll-padding-block: var(--space-1-5);
 }
 
-/* Equal rows keep both lists aligned in browsers without subgrid. */
+/* Both lists share their rows, so a long translation only stretches the two tiles on its own row. */
 .practice-match-column {
   display: grid;
-  grid-auto-rows: 1fr;
+  grid-row: span var(--pair-count);
+  grid-template-rows: subgrid;
   gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-/* A long translation only stretches the two tiles on its own row. */
-@supports (grid-template-rows: subgrid) {
-  .practice-match-column {
-    grid-row: span var(--pair-count);
-    grid-template-rows: subgrid;
-  }
 }
 
 .practice-match-column > li {
@@ -874,11 +866,6 @@
   from {
     opacity: 0;
     transform: rotate(-8deg) scale(1.5);
-  }
-
-  to {
-    opacity: 1;
-    transform: rotate(-8deg) scale(1);
   }
 }
 
@@ -1154,7 +1141,6 @@
 
   .practice-match-tile:is(.is-revealed, .is-wrong) .practice-match-index {
     border: 1px solid CanvasText;
-    box-shadow: none;
   }
 
   .practice-stage .learn-tile.is-used {

@@ -26,11 +26,11 @@ export function paceInSentence(t: Translate, key: PlanPace): string {
 /**
  * The line that joins the two choices. In the edit dialog and drawer it shows the sum, "61 days × 1–2 hours a day =
  * 61–122 hours of Chinese"; in the setup, under a date field that already shows the date and the days to go, it says
- * only what they add up to (`sentence`): "1–2 hours a day adds up to 61–122 hours of Chinese." (S1.18). Every number
+ * only what they add up to (`sentence`): "1–2 hours a day adds up to 61–122 hours of Chinese.". Every number
  * comes from the learner's own date and band.
  */
 export function studyFormula(t: Translate, days: number, pace: PlanPaceBand, sentence = false): string {
-  const safeDays = Math.max(1, Math.round(days))
+  const safeDays = Math.max(1, days)
   const hours = studyTime(t, safeDays, pace)
   if (sentence) return t('plan.formula.total', { daily: paceDaily(t, pace), hours })
   return t('plan.formula.plain', {

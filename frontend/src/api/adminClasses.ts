@@ -14,7 +14,6 @@ import type {
   LessonContentPayload,
   LessonEditor,
   QuestionPayload,
-  QuizPayload,
   QuizSettingsPayload,
 } from '@/types/adminClasses'
 import { apiErrorStatus } from '@/utils/apiError'
@@ -143,7 +142,7 @@ export const lessonEditorApi = {
       withUpdatedAt(updatedAt),
     )
   },
-  addQuiz({ lessonId, updatedAt }: LessonTarget, payload: QuizPayload, operationId?: string) {
+  addQuiz({ lessonId, updatedAt }: LessonTarget, payload: QuizSettingsPayload, operationId?: string) {
     return apiPost<LessonEditor>(`${lessonPath(lessonId)}/quizzes`, payload, withUpdatedAt(updatedAt, operationId))
   },
   /** The quiz's "Allow SparkBot hints" switch. */

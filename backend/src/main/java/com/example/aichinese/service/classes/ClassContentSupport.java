@@ -124,7 +124,7 @@ public class ClassContentSupport {
         if (coursePackage.getContentStatus() != ContentStatus.DRAFT) {
             return false;
         }
-        List<Lesson> published = lessons.stream().filter(ClassContentSupport::isLessonLive).toList();
+        List<Lesson> published = lessons.stream().filter(ClassContentSupport::isLive).toList();
         return published.size() >= MIN_PUBLISHED_LESSONS && published.size() <= MAX_PUBLISHED_LESSONS
                 && published.stream().map(lesson -> lesson.getModule().getId()).distinct().count() == UNITS_PER_CLASS;
     }
@@ -321,13 +321,11 @@ public class ClassContentSupport {
         };
     }
 
-    /** Publication of this part only. Callers check lesson access separately. */
-    static boolean isLive(PublishableContent activityOrQuiz) {
-        return activityOrQuiz.getContentStatus() == ContentStatus.PUBLISHED;
-    }
-
-    /** A lesson learners may open: published and not a working copy. */
-    static boolean isLessonLive(Lesson lesson) {
-        return lesson.getContentStatus() == ContentStatus.PUBLISHED && lesson.getRevisionOf() == null;
+    /**
+     * Publication of this lesson, activity or quiz only. Callers check access to its lesson or class separately. A
+     * working copy and its parts are drafts, so they are never live.
+     */
+    static boolean isLive(PublishableContent content) {
+        return content.getContentStatus() == ContentStatus.PUBLISHED;
     }
 }
