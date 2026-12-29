@@ -160,9 +160,9 @@ async function confirmInviteChange(
 async function submitInviteChange(invite: ListedInvite, action: InviteAction, stale: () => boolean): Promise<boolean> {
   const { id, email, sentAt, expired } = invite
   try {
-    // Resending an expired link starts a new invitation.
+    // A renewal starts a new operation but retains the displayed link's version.
     if (action === 'resend')
-      await resend.send([sentAt, expired], (key) => adminUsersApi.invite(email, key, expired ? undefined : sentAt), id)
+      await resend.send([sentAt, expired], (key) => adminUsersApi.invite(email, key, sentAt, expired), id)
     else if (action === 'cancel') await adminUsersApi.cancelInvite(id, sentAt)
     else await adminUsersApi.restoreInvite(id, sentAt)
     return true

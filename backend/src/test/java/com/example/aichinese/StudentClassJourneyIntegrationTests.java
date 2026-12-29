@@ -109,7 +109,11 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.preview[0].lessons[0].title").value("First words"));
         mockMvc.perform(api.authGet(STUDENT + "/lessons/" + published.lessonId(), studentToken))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value("Join this class to open its lessons."));
+                .andExpect(jsonPath("$.message").value("Join this class to open its lessons."))
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.data.classId").value(published.classId()))
+                .andExpect(jsonPath("$.data.lessonId").value(published.lessonId()))
+                .andExpect(jsonPath("$.data.length()").value(2));
         mockMvc.perform(api.authPost(STUDENT + "/quizzes/" + published.quizId() + "/attempts", studentToken))
                 .andExpect(status().isConflict());
 
@@ -376,7 +380,9 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
         for (String done : List.of(cards, tracing)) {
             mockMvc.perform(api.authGet(done, studentToken)).andExpect(jsonPath("$.data.next.type").value("MATCHING"));
         }
-        mockMvc.perform(api.authGet(matching, studentToken)).andExpect(jsonPath("$.data.next").doesNotExist());
+        mockMvc.perform(api.authGet(matching, studentToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.next").doesNotExist());
         assertStepsDone(studentToken, lessonId, 2);
 
         // Matching is checked on the server: it cannot be marked done, and wrong pairs are reported.
@@ -407,7 +413,9 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.done").value(true));
         assertStepsDone(studentToken, lessonId, 3);
-        mockMvc.perform(api.authGet(cards, studentToken)).andExpect(jsonPath("$.data.next").doesNotExist());
+        mockMvc.perform(api.authGet(cards, studentToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.next").doesNotExist());
 
         // A quiz with one wrong answer completes the lesson; a perfect retake improves the best score.
         JsonNode result = api.submitQuiz(studentToken, quizId, false, "hǎo");

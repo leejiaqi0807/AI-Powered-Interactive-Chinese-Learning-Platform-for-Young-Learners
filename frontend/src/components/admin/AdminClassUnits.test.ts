@@ -26,8 +26,14 @@ const FIRST_UNIT: AdminUnit = {
   updatedAt: 'unit-version',
   title: 'First Conversations',
   lessons: [
-    { id: 11, title: 'Meeting Classmates', status: 'PUBLISHED', hasUnpublishedChanges: false },
-    { id: 12, title: 'University Life', status: 'PUBLISHED', hasUnpublishedChanges: true },
+    {
+      id: 11,
+      title: 'Meeting Classmates',
+      status: 'PUBLISHED',
+      updatedAt: 'lesson-version',
+      hasUnpublishedChanges: false,
+    },
+    { id: 12, title: 'University Life', status: 'PUBLISHED', updatedAt: 'lesson-version', hasUnpublishedChanges: true },
   ],
 }
 /** A class has 2 units: these are all of them. */
@@ -293,7 +299,13 @@ describe('AdminClassUnits', () => {
   })
 
   it('shows Open instead of Edit for an archived lesson inside an editable class', async () => {
-    const archived = { id: 13, title: 'Archived Lesson', status: 'ARCHIVED', hasUnpublishedChanges: false } as const
+    const archived = {
+      id: 13,
+      title: 'Archived Lesson',
+      status: 'ARCHIVED',
+      updatedAt: 'lesson-version',
+      hasUnpublishedChanges: false,
+    } as const
     const wrapper = await mountUnits([{ ...FIRST_UNIT, lessons: [archived] }])
     const link = wrapper.get('[data-testid="class-lesson"] a')
     expect(link.text()).toBe('Open')

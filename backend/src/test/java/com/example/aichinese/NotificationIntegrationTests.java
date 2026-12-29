@@ -11,8 +11,7 @@ import static com.example.aichinese.support.LearningApiTestClient.noStore;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueSuffix;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hamcrest.Matchers.everyItem;
-import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -627,7 +626,8 @@ class NotificationIntegrationTests extends ApiIntegrationTest {
                     .andExpect(jsonPath("$.data.counts.unread").value(2));
         }
         mockMvc.perform(api.authGet(NOTIFICATIONS, token).param("status", "UNREAD"))
-                .andExpect(jsonPath("$.data.items[*].status").value(everyItem(is("UNREAD"))));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[*].status", contains("UNREAD", "UNREAD")));
         mockMvc.perform(api.authGet(NOTIFICATIONS, token).param("status", "SOMETIMES"))
                 .andExpect(status().isBadRequest());
     }

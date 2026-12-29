@@ -57,8 +57,9 @@ public final class SensitiveDataRedactor {
      */
     private static final Pattern JSON_SENSITIVE_VALUE_PATTERN = Pattern.compile(
             "(?i)([\"'](?:" + JSON_SENSITIVE_KEYS + ")[\"']\\s*:\\s*([\"']))" + QUOTED_BODY);
+    /** Reuse the key's closing quote (including its escape in nested JSON) around the replacement. */
     private static final Pattern JSON_SENSITIVE_NUMERIC_PATTERN = Pattern.compile(
-            "(?i)([\"'](?:" + JSON_SENSITIVE_KEYS + ")[\"']\\s*:\\s*)-?\\d+(?:\\.\\d+)?");
+            "(?i)([\"'](?:" + JSON_SENSITIVE_KEYS + ")(\\\\?[\"'])\\s*:\\s*)-?\\d+(?:\\.\\d+)?(?:e[+-]?\\d+)?");
     /**
      * JSON-inside-JSON escaped properties (e.g. {@code {\"password\":\"abc\\\"def\"}}).
      */
@@ -82,7 +83,7 @@ public final class SensitiveDataRedactor {
         String redacted = FORMAT_CHARACTERS.matcher(value).replaceAll("");
         redacted = OTHER_CONTROL_CHARACTERS.matcher(redacted).replaceAll(" ");
         redacted = JSON_SENSITIVE_VALUE_PATTERN.matcher(redacted).replaceAll("$1" + REDACTED + "$2");
-        redacted = JSON_SENSITIVE_NUMERIC_PATTERN.matcher(redacted).replaceAll("$1\"" + REDACTED + "\"");
+        redacted = JSON_SENSITIVE_NUMERIC_PATTERN.matcher(redacted).replaceAll("$1$2" + REDACTED + "$2");
         redacted = ESCAPED_JSON_SENSITIVE_VALUE_PATTERN.matcher(redacted)
                 .replaceAll("$1" + REDACTED + Matcher.quoteReplacement("\\\""));
         redacted = AUTHORIZATION_HEADER_PATTERN.matcher(redacted).replaceAll("$1" + REDACTED);

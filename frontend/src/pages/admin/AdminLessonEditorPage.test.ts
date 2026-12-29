@@ -353,6 +353,20 @@ describe('AdminLessonEditorPage', () => {
     expect(wrapper.get('h1').text()).toBe('First and more')
   })
 
+  it('keeps the original title saveable until a lost change is settled', async () => {
+    const { wrapper } = await mountEditor()
+    api.saveContent.mockRejectedValueOnce({ request: {} }).mockResolvedValueOnce(lesson())
+    api.get.mockRejectedValueOnce(new Error('offline'))
+    await saveTitle(wrapper, 'Unconfirmed title')
+
+    await wrapper.get('#lesson-title').setValue('University Life')
+    expect(saveDraftButton(wrapper).element.disabled).toBe(false)
+    await saveDraftButton(wrapper).trigger('click')
+    await flushPromises()
+    expect(api.saveContent).toHaveBeenCalledTimes(2)
+    expect(saveDraftButton(wrapper).element.disabled).toBe(true)
+  })
+
   it('keeps a unit move made elsewhere after an unconfirmed title save', async () => {
     const { wrapper } = await mountEditor()
     api.saveContent.mockRejectedValueOnce({ request: {} }).mockRejectedValueOnce(CHANGED)

@@ -21,7 +21,7 @@ describe('ops API', () => {
       [() => accountOpsApi.updateProfile({ displayName: 'A', preferredLanguage: 'en' }), 'PUT /users/me/profile'],
       [() => accountOpsApi.updatePreferences({ reviewQueues: false }), 'PUT /users/me/notification-preferences'],
       [
-        () => accountOpsApi.requestEmailChange({ newEmail: 'n@b.co', currentPassword: 'p' }),
+        () => accountOpsApi.requestEmailChange({ newEmail: 'n@b.co', currentPassword: 'p' }, null),
         'POST /users/me/email-change',
       ],
       [
@@ -37,9 +37,11 @@ describe('ops API', () => {
 
   it('identifies an email change by the displayed request id without putting the address in the URL', async () => {
     const calls = installAxiosCapture()
+    await accountOpsApi.requestEmailChange({ newEmail: 'n@b.co', currentPassword: 'p' }, 13)
     await accountOpsApi.resendEmailChange(14)
     await accountOpsApi.cancelEmailChange(15)
     expect(calls).toMatchObject([
+      { method: 'POST', url: '/users/me/email-change', params: { expectedChangeId: 13 } },
       { method: 'POST', url: '/users/me/email-change/resend', params: { expectedChangeId: 14 } },
       { method: 'DELETE', url: '/users/me/email-change', params: { expectedChangeId: 15 } },
     ])

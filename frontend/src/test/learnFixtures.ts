@@ -277,11 +277,8 @@ export function adminUnit(number: number, title: string, overrides: Partial<Admi
 }
 
 export function adminPath(units: AdminUnitRow[]): AdminLearningPath {
-  const levels = [...new Set(units.map((unit) => unit.hskLevel))].map((hskLevel) => ({
-    level: hskLevel,
-    hskLevel,
-    units: units.filter((unit) => unit.hskLevel === hskLevel),
-  }))
+  const byLevel = Map.groupBy(units, (unit) => unit.hskLevel)
+  const levels = Array.from(byLevel, ([level, rows]) => ({ level, hskLevel: level, units: rows }))
   return { unitCount: units.length, levels }
 }
 

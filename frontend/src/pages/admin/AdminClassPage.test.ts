@@ -38,9 +38,21 @@ const FIRST_UNIT: AdminUnit = {
   updatedAt: 'unit-version',
   title: 'First Conversations',
   lessons: [
-    { id: 11, title: 'Meeting Classmates', status: 'PUBLISHED', hasUnpublishedChanges: false },
-    { id: 12, title: 'Room Numbers', status: 'PUBLISHED', hasUnpublishedChanges: false },
-    { id: 13, title: 'University Life', status: 'PUBLISHED', hasUnpublishedChanges: false },
+    {
+      id: 11,
+      title: 'Meeting Classmates',
+      status: 'PUBLISHED',
+      updatedAt: 'lesson-version',
+      hasUnpublishedChanges: false,
+    },
+    { id: 12, title: 'Room Numbers', status: 'PUBLISHED', updatedAt: 'lesson-version', hasUnpublishedChanges: false },
+    {
+      id: 13,
+      title: 'University Life',
+      status: 'PUBLISHED',
+      updatedAt: 'lesson-version',
+      hasUnpublishedChanges: false,
+    },
   ],
 }
 const SECOND_UNIT: AdminUnit = {
@@ -48,8 +60,14 @@ const SECOND_UNIT: AdminUnit = {
   updatedAt: 'unit-version',
   title: 'Campus Life',
   lessons: [
-    { id: 14, title: 'Ordering Food at the Canteen', status: 'PUBLISHED', hasUnpublishedChanges: false },
-    { id: 15, title: 'Finding Places', status: 'DRAFT', hasUnpublishedChanges: false },
+    {
+      id: 14,
+      title: 'Ordering Food at the Canteen',
+      status: 'PUBLISHED',
+      updatedAt: 'lesson-version',
+      hasUnpublishedChanges: false,
+    },
+    { id: 15, title: 'Finding Places', status: 'DRAFT', updatedAt: 'lesson-version', hasUnpublishedChanges: false },
   ],
 }
 const UNITS = [FIRST_UNIT, SECOND_UNIT]
@@ -401,8 +419,8 @@ describe('AdminClassPage', () => {
         {
           ...FIRST_UNIT,
           lessons: [
-            { id: 21, title: 'Ordering', status: 'DRAFT', hasUnpublishedChanges: false },
-            { id: 22, title: 'Paying', status: 'DRAFT', hasUnpublishedChanges: false },
+            { id: 21, title: 'Ordering', status: 'DRAFT', updatedAt: 'lesson-version', hasUnpublishedChanges: false },
+            { id: 22, title: 'Paying', status: 'DRAFT', updatedAt: 'lesson-version', hasUnpublishedChanges: false },
           ],
         },
       ],
@@ -588,6 +606,30 @@ describe('AdminClassPage', () => {
     )
   })
 
+  it('can save the original title again when an intervening save was not acknowledged', async () => {
+    const { wrapper } = await mountPage('/admin/content/classes/5/details')
+    const title = wrapper.get<HTMLInputElement>('[data-testid="class-title"]')
+    const original = title.element.value
+    const save = wrapper.get<HTMLButtonElement>('[data-testid="save-details"]')
+    api.saveDetails.mockRejectedValueOnce({ request: {} }).mockResolvedValueOnce(classPage(5))
+
+    await title.setValue('Unconfirmed edit')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    await title.setValue(original)
+    expect(save.element.disabled).toBe(false)
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(api.saveDetails).toHaveBeenLastCalledWith(
+      5,
+      expect.objectContaining({ title: original }),
+      'class-revision',
+      undefined,
+    )
+    expect(save.element.disabled).toBe(true)
+  })
+
   it('forgets earlier unconfirmed edits after the admin reviews the saved details', async () => {
     const { wrapper } = await mountPage('/admin/content/classes/5/details')
     const other = classPage(5, { description: 'Shared.', detailsRevision: 'other' })
@@ -645,6 +687,39 @@ describe('AdminClassPage', () => {
     expect(description.element.value).toBe(text)
     expect(wrapper.text()).not.toContain('Another admin changed this class')
     expect(api.publish.mock.calls).toEqual(way === 'publish' ? [[5, 'saved']] : [])
+  })
+
+  it('requires a new confirmation if a lesson was republished after a lost details save', async () => {
+    const latest = {
+      ...READY_DRAFT,
+      description: 'My edit.',
+      updatedAt: 'new-class-version',
+      detailsRevision: 'my-edit',
+      units: [
+        {
+          ...FIRST_UNIT,
+          lessons: FIRST_UNIT.lessons.map((row) => (row.id === 11 ? { ...row, updatedAt: 'republished' } : row)),
+        },
+        SECOND_UNIT,
+      ],
+    }
+    api.classPage.mockResolvedValueOnce(READY_DRAFT).mockResolvedValue(latest)
+    api.saveDetails.mockRejectedValueOnce({ request: {} }).mockRejectedValueOnce({ response: { status: 409 } })
+    const { wrapper } = await mountPage('/admin/content/classes/5/details')
+    await wrapper.get('form textarea').setValue(latest.description)
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    await confirmClassPublication(wrapper)
+
+    // Our details were saved, but the original confirmation did not include the new lesson content.
+    expect(api.saveDetails).toHaveBeenCalledTimes(2)
+    expect(api.publish).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-testid="publish-class-dialog"]').exists()).toBe(false)
+    await buttonNamed(wrapper, 'Review saved details').trigger('click')
+    await flushPromises()
+    api.publish.mockResolvedValueOnce({ ...latest, status: 'PUBLISHED' })
+    await confirmClassPublication(wrapper)
+    expect(api.publish).toHaveBeenCalledExactlyOnceWith(5, latest.updatedAt)
   })
 
   it('does not overwrite newer edits reverted to the pre-save value while saveDetails is in flight', async () => {
@@ -837,7 +912,13 @@ describe('AdminClassPage', () => {
 
   it('shows the created lesson when unsaved class details keep the editor from opening', async () => {
     const unit: AdminUnit = { id: 72, updatedAt: 'unit-version', title: 'At the Hawker Stall', lessons: [] }
-    const added = { id: 90, title: 'Ordering lunch', status: 'DRAFT', hasUnpublishedChanges: false } as const
+    const added = {
+      id: 90,
+      title: 'Ordering lunch',
+      status: 'DRAFT',
+      updatedAt: 'lesson-version',
+      hasUnpublishedChanges: false,
+    } as const
     api.classPage.mockResolvedValueOnce(draft({ units: [unit] }))
     api.classPage.mockResolvedValue(draft({ units: [{ ...unit, lessons: [added] }], lessonCount: 1 }))
     api.addLesson.mockResolvedValue(draftLesson({ lessonId: added.id }))

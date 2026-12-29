@@ -354,6 +354,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Email is already registered."));
         mockMvc.perform(api.authGet(INVITES, adminToken))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[*].email", not(hasItem(email))));
         // The admin who wonders where the invite went finds it with the new account.
         assertThat(auditEntriesAbout("User", user(email).getId()))
@@ -647,7 +648,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
         Long id = adminInviteService.invite(admin, email, null, null).id();
         var first = registerVerifiedLearner(email);
         String movedTo = uniqueEmail("invite-first");
-        accountEmailService.requestChange(first, movedTo, USER_PASSWORD, nextClientIp());
+        accountEmailService.requestChange(first, movedTo, USER_PASSWORD, nextClientIp(), null);
         accountEmailService.confirm(knownEmailChangeToken(first.getUserId()), nextClientIp());
 
         if (resend) {
@@ -710,7 +711,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
     /** A learner asks to change their address to {@code email}; returns the token of the link mailed to it. */
     private String changeLinkOfAnotherAccountTo(String email) throws Exception {
         SecurityUserDetails learner = registerLearner("users-invite-changer").principal();
-        accountEmailService.requestChange(learner, email, USER_PASSWORD, nextClientIp());
+        accountEmailService.requestChange(learner, email, USER_PASSWORD, nextClientIp(), null);
         return knownEmailChangeToken(learner.getUserId());
     }
 
@@ -751,6 +752,32 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.message").value("This invite has expired. Send a new invite."));
     }
 
+    @Test
+    void onlyTheDisplayedExpiredLinkCanBeRenewedOnce() throws Exception {
+        String email = uniqueEmail("users-invite-renew");
+        String admin = api.adminToken();
+        JsonNode sent = sendInvite(admin, email);
+        long id = sent.required("id").asLong();
+        String oldTime = sent.required("sentAt").asString();
+        String url = INVITES + "?renewExpired=true";
+        var body = Map.of("email", email);
+        mockMvc.perform(api.jsonPost(url, admin, body).param("expectedSentAt", oldTime))
+                .andExpect(status().isConflict());
+        expireInvite(id);
+        mockMvc.perform(api.jsonPost(url, admin, body)).andExpect(status().isConflict());
+        String attempt = url + "&operationId=" + UUID.randomUUID();
+        String replacement = api.okData(api.jsonPost(attempt, admin, body).param("expectedSentAt", oldTime))
+                .required("sentAt").asString();
+        assertThat(replacement).isNotEqualTo(oldTime);
+        mockMvc.perform(api.jsonPost(attempt, admin, body).param("expectedSentAt", oldTime))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.sentAt").value(replacement));
+        mockMvc.perform(api.jsonPost(url, admin, body).param("expectedSentAt", oldTime))
+                .andExpect(status().isConflict());
+        assertThat(pendingInvite(admin, email).required("sentAt").asString()).isEqualTo(replacement);
+        assertThat(auditEntriesAbout("AdminInvite", id)).extracting(AuditLog::getActionType)
+                .containsExactly("ADMIN_INVITE_SENT", "ADMIN_INVITE_SENT");
+    }
+
     /** The mail may never have arrived: an invite nobody used in time is listed for a month and can be sent again. */
     @Test
     void anInviteNobodyUsedInTimeStaysListedForAMonth() throws Exception {
@@ -762,6 +789,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
             jdbc.update("update admin_invites set expires_at = ? where id = ?",
                     Timestamp.valueOf(LocalDateTime.now().minusDays(daysAgo)), id);
             mockMvc.perform(api.authGet(INVITES, admin))
+                    .andExpect(status().isOk())
                     .andExpect(jsonPath(listed).value(hasSize(daysAgo == 1 ? 1 : 0)));
         }
         sendInvite(admin, email);

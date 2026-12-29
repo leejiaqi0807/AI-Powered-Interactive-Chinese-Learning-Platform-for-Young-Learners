@@ -13,7 +13,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
 
-import com.example.aichinese.service.account.RefreshTokenService;
 import com.example.aichinese.support.ApiIntegrationTest;
 import com.example.aichinese.support.ConcurrentTransactions;
 
@@ -21,9 +20,6 @@ class ExpiredRecordCleanupTests extends ApiIntegrationTest {
 
     @Autowired
     private ExpiredRecordCleanup cleanup;
-
-    @Autowired
-    private RefreshTokenService refreshTokenService;
 
     @Autowired
     private PlatformTransactionManager transactionManager;

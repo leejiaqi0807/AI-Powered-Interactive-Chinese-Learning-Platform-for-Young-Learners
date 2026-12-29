@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { aiHelperApi as aiApi } from '@/api/ai'
 import type { studentClassesApi } from '@/api/classes'
+import { receiveDataChange } from '@/composables/dataChanges'
 import { aiStatus, apiStatusError, deferred } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
 import type { QuizResult } from '@/types/classes'
@@ -99,6 +100,26 @@ describe('StudentQuizAttemptPage', () => {
     const summary = wrapper.get('[data-testid="quiz-result"]')
     expect(summary.get('dt').text()).toBe('Best score')
     expect(summary.get('dd').text()).toBe('2 out of 2 (100%)')
+  })
+
+  it('rechecks the best label after a failed refresh and drops the score if membership ends', async () => {
+    api.quizResult
+      .mockResolvedValueOnce({ ...result(40, 1), bestPercent: 50 })
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(result(40, 1))
+      .mockRejectedValueOnce(apiStatusError(409, 'Join this class to open its lessons.'))
+    const { wrapper } = await mountAtRoute(StudentQuizAttemptPage, '/student/quiz/9/attempts/40')
+    receiveDataChange('study')
+    await flushPromises()
+    expect(wrapper.get('dt').text()).toBe('Best score')
+    await wrapper.get('.data-notice button').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('dt').text()).toBe('Score')
+    expect(wrapper.get('dd').text()).toBe('1 out of 2 (50%)')
+    receiveDataChange('study')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="quiz-result"]').exists()).toBe(false)
+    expect(wrapper.get('.state-panel a').attributes('href')).toBe('/student/classes/find')
   })
 
   it('corrects an attempt link to the quiz that owns it without fetching the attempt twice', async () => {

@@ -174,6 +174,7 @@ watch(resource.data, (policy) => {
 })
 
 const changed = computed(() => {
+  if (update.unconfirmed.value) return true
   const saved = resource.data.value?.levels
   return rows.value.some((row, index) => {
     const before = saved?.[index]

@@ -17,6 +17,7 @@
         </template>
       </PageHeaderBlock>
 
+      <DataNotice :error="resource.error.value" @retry="resource.reload" />
       <section class="panel quiz-attempt-summary" data-testid="quiz-result">
         <!-- "See best result" opens the best attempt, which says so; another attempt shows its plain score. -->
         <dl class="quiz-attempt-figures">
@@ -72,22 +73,24 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
 
 import { studentClassesApi } from '@/api/classes'
 import ClassLoadError from '@/components/classes/ClassLoadError.vue'
 import QuizReview from '@/components/classes/QuizReview.vue'
 import AppBreadcrumb from '@/components/common/AppBreadcrumb.vue'
+import DataNotice from '@/components/common/DataNotice.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import ProgressBar from '@/components/common/ProgressBar.vue'
 import PageHeaderBlock from '@/components/layout/PageHeaderBlock.vue'
+import { onDataChange } from '@/composables/dataChanges'
 import { usePageRedirect } from '@/composables/usePageNavigation'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRecordById } from '@/composables/useResource'
 import { classPlayerMessages } from '@/plugins/classPlayerMessages'
 import { classesMessages } from '@/plugins/classesMessages'
-import { classLessonRoute, verifyQuizAttempt } from '@/utils/classes'
+import { classLessonRoute, lessonAccessRefused, verifyQuizAttempt } from '@/utils/classes'
 import { formatFullDateTime } from '@/utils/format'
 import { parseRecordId } from '@/utils/recordId'
 import '@/styles/classes.css'
@@ -103,6 +106,11 @@ const resource = useRecordById(attemptId, async (id) => {
   return score
 })
 const result = resource.data
+// The answers are final, but a retake can beat this score and leaving the class removes access to it.
+onDataChange(['study', 'resume'], resource.reload)
+watch(resource.errorStatus, (status) => {
+  if (lessonAccessRefused(status)) result.value = null
+})
 usePageRedirect(() => {
   const loaded = result.value
   if (!loaded || loaded.attemptId !== attemptId.value || loaded.quiz.id === parseRecordId(route.params.quizId)) {

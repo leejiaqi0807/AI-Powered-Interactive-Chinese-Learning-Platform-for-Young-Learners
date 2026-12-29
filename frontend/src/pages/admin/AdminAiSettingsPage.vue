@@ -230,7 +230,8 @@ const changed = computed(() => {
   const saved = settings.value
   return (
     saved !== null &&
-    (cleanNotice.value !== normalizeEditableAiNotice(saved.aiNoticeText) ||
+    (update.unconfirmed.value ||
+      cleanNotice.value !== normalizeEditableAiNotice(saved.aiNoticeText) ||
       form.sensitiveWordFilter !== saved.sensitiveWordFilter ||
       form.aiSafetyCheck !== saved.aiSafetyCheck)
   )

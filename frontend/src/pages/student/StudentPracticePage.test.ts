@@ -744,6 +744,33 @@ describe('StudentPracticePage', () => {
     expect(api.complete).toHaveBeenCalledOnce()
   })
 
+  it('advances past another tab’s completed suggestion, wrapping to earlier unfinished sets only', async () => {
+    const earlier = summary(4, 'Numbers cards')
+    const current = summary(5, 'Greetings cards', true)
+    const suggested = summary(6, 'Food cards')
+    const last = summary(7, 'Travel cards')
+    let sets = [earlier, current, suggested, last]
+    api.sets.mockResolvedValue(sets)
+    api.set.mockResolvedValue(oneCardSet())
+    const { wrapper } = await mountAt('/student/practice/flashcards?set=5')
+    await rateFlashcard(wrapper, 'known')
+    const next = () => wrapper.get('[data-testid="next-set"]').text()
+    expect(next()).toBe('Next set: Food cards')
+
+    for (const [id, title] of [
+      [6, 'Travel cards'],
+      [7, 'Numbers cards'],
+      [4, 'Food cards'],
+    ] as const) {
+      sets = sets.map((set) => (set.id === id ? { ...set, done: true } : set))
+      api.sets.mockResolvedValue(sets)
+      receiveDataChange()
+      await flushPromises()
+      expect(next()).toBe('Next set: ' + title)
+    }
+    expect(api.complete).toHaveBeenCalledOnce()
+  })
+
   it('keeps the last receipt visible while an empty catalogue fails and retries', async () => {
     api.sets.mockResolvedValueOnce([summary(5, 'Greetings cards')]).mockResolvedValueOnce([])
     api.set.mockResolvedValue(oneCardSet())

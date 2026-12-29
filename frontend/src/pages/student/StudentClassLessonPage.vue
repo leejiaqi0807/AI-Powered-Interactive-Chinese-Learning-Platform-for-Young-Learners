@@ -201,6 +201,7 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import CjkText from '@/components/learning/CjkText.vue'
 import { notifyDataChanged, onDataChange } from '@/composables/dataChanges'
+import { useClassJoinRedirect } from '@/composables/useClassJoinRedirect'
 import { usePageRedirect } from '@/composables/usePageNavigation'
 import { useClassNotice } from '@/composables/useClassNotice'
 import { useLocalMessages } from '@/composables/useLocalMessages'
@@ -220,10 +221,6 @@ const { toast, showToast } = useClassNotice('student-class-lesson')
 
 const routeClassId = computed(() => parseRecordId(route.params.classId))
 const lessonId = computed(() => (route.name === 'student-class-lesson' ? parseRecordId(route.params.lessonId) : null))
-/**
- * Reads the lesson; only the newest request counts. A lesson of a class the learner has not joined is refused (409):
- * the 403 page says so and, from the lesson's address in `redirect`, offers its class.
- */
 const resource = useRecordById(lessonId, studentClassesApi.lesson)
 const lesson = resource.data
 const classId = computed(() => lesson.value?.classId ?? routeClassId.value)
@@ -231,9 +228,9 @@ const classRoute = computed(() =>
   classId.value !== null ? { name: 'student-class', params: { classId: classId.value } } : { name: 'student-classes' },
 )
 
-const needsEnrollment = computed(() => resource.errorStatus.value === 409)
+const joinRedirect = useClassJoinRedirect(resource.errorReason)
 const loadError = resource.error
-const loading = computed(() => resource.loading.value || (needsEnrollment.value && !redirectFailed.value))
+const loading = computed(() => resource.loading.value || (joinRedirect.value !== null && !redirectFailed.value))
 const reporting = ref(false)
 const { failure: videoProgressFailure, error: videoProgressError } = useRequestFailure()
 const { captureSession } = useStaleGuard()
@@ -262,7 +259,7 @@ watch(lesson, (current, previous) => {
 
 // The lesson id is global; a bookmarked URL may carry a different class in its parent segment.
 const { redirectFailed } = usePageRedirect(() => {
-  if (needsEnrollment.value) return { name: 'unauthorized', query: { redirect: route.fullPath } }
+  if (joinRedirect.value) return joinRedirect.value
   const current = lesson.value
   const id = lessonId.value
   if (!current || id === null || current.classId === routeClassId.value) return null

@@ -1204,6 +1204,7 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
         JsonNode edited = api.okData(api.jsonPut(lesson + "/questions/" + questionId, admin, edit));
         assertThat(edited.required("hasUnpublishedChanges").asBoolean()).isTrue();
         mockMvc.perform(api.authGet(classPath, admin))
+                .andExpect(jsonPath("$.data.units[0].lessons[0].updatedAt").value(edited.required("updatedAt").asString()))
                 .andExpect(jsonPath("$.data.units[0].lessons[0].hasUnpublishedChanges").value(true));
         // The list dates the lesson by that edit, as its editor does.
         mockMvc.perform(list).andExpect(waits)

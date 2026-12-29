@@ -1,6 +1,10 @@
 package com.example.aichinese.service.plan;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -8,7 +12,9 @@ import java.util.Map;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
+import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.LevelCheckSkill;
 import com.example.aichinese.entity.enums.MandarinLevel;
 import com.example.aichinese.entity.enums.PlanFocus;
@@ -18,6 +24,8 @@ import com.example.aichinese.entity.enums.PlanReason;
 import com.example.aichinese.entity.enums.PlanSelfLevel;
 import com.example.aichinese.entity.enums.PlanStepKind;
 import com.example.aichinese.repository.CoursePackageRepository.PlanClass;
+import com.example.aichinese.service.ai.AiExecutionResult;
+import com.example.aichinese.service.ai.AiGateway;
 
 /** The rules that decide a plan, and how SparkBot's reply is trusted, without a database. */
 class PlanComposerTests {
@@ -274,6 +282,22 @@ class PlanComposerTests {
             assertThat(plan.milestoneWeek()).isNull();
             assertThat(plan.totalWeeks()).isEqualTo(plan.contentWeeks() + 1);
         }
+    }
+
+    @Test
+    void planPromptRedactsContactsBeforeShorteningClassDescriptions() {
+        String prefix = "Travel ".repeat(27);
+        var course = option(21L, "Travel", prefix + "private.name@example.com", "Travel", true);
+        var goal = goal(List.of(), null, PlanPace.HOURS_1_TO_2, List.of());
+        var candidates = PlanComposer.candidates(goal, BRAND_NEW, new PlanCatalogue.Catalogue(UNITS, List.of(course)));
+        var gateway = mock(AiGateway.class);
+        when(gateway.<PlanComposer.AiDraft>execute(any())).thenReturn(AiExecutionResult.unavailable());
+
+        new PlanAdvisor(gateway).draft(new User(), "session", "en", goal, BRAND_NEW, candidates, TODAY);
+
+        ArgumentCaptor<AiGateway.AiCall<PlanComposer.AiDraft>> sent = ArgumentCaptor.captor();
+        verify(gateway).execute(sent.capture());
+        assertThat(sent.getValue().userPrompt()).contains(prefix + "[EMAIL]").doesNotContain("private");
     }
 
     @Test

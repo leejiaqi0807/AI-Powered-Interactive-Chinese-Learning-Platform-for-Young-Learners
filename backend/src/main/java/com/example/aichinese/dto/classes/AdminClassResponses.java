@@ -37,8 +37,8 @@ public final class AdminClassResponses {
         }
     }
 
-    /** One lesson on the class page; {@code hasUnpublishedChanges}: a published lesson with saved, unpublished edits. */
-    public record LessonRow(Long id, String title, ContentStatus status, boolean hasUnpublishedChanges) {
+    /** The version also identifies edits that leave the lesson's title and publication status unchanged. */
+    public record LessonRow(Long id, String title, ContentStatus status, boolean hasUnpublishedChanges, LocalDateTime updatedAt) {
     }
 
     /** A unit of the class, with its lessons in order (archived ones included). */

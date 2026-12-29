@@ -54,6 +54,9 @@ import com.example.aichinese.entity.enums.QuizQuestionType;
 import com.example.aichinese.entity.enums.SupportRequestStatus;
 import com.example.aichinese.entity.enums.SupportRequesterRole;
 import com.example.aichinese.entity.enums.SupportTopic;
+import com.example.aichinese.repository.AuditLogRepository.AddressRelease;
+import com.example.aichinese.repository.AuditLogRepository.ConfirmedAddress;
+import com.example.aichinese.repository.LearningPlanRepository.XiaomeiPlanGoal;
 
 /**
  * Request and response DTOs carrying credentials, tokens, or personal free text keep them out of {@code toString()}
@@ -62,6 +65,15 @@ import com.example.aichinese.entity.enums.SupportTopic;
 class DtoToStringRedactionTests {
 
     private static final LocalDateTime AT = LocalDateTime.of(2026, 11, 22, 9, 30);
+
+    @Test
+    void accountHistoryAndConversationProjectionsKeepPersonalTextOutOfDiagnostics() {
+        String email = "jane@example.com";
+        var goal = new XiaomeiPlanGoal("Visit Jane", PlanReason.TRAVEL, "Family", "TRAVEL", "Meet friends");
+
+        assertThat(List.of(new ConfirmedAddress(email, AT), new AddressRelease(email, AT), goal))
+                .allSatisfy(row -> assertThat(row.toString()).doesNotContain(email, "Jane", "Family", "Meet friends"));
+    }
 
     @Test
     void supportDetailAndSummaryHideRequesterIdentitySubjectAndAttachmentFilename() {

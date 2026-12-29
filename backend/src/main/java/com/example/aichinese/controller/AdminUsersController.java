@@ -99,9 +99,10 @@ public class AdminUsersController {
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @Valid @RequestBody AdminInviteRequest request,
             @RequestParam(required = false) UUID operationId,
-            @RequestParam(required = false) Instant expectedSentAt) {
+            @RequestParam(required = false) Instant expectedSentAt,
+            @RequestParam(defaultValue = "false") boolean renewExpired) {
         return ApiResponse.success("Invitation requested.",
-                adminInviteService.invite(currentUser, request.email(), operationId, expectedSentAt));
+                adminInviteService.invite(currentUser, request.email(), operationId, expectedSentAt, renewExpired));
     }
 
     /** "Cancel invite": the invite's link stops working until the cancel is undone. */

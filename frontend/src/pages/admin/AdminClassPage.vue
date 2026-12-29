@@ -402,7 +402,9 @@ function detailsSnapshotOf(current: AdminClassPage): string {
 /** Details typed but not saved, compared as the server stores them: trimmed, an empty description is none. */
 const detailsSnapshot = computed(() => JSON.stringify(detailsPayload.value))
 const savedDetailsSnapshot = computed(() => (page.value ? detailsSnapshotOf(page.value) : null))
-const detailsDirty = computed(() => page.value !== null && detailsSnapshot.value !== savedDetailsSnapshot.value)
+const detailsDirty = computed(
+  () => page.value !== null && (detailsSave.unconfirmed.value || detailsSnapshot.value !== savedDetailsSnapshot.value),
+)
 const pendingTitle = computed(() => detailsPayload.value.title || page.value?.title || '')
 const archiveMessage = computed(() => {
   const message = t('adminClasses.archive.message')
@@ -425,7 +427,10 @@ watch(page, (current, previous) => {
   if (!current || current === detailsBase) return
   // A late readback after an unconfirmed edit can change what the open dialog would act on.
   if (dialog.value && previous?.id === current.id && previous.updatedAt !== current.updatedAt) requireClassReview()
-  if (previous?.id !== current.id || detailsSnapshot.value === detailsSnapshotOf(previous)) {
+  if (
+    previous?.id !== current.id ||
+    (!detailsSave.unconfirmed.value && detailsSnapshot.value === detailsSnapshotOf(previous))
+  ) {
     fillDetails(current)
   }
 })

@@ -1143,7 +1143,9 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authPost(PLAN + "/skip", token).param("basePlanId", Long.toString(id)))
                 .andExpect(status().isOk());
         mockMvc.perform(api.jsonPost(PLAN, token, request)).andExpect(status().isConflict());
-        mockMvc.perform(api.authGet(PLAN + "?includeDraft=true", token)).andExpect(jsonPath("$.data").doesNotExist());
+        mockMvc.perform(api.authGet(PLAN + "?includeDraft=true", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").doesNotExist());
     }
 
     @Test

@@ -55,10 +55,13 @@ class HomeAndDashboardIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.nextClass.classId").value(course.classId()))
                 .andExpect(jsonPath("$.data.nextClass.lessonId").value(course.lessonId()));
         mockMvc.perform(api.authGet(home, api.registerStudent(uniqueEmail("home-other"))))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.nextClass").doesNotExist());
         mockMvc.perform(api.authPost("/api/v1/students/classes/" + course.classId() + "/leave", token))
                 .andExpect(status().isOk());
-        mockMvc.perform(api.authGet(home, token)).andExpect(jsonPath("$.data.nextClass").doesNotExist());
+        mockMvc.perform(api.authGet(home, token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.nextClass").doesNotExist());
         api.join(token, course.classId());
         mockMvc.perform(api.authPost("/api/v1/admin/lessons/" + course.lessonId() + "/archive", admin))
                 .andExpect(status().isOk());

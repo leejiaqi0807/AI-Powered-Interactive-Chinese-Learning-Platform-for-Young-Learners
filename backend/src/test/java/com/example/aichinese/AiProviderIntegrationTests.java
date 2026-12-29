@@ -6,9 +6,8 @@ import static com.example.aichinese.support.LearningApiTestClient.TRAVEL_GOAL;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueSuffix;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
-import static org.hamcrest.Matchers.everyItem;
-import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
@@ -209,7 +208,9 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.items[0].sessionId").doesNotExist());
         mockMvc.perform(api.authDelete(path, token).param("latestAnswerId", Long.toString(firstId)))
                 .andExpect(status().isConflict());
-        mockMvc.perform(api.authGet(path, token)).andExpect(jsonPath("$.data.items[*].reported", everyItem(is(false))));
+        mockMvc.perform(api.authGet(path, token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[*].reported", contains(false, false)));
         Long reportId = api.report(token, Map.of("featureKey", "CHAT_TUTOR", "reasonCategory", "OTHER",
                 "chatMessageId", firstId));
         // After a reload the answer still says so, and sending it again adds nothing.

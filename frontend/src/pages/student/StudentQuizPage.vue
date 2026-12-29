@@ -113,7 +113,7 @@ import AppToast from '@/components/common/AppToast.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import FocusTopBar from '@/components/layout/FocusTopBar.vue'
-import { notifyDataChanged } from '@/composables/dataChanges'
+import { notifyDataChanged, onDataChange } from '@/composables/dataChanges'
 import { usePageActive, usePageNavigation, usePageRedirect } from '@/composables/usePageNavigation'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRequestFailure, type RequestFailure } from '@/composables/useResource'
@@ -429,6 +429,28 @@ function openRequestedAttempt(): void {
 }
 
 watch([requestedId, requestedKind], openRequestedAttempt, { immediate: true })
+
+// A score stays open while another tab can improve the best score, complete activities or leave the class.
+// Only re-read submitted attempts. Never start a quiz or replace an answer draft on a background update.
+onDataChange(['study', 'resume'], async () => {
+  if (requestedKind.value !== 'result' || opening.value || activeSession.value || account !== getAuthSessionVersion())
+    return
+  const shown = result.value
+  if (!shown) return openRequestedAttempt()
+  const version = ++viewVersion
+  try {
+    const updated = await studentClassesApi.quizResult(shown.attemptId)
+    if (!ownsView(version)) return
+    verifyQuizAttempt(updated, shown)
+    actionFailure.value = null
+    attempt.value = { ...updated, newBadges: shown.newBadges }
+    void readLesson(updated.quiz.lessonId, true)
+  } catch (reason) {
+    if (!ownsView(version)) return
+    if (lessonAccessRefused(apiErrorStatus(reason))) closeAttempt()
+    actionFailure.value = { reason, fallback: () => t('classPlayer.quiz.loadErrorTitle') }
+  }
+})
 
 // A saved score names its quiz and attempt. A retake opens at the quiz address without the old attempt.
 usePageRedirect(() => {

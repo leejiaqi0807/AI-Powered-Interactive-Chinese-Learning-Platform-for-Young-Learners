@@ -48,6 +48,10 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
 
     /** An address its account proved to be its own by opening a mailed link. */
     record ConfirmedAddress(String email, LocalDateTime since) {
+        @Override
+        public String toString() {
+            return "ConfirmedAddress[since=" + since + "]";
+        }
     }
 
     String CONFIRMED_ADDRESSES = """
@@ -70,6 +74,10 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
     List<ConfirmedAddress> findConfirmedAddresses(@Param("userId") Long userId);
 
     record AddressRelease(String email, LocalDateTime at) {
+        @Override
+        public String toString() {
+            return "AddressRelease[at=" + at + "]";
+        }
     }
 
     /**

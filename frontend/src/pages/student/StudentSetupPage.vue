@@ -848,9 +848,17 @@ async function followLatestPlan(): Promise<void> {
   }
   editDraft.value = null
   showDraft(waiting)
-  if (edited && !sameGoal(edited, draft.value)) {
+  // This dialog only edits the goal choices, free text and date. Carry those over the latest
+  // draft so saving here cannot silently undo its reason, daily time or focus.
+  const changes = edited && {
+    ...draft.value,
+    goals: edited.goals,
+    goalText: edited.goalText,
+    deadline: edited.deadline,
+  }
+  if (changes && !sameGoal(changes, draft.value)) {
     replaced.value = true
-    openGoalEditor(edited)
+    openGoalEditor(changes)
     return
   }
   showToast(t('plan.page.planReloaded'))

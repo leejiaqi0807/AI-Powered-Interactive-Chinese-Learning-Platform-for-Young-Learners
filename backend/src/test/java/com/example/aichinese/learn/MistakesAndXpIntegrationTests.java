@@ -411,6 +411,7 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.bonusXp").value(5))
                 .andExpect(jsonPath("$.data.rankUp.rank").value(2));
         mockMvc.perform(api.jsonPut("/api/v1/students/daily-goal", token, Map.of("dailyGoalXp", 20)))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.rankUp").doesNotExist());
     }
 

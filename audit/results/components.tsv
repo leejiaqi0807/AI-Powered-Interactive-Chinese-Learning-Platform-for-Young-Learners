@@ -1,0 +1,202 @@
+vue	template controls	direct parents
+App.vue	1	main.ts
+components/account/AccountDeleteDialog.vue	5	pages/shared/AccountSettingsPage.vue
+components/account/AccountEmailChangeDialog.vue	5	pages/shared/AccountSettingsPage.vue
+components/account/AccountPasswordCard.vue	6	pages/shared/AccountSettingsPage.vue
+components/admin/AdminAiFeatureCard.vue	9	pages/admin/AdminAiProvidersPage.vue
+components/admin/AdminAiTabs.vue	0	pages/admin/AdminAiProvidersPage.vue, pages/admin/AdminAiReportsPage.vue, pages/admin/AdminAiSettingsPage.vue, pages/admin/AdminAiUsagePage.vue
+components/admin/AdminAuditEntryDrawer.vue	1	pages/admin/AdminAuditLogPage.vue
+components/admin/AdminClassUnits.vue	10	pages/admin/AdminClassPage.vue
+components/admin/AdminContentTabs.vue	0	pages/admin/AdminClassesPage.vue, pages/admin/AdminLearningPathPage.vue, pages/admin/AdminPracticeLibraryPage.vue
+components/admin/AdminHintRules.vue	5	pages/admin/AdminAiSettingsPage.vue
+components/admin/AdminInviteDialog.vue	4	pages/admin/AdminUsersPage.vue
+components/admin/AdminPendingInvitesStrip.vue	2	pages/admin/AdminUsersPage.vue
+components/admin/AdminSearchField.vue	1	pages/admin/AdminAuditLogPage.vue, pages/admin/AdminClassesPage.vue, pages/admin/AdminLearningPathPage.vue, pages/admin/AdminPracticeLibraryPage.vue, pages/admin/AdminUsersPage.vue
+components/admin/AdminShares.vue	0	pages/admin/AdminAiUsagePage.vue, pages/admin/AdminAnalyticsPage.vue
+components/admin/AdminUserDetailPanel.vue	4	pages/admin/AdminUsersPage.vue
+components/admin/DeactivateUserDialog.vue	3	pages/admin/AdminUsersPage.vue
+components/admin/TrendChart.vue	0	pages/admin/AdminAnalyticsPage.vue
+components/ai/AiAskTab.vue	10	pages/student/StudentAiHelperPage.vue
+components/ai/AiChatHistory.vue	3	components/ai/AiAskTab.vue
+components/ai/AiCheckScore.vue	1	components/ai/AiPracticeCheckHistory.vue, components/ai/AiVoiceResult.vue
+components/ai/AiChoiceQuestions.vue	2	components/ai/AiGeneratorTab.vue, components/ai/AiStoryResult.vue
+components/ai/AiGeneratorTab.vue	5	pages/student/StudentAiHelperPage.vue
+components/ai/AiMemoryNotes.vue	1	components/ai/AiTalkSummary.vue, components/ai/AiTalkTab.vue
+components/ai/AiMyReports.vue	2	pages/student/StudentAiHelperPage.vue
+components/ai/AiNotice.vue	1	components/ai/AiAskTab.vue, components/ai/AiGeneratorTab.vue, components/ai/AiTalkSummary.vue, components/ai/AiTalkTab.vue, components/ai/AiVoiceResult.vue, components/ai/AiVoiceTab.vue
+components/ai/AiPracticeCheckHistory.vue	5	components/ai/AiVoiceTab.vue
+components/ai/AiQuizHint.vue	1	components/ai/AiChoiceQuestions.vue
+components/ai/AiReportDialog.vue	5	components/ai/AiAskTab.vue, components/ai/AiGeneratorTab.vue, components/ai/AiTalkTab.vue, components/ai/AiVoiceTab.vue, components/learning/HintPanel.vue, components/plan/PlanReportLink.vue
+components/ai/AiResponsibleAiDrawer.vue	0	components/ai/AiNotice.vue
+components/ai/AiResultLabel.vue	0	components/ai/AiAskTab.vue, components/ai/AiChatHistory.vue, components/ai/AiGeneratorTab.vue, components/ai/AiTalkSummary.vue, components/ai/AiTalkTab.vue, components/ai/AiVoiceResult.vue
+components/ai/AiStoryResult.vue	4	components/ai/AiGeneratorTab.vue
+components/ai/AiTalkSummary.vue	4	components/ai/AiTalkTab.vue
+components/ai/AiTalkTab.vue	18	pages/student/StudentAiHelperPage.vue
+components/ai/AiToneDiagram.vue	0	components/ai/AiCheckScore.vue
+components/ai/AiVoiceResult.vue	2	components/ai/AiVoiceTab.vue
+components/ai/AiVoiceTab.vue	10	pages/student/StudentAiHelperPage.vue
+components/ai/XiaomeiAvatar.vue	0	components/ai/AiTalkSummary.vue, components/ai/AiTalkTab.vue, components/ai/XiaomeiLiveVideo.vue
+components/ai/XiaomeiLiveVideo.vue	0	components/ai/AiTalkTab.vue
+components/classes/ClassAvatar.vue	0	components/classes/ClassCatalogueCard.vue, components/classes/ClassPageHeader.vue, pages/public/PublicClassDetailPage.vue, pages/student/StudentClassesPage.vue
+components/classes/ClassCatalogueCard.vue	1	pages/public/PublicClassesPage.vue, pages/student/StudentFindClassesPage.vue
+components/classes/ClassCatalogueList.vue	1	pages/public/PublicClassesPage.vue, pages/student/StudentFindClassesPage.vue
+components/classes/ClassFlashcards.vue	4	pages/student/StudentClassActivityPage.vue
+components/classes/ClassLoadError.vue	5	pages/admin/AdminClassPage.vue, pages/admin/AdminLessonEditorPage.vue, pages/public/PublicClassDetailPage.vue, pages/student/StudentClassActivityPage.vue, pages/student/StudentClassLessonPage.vue, pages/student/StudentClassPage.vue, pages/student/StudentQuizAttemptPage.vue, pages/student/StudentQuizPage.vue
+components/classes/ClassMatching.vue	4	pages/student/StudentClassActivityPage.vue
+components/classes/ClassPageHeader.vue	0	pages/student/StudentClassLessonPage.vue, pages/student/StudentClassPage.vue
+components/classes/ClassTracing.vue	2	pages/student/StudentClassActivityPage.vue
+components/classes/KeyPhraseCards.vue	1	components/classes/admin/LessonPreviewPanel.vue, pages/student/StudentClassLessonPage.vue
+components/classes/LessonQuizResults.vue	3	pages/student/StudentClassLessonPage.vue
+components/classes/LessonVideo.vue	9	components/classes/admin/LessonPreviewPanel.vue, pages/student/StudentClassLessonPage.vue
+components/classes/QuizAttemptStage.vue	8	pages/student/StudentQuizPage.vue
+components/classes/QuizResultStage.vue	2	pages/student/StudentQuizPage.vue
+components/classes/QuizReview.vue	2	components/classes/QuizResultStage.vue, pages/student/StudentQuizAttemptPage.vue
+components/classes/ReportProblemDialog.vue	5	pages/student/StudentClassLessonPage.vue
+components/classes/StudentClassesTabs.vue	0	pages/student/StudentClassesPage.vue, pages/student/StudentFindClassesPage.vue
+components/classes/admin/AdminQuizDraftPanel.vue	4	components/classes/admin/LessonQuizPanel.vue
+components/classes/admin/ClassDetailsFields.vue	4	pages/admin/AdminClassPage.vue, pages/admin/AdminClassesPage.vue
+components/classes/admin/LessonActivitiesPanel.vue	1	pages/admin/AdminLessonEditorPage.vue
+components/classes/admin/LessonActivityDrawer.vue	7	components/classes/admin/LessonActivitiesPanel.vue
+components/classes/admin/LessonContentPanel.vue	7	pages/admin/AdminLessonEditorPage.vue
+components/classes/admin/LessonPreviewPanel.vue	2	pages/admin/AdminLessonEditorPage.vue
+components/classes/admin/LessonQuestionDrawer.vue	14	components/classes/admin/LessonQuizPanel.vue
+components/classes/admin/LessonQuizPanel.vue	9	pages/admin/AdminLessonEditorPage.vue
+components/common/AppBreadcrumb.vue	1	components/classes/ClassPageHeader.vue, components/public/LegalDocument.vue, pages/admin/AdminClassPage.vue, pages/admin/AdminLessonEditorPage.vue, pages/public/PublicClassDetailPage.vue, pages/student/StudentQuizAttemptPage.vue
+components/common/AppOverlay.vue	2	components/account/AccountDeleteDialog.vue, components/account/AccountEmailChangeDialog.vue, components/admin/AdminAuditEntryDrawer.vue, components/admin/AdminClassUnits.vue, components/admin/AdminInviteDialog.vue, components/admin/DeactivateUserDialog.vue, components/ai/AiChatHistory.vue, components/ai/AiPracticeCheckHistory.vue, components/ai/AiReportDialog.vue, components/ai/AiResponsibleAiDrawer.vue, components/classes/ReportProblemDialog.vue, components/classes/admin/LessonActivityDrawer.vue, components/classes/admin/LessonQuestionDrawer.vue, components/common/ConfirmDialog.vue, components/learn/GuidebookDrawer.vue, components/learn/RankUpDialog.vue, components/learn/SayStep.vue, components/learn/StreakCalendar.vue, components/learn/admin/LevelCheckQuestionDrawer.vue, components/learn/admin/PracticeSetDetails.vue, components/learn/admin/PracticeSetEditor.vue, components/learn/admin/UnitDetail.vue, components/plan/GoalDatePicker.vue, layouts/DashboardLayout.vue, pages/admin/AdminClassPage.vue, pages/admin/AdminClassesPage.vue, pages/admin/AdminLessonEditorPage.vue, pages/student/StudentPlanPage.vue, pages/student/StudentProgressPage.vue, pages/student/StudentSetupPage.vue
+components/common/AppToast.vue	1	App.vue, components/classes/ClassMatching.vue, components/learning/HintPanel.vue, pages/admin/AdminAiProvidersPage.vue, pages/admin/AdminAiReportsPage.vue, pages/admin/AdminAiSettingsPage.vue, pages/admin/AdminAiUsagePage.vue, pages/admin/AdminAnalyticsPage.vue, pages/admin/AdminAuditLogPage.vue, pages/admin/AdminClassPage.vue, pages/admin/AdminClassesPage.vue, pages/admin/AdminLearningPathPage.vue, pages/admin/AdminLessonEditorPage.vue, pages/admin/AdminPracticeLibraryPage.vue, pages/admin/AdminSupportPage.vue, pages/admin/AdminUsersPage.vue, pages/public/ForgotPasswordPage.vue, pages/public/HelpPage.vue, pages/public/LandingPage.vue, pages/shared/AccountSettingsPage.vue, pages/shared/NotificationsPage.vue, pages/student/StudentAiHelperPage.vue, pages/student/StudentClassActivityPage.vue, pages/student/StudentClassLessonPage.vue, pages/student/StudentClassesPage.vue, pages/student/StudentHomePage.vue, pages/student/StudentLearnPage.vue, pages/student/StudentLessonPlayerPage.vue, pages/student/StudentLevelCheckPage.vue, pages/student/StudentPlanPage.vue, pages/student/StudentQuizPage.vue, pages/student/StudentRevisionSessionPage.vue, pages/student/StudentSetupPage.vue, pages/student/StudentSupportPage.vue
+components/common/ConfirmDialog.vue	2	components/ai/AiChatHistory.vue, components/ai/AiTalkTab.vue, components/ai/AiVoiceTab.vue, components/classes/admin/LessonContentPanel.vue, components/learn/admin/LevelCheckQuestionDrawer.vue, components/learn/admin/PracticeSetEditor.vue, components/learn/admin/UnitDetail.vue, components/learn/practice/PracticeTypeView.vue, pages/admin/AdminAiProvidersPage.vue, pages/admin/AdminAiReportsPage.vue, pages/admin/AdminAiSettingsPage.vue, pages/admin/AdminClassPage.vue, pages/admin/AdminClassesPage.vue, pages/admin/AdminLessonEditorPage.vue, pages/admin/AdminSupportPage.vue, pages/public/HelpPage.vue, pages/shared/AccountSettingsPage.vue, pages/student/StudentAiHelperPage.vue, pages/student/StudentClassPage.vue, pages/student/StudentLessonPlayerPage.vue, pages/student/StudentLevelCheckPage.vue, pages/student/StudentPlanPage.vue, pages/student/StudentQuizPage.vue, pages/student/StudentRevisionSessionPage.vue, pages/student/StudentSetupPage.vue, pages/student/StudentSupportPage.vue
+components/common/DataNotice.vue	1	components/admin/AdminAiFeatureCard.vue, components/admin/AdminAuditEntryDrawer.vue, components/admin/AdminHintRules.vue, components/admin/AdminPendingInvitesStrip.vue, components/classes/ClassCatalogueList.vue, components/classes/LessonQuizResults.vue, components/classes/QuizAttemptStage.vue, components/classes/QuizResultStage.vue, components/classes/admin/AdminQuizDraftPanel.vue, components/learn/LearnPathRail.vue, components/learn/ProgressAnswers.vue, components/learn/practice/PracticeTypeView.vue, components/plan/PlanProgressCard.vue, pages/admin/AdminAiProvidersPage.vue, pages/admin/AdminAiReportsPage.vue, pages/admin/AdminAiSettingsPage.vue, pages/admin/AdminAiUsagePage.vue, pages/admin/AdminAnalyticsPage.vue, pages/admin/AdminAuditLogPage.vue, pages/admin/AdminClassPage.vue, pages/admin/AdminClassesPage.vue, pages/admin/AdminDashboardPage.vue, pages/admin/AdminLearningPathPage.vue, pages/admin/AdminLessonEditorPage.vue, pages/admin/AdminPracticeLibraryPage.vue, pages/admin/AdminSupportPage.vue, pages/shared/NotificationsPage.vue, pages/student/StudentAiHelperPage.vue, pages/student/StudentClassActivityPage.vue, pages/student/StudentClassLessonPage.vue, pages/student/StudentClassPage.vue, pages/student/StudentClassesPage.vue, pages/student/StudentFindClassesPage.vue, pages/student/StudentHomePage.vue, pages/student/StudentLearnPage.vue, pages/student/StudentPlanPage.vue, pages/student/StudentPracticePage.vue, pages/student/StudentProgressPage.vue, pages/student/StudentQuizAttemptPage.vue, pages/student/StudentSetupPage.vue, pages/student/StudentSupportPage.vue
+components/common/EmailPausedNotice.vue	1	components/admin/AdminInviteDialog.vue, pages/admin/AdminSupportPage.vue, pages/admin/AdminUsersPage.vue, pages/public/ForgotPasswordPage.vue
+components/common/FileField.vue	1	components/ai/AiVoiceTab.vue, components/classes/admin/LessonContentPanel.vue, pages/student/StudentSupportPage.vue
+components/common/FilterChips.vue	1	components/ai/AiGeneratorTab.vue, components/ai/AiTalkTab.vue, components/ai/AiVoiceTab.vue, components/classes/ClassCatalogueList.vue, components/learn/HintSettingsCard.vue, components/learn/practice/PracticeRevisionPanel.vue, components/plan/PlanDailyGoal.vue, pages/admin/AdminSupportPage.vue, pages/shared/AccountSettingsPage.vue, pages/shared/NotificationsPage.vue, pages/student/StudentHomePage.vue
+components/common/IconGlyph.vue	0	App.vue, components/account/AccountDeleteDialog.vue, components/account/AccountEmailChangeDialog.vue, components/account/AccountPasswordCard.vue, components/admin/AdminAuditEntryDrawer.vue, components/admin/AdminClassUnits.vue, components/admin/AdminInviteDialog.vue, components/admin/AdminPendingInvitesStrip.vue, components/admin/AdminSearchField.vue, components/admin/AdminUserDetailPanel.vue, components/admin/DeactivateUserDialog.vue, components/ai/AiAskTab.vue, components/ai/AiChatHistory.vue, components/ai/AiChoiceQuestions.vue, components/ai/AiGeneratorTab.vue, components/ai/AiNotice.vue, components/ai/AiPracticeCheckHistory.vue, components/ai/AiQuizHint.vue, components/ai/AiReportDialog.vue, components/ai/AiResponsibleAiDrawer.vue, components/ai/AiResultLabel.vue, components/ai/AiStoryResult.vue, components/ai/AiTalkSummary.vue, components/ai/AiTalkTab.vue, components/ai/AiVoiceResult.vue, components/ai/AiVoiceTab.vue, components/classes/ClassCatalogueCard.vue, components/classes/ClassFlashcards.vue, components/classes/ClassMatching.vue, components/classes/ClassTracing.vue, components/classes/KeyPhraseCards.vue, components/classes/LessonQuizResults.vue, components/classes/LessonVideo.vue, components/classes/QuizAttemptStage.vue, components/classes/QuizReview.vue, components/classes/ReportProblemDialog.vue, components/classes/admin/AdminQuizDraftPanel.vue, components/classes/admin/LessonActivitiesPanel.vue, components/classes/admin/LessonActivityDrawer.vue, components/classes/admin/LessonContentPanel.vue, components/classes/admin/LessonPreviewPanel.vue, components/classes/admin/LessonQuestionDrawer.vue, components/classes/admin/LessonQuizPanel.vue, components/common/AppOverlay.vue, components/common/AppToast.vue, components/common/DataNotice.vue, components/common/EmailPausedNotice.vue, components/common/FileField.vue, components/common/PaginationBar.vue, components/common/PasswordInput.vue, components/common/RouteTabs.vue, components/common/SegmentedControl.vue, components/common/StatePanel.vue, components/common/StatusPill.vue, components/home/HomeNextTile.vue, components/layout/DashboardSidebar.vue, components/layout/DashboardTopbar.vue, components/layout/FocusTopBar.vue, components/layout/PublicTopNav.vue, components/learn/CheckBar.vue, components/learn/DailyGoalMeter.vue, components/learn/LearnLevelMap.vue, components/learn/LearnUnitBanner.vue, components/learn/ListenButtons.vue, components/learn/NewBadges.vue, components/learn/QuestionStage.vue, components/learn/RankUpDialog.vue, components/learn/SayStep.vue, components/learn/StreakCalendar.vue, components/learn/admin/LevelCheckQuestionDrawer.vue, components/learn/admin/ListeningQuestionCard.vue, components/learn/admin/PracticeSetDetails.vue, components/learn/admin/PracticeSetEditor.vue, components/learn/admin/UnitDetail.vue, components/learn/practice/AnswerPlayer.vue, components/learn/practice/FlashcardsPlayer.vue, components/learn/practice/MatchingPlayer.vue, components/learn/practice/PracticeFeedback.vue, components/learn/practice/PracticeRevisionPanel.vue, components/learn/practice/PracticeSetList.vue, components/learn/practice/PracticeTypeView.vue, components/learn/practice/SetDoneCard.vue, components/learn/practice/TracingPlayer.vue, components/learning/HintPanel.vue, components/plan/GoalDatePicker.vue, components/plan/GoalForm.vue, components/plan/LevelCheckRunner.vue, components/plan/PlanChoiceGrid.vue, components/plan/PlanOutcomes.vue, components/plan/PlanPath.vue, components/plan/PlanProgressCard.vue, components/plan/PlanReportLink.vue, components/plan/PlanResult.vue, components/plan/PlanSetupLevel.vue, components/plan/PlanSetupPath.vue, components/public/AuthRegisterForm.vue, components/public/AuthSignInForm.vue, components/public/LandingPostcard.vue, components/public/LandingSpecimen.vue, components/public/LegalDocument.vue, components/public/RecoveryHeading.vue, pages/admin/AdminAiProvidersPage.vue, pages/admin/AdminAiReportsPage.vue, pages/admin/AdminAiSettingsPage.vue, pages/admin/AdminAiUsagePage.vue, pages/admin/AdminAnalyticsPage.vue, pages/admin/AdminAuditLogPage.vue, pages/admin/AdminClassPage.vue, pages/admin/AdminClassesPage.vue, pages/admin/AdminDashboardPage.vue, pages/admin/AdminLearningPathPage.vue, pages/admin/AdminLessonEditorPage.vue, pages/admin/AdminPracticeLibraryPage.vue, pages/admin/AdminSupportPage.vue, pages/admin/AdminUsersPage.vue, pages/public/AuthPage.vue, pages/public/ConfirmEmailPage.vue, pages/public/ForgotPasswordPage.vue, pages/public/HelpPage.vue, pages/public/LandingPage.vue, pages/public/PublicClassDetailPage.vue, pages/public/ResetPasswordPage.vue, pages/public/SafetyPage.vue, pages/shared/AccountSettingsPage.vue, pages/shared/NotificationsPage.vue, pages/student/StudentAiHelperPage.vue, pages/student/StudentClassActivityPage.vue, pages/student/StudentClassLessonPage.vue, pages/student/StudentClassPage.vue, pages/student/StudentClassesPage.vue, pages/student/StudentFindClassesPage.vue, pages/student/StudentHomePage.vue, pages/student/StudentLearnPage.vue, pages/student/StudentLessonPlayerPage.vue, pages/student/StudentLevelCheckPage.vue, pages/student/StudentPlanPage.vue, pages/student/StudentProgressPage.vue, pages/student/StudentRevisionSessionPage.vue, pages/student/StudentSetupPage.vue, pages/student/StudentSupportPage.vue, pages/system/SystemStatusPage.vue
+components/common/LanguageSwitcher.vue	1	components/layout/DashboardTopbar.vue, components/layout/PublicTopNav.vue, components/public/AuthShell.vue, pages/system/SystemStatusPage.vue
+components/common/PaginationBar.vue	2	components/ai/AiChatHistory.vue, components/ai/AiMyReports.vue, components/ai/AiPracticeCheckHistory.vue, components/classes/ClassCatalogueList.vue, components/classes/LessonQuizResults.vue, components/learn/practice/PracticeRevisionPanel.vue, pages/admin/AdminAiReportsPage.vue, pages/admin/AdminAiUsagePage.vue, pages/admin/AdminAuditLogPage.vue, pages/admin/AdminClassesPage.vue, pages/admin/AdminLearningPathPage.vue, pages/admin/AdminPracticeLibraryPage.vue, pages/admin/AdminSupportPage.vue, pages/admin/AdminUsersPage.vue, pages/shared/NotificationsPage.vue, pages/student/StudentSupportPage.vue
+components/common/PasswordInput.vue	2	components/account/AccountEmailChangeDialog.vue, components/admin/AdminAiFeatureCard.vue, components/public/AuthRegisterForm.vue, components/public/AuthSignInForm.vue, pages/public/ResetPasswordPage.vue
+components/common/PortraitAvatar.vue	0	components/admin/AdminUserDetailPanel.vue, components/classes/ClassAvatar.vue, components/layout/DashboardTopbar.vue, pages/admin/AdminUsersPage.vue
+components/common/ProgressBar.vue	0	components/layout/DashboardSidebar.vue, components/layout/FocusTopBar.vue, components/learn/DailyGoalMeter.vue, components/plan/PlanProgressCard.vue, pages/student/StudentClassesPage.vue, pages/student/StudentHomePage.vue, pages/student/StudentPlanPage.vue, pages/student/StudentProgressPage.vue, pages/student/StudentQuizAttemptPage.vue
+components/common/ResourcePanel.vue	0	components/admin/AdminHintRules.vue, components/learn/GuidebookDrawer.vue, components/learn/admin/LevelCheckQuestionDrawer.vue, components/learn/admin/UnitDetail.vue, components/learn/practice/PracticeRevisionPanel.vue, components/learn/practice/PracticeTypeView.vue, pages/admin/AdminAiProvidersPage.vue, pages/admin/AdminAiReportsPage.vue, pages/admin/AdminAiSettingsPage.vue, pages/admin/AdminAiUsagePage.vue, pages/admin/AdminAuditLogPage.vue, pages/admin/AdminClassesPage.vue, pages/admin/AdminLearningPathPage.vue, pages/admin/AdminPracticeLibraryPage.vue, pages/admin/AdminSupportPage.vue, pages/student/StudentLevelCheckPage.vue, pages/student/StudentPlanPage.vue, pages/student/StudentRevisionSessionPage.vue, pages/student/StudentSupportPage.vue
+components/common/RouteTabs.vue	1	components/admin/AdminAiTabs.vue, components/admin/AdminContentTabs.vue, components/classes/StudentClassesTabs.vue, pages/admin/AdminClassPage.vue, pages/admin/AdminLessonEditorPage.vue, pages/admin/AdminUsersPage.vue, pages/student/StudentAiHelperPage.vue, pages/student/StudentPracticePage.vue
+components/common/SegmentedControl.vue	1	components/ai/AiVoiceTab.vue, pages/admin/AdminAnalyticsPage.vue
+components/common/StatePanel.vue	1	App.vue, components/admin/AdminAuditEntryDrawer.vue, components/admin/AdminClassUnits.vue, components/admin/AdminUserDetailPanel.vue, components/ai/AiAskTab.vue, components/ai/AiChatHistory.vue, components/ai/AiGeneratorTab.vue, components/ai/AiMyReports.vue, components/ai/AiPracticeCheckHistory.vue, components/classes/ClassCatalogueList.vue, components/classes/ClassLoadError.vue, components/classes/admin/LessonPreviewPanel.vue, components/classes/admin/LessonQuizPanel.vue, components/common/ResourcePanel.vue, components/learn/GuidebookDrawer.vue, components/learn/admin/PracticeSetDetails.vue, components/learn/practice/PracticeRevisionPanel.vue, components/learn/practice/PracticeTypeView.vue, components/plan/LevelCheckRunner.vue, components/plan/PlanProgressCard.vue, pages/admin/AdminAiReportsPage.vue, pages/admin/AdminAiUsagePage.vue, pages/admin/AdminAnalyticsPage.vue, pages/admin/AdminAuditLogPage.vue, pages/admin/AdminClassPage.vue, pages/admin/AdminClassesPage.vue, pages/admin/AdminDashboardPage.vue, pages/admin/AdminLearningPathPage.vue, pages/admin/AdminLessonEditorPage.vue, pages/admin/AdminPracticeLibraryPage.vue, pages/admin/AdminSupportPage.vue, pages/admin/AdminUsersPage.vue, pages/public/PublicClassDetailPage.vue, pages/shared/AccountSettingsPage.vue, pages/shared/NotificationsPage.vue, pages/student/StudentClassActivityPage.vue, pages/student/StudentClassLessonPage.vue, pages/student/StudentClassPage.vue, pages/student/StudentClassesPage.vue, pages/student/StudentFindClassesPage.vue, pages/student/StudentHomePage.vue, pages/student/StudentLearnPage.vue, pages/student/StudentLessonPlayerPage.vue, pages/student/StudentLevelCheckPage.vue, pages/student/StudentPlanPage.vue, pages/student/StudentProgressPage.vue, pages/student/StudentQuizAttemptPage.vue, pages/student/StudentQuizPage.vue, pages/student/StudentRevisionSessionPage.vue, pages/student/StudentSetupPage.vue
+components/common/StatusPill.vue	0	components/admin/AdminAiFeatureCard.vue, components/admin/AdminClassUnits.vue, components/admin/AdminUserDetailPanel.vue, components/ai/AiMyReports.vue, components/ai/AiPracticeCheckHistory.vue, components/ai/AiTalkTab.vue, components/classes/QuizReview.vue, components/layout/DashboardSidebar.vue, components/learn/admin/PracticeSetDetails.vue, components/learn/practice/PracticeSetList.vue, components/plan/PlanPath.vue, pages/admin/AdminAiReportsPage.vue, pages/admin/AdminAiUsagePage.vue, pages/admin/AdminClassPage.vue, pages/admin/AdminClassesPage.vue, pages/admin/AdminLearningPathPage.vue, pages/admin/AdminLessonEditorPage.vue, pages/admin/AdminPracticeLibraryPage.vue, pages/admin/AdminSupportPage.vue, pages/admin/AdminUsersPage.vue, pages/shared/NotificationsPage.vue, pages/student/StudentClassPage.vue, pages/student/StudentLearnPage.vue, pages/student/StudentSupportPage.vue
+components/home/HomeNextTile.vue	2	pages/student/StudentHomePage.vue
+components/home/HomeSkeleton.vue	0	pages/student/StudentHomePage.vue
+components/home/HomeTimeline.vue	1	pages/student/StudentHomePage.vue
+components/layout/AppBrand.vue	1	components/layout/DashboardSidebar.vue, components/layout/PublicTopNav.vue, components/public/AuthShell.vue, pages/system/SystemStatusPage.vue
+components/layout/DashboardSidebar.vue	2	layouts/DashboardLayout.vue
+components/layout/DashboardTopbar.vue	3	layouts/DashboardLayout.vue
+components/layout/FocusFooter.vue	0	components/classes/ClassFlashcards.vue, components/classes/ClassMatching.vue, components/classes/ClassTracing.vue, components/classes/QuizAttemptStage.vue, components/classes/QuizResultStage.vue, components/learn/CheckBar.vue, pages/student/StudentClassActivityPage.vue, pages/student/StudentLessonPlayerPage.vue, pages/student/StudentLevelCheckPage.vue, pages/student/StudentRevisionSessionPage.vue, pages/student/StudentSetupPage.vue
+components/layout/FocusTopBar.vue	1	pages/student/StudentClassActivityPage.vue, pages/student/StudentLessonPlayerPage.vue, pages/student/StudentLevelCheckPage.vue, pages/student/StudentQuizPage.vue, pages/student/StudentRevisionSessionPage.vue, pages/student/StudentSetupPage.vue
+components/layout/PageHeaderBlock.vue	0	components/public/LegalDocument.vue, pages/admin/AdminClassPage.vue, pages/admin/AdminLessonEditorPage.vue, pages/public/HelpPage.vue, pages/public/PublicClassesPage.vue, pages/student/StudentPlanPage.vue, pages/student/StudentQuizAttemptPage.vue
+components/layout/PublicFooter.vue	1	layouts/PublicLayout.vue
+components/layout/PublicTopNav.vue	3	layouts/PublicLayout.vue
+components/learn/CheckBar.vue	3	components/plan/LevelCheckRunner.vue, pages/student/StudentLessonPlayerPage.vue, pages/student/StudentRevisionSessionPage.vue
+components/learn/DailyGoalMeter.vue	0	components/learn/LearnPathRail.vue, pages/student/StudentPracticePage.vue
+components/learn/DailyReviewLink.vue	1	components/home/HomeNextTile.vue, components/learn/LearnPathRail.vue
+components/learn/GuidebookDrawer.vue	1	pages/student/StudentLearnPage.vue
+components/learn/HintSettingsCard.vue	1	pages/shared/AccountSettingsPage.vue
+components/learn/LearnLevelMap.vue	3	pages/student/StudentLearnPage.vue
+components/learn/LearnMapSkeleton.vue	0	pages/student/StudentLearnPage.vue
+components/learn/LearnPanda.vue	0	components/learn/LearnLevelMap.vue
+components/learn/LearnPathRail.vue	2	pages/student/StudentLearnPage.vue
+components/learn/LearnUnitBanner.vue	1	pages/student/StudentLearnPage.vue
+components/learn/LessonDone.vue	0	pages/student/StudentLessonPlayerPage.vue
+components/learn/ListenButtons.vue	3	components/learn/GuidebookDrawer.vue, components/learn/QuestionStage.vue, components/learn/SayStep.vue, components/learn/practice/FlashcardsPlayer.vue
+components/learn/NewBadges.vue	0	components/classes/QuizResultStage.vue, components/learn/LessonDone.vue, components/learn/practice/SetDoneCard.vue, pages/student/StudentRevisionSessionPage.vue
+components/learn/ProgressAnswers.vue	2	pages/student/StudentProgressPage.vue
+components/learn/QuestionHint.vue	0	pages/student/StudentLessonPlayerPage.vue, pages/student/StudentRevisionSessionPage.vue
+components/learn/QuestionStage.vue	5	components/learn/practice/AnswerPlayer.vue, components/plan/LevelCheckRunner.vue, pages/student/StudentLessonPlayerPage.vue, pages/student/StudentRevisionSessionPage.vue
+components/learn/RankUpDialog.vue	1	components/learn/practice/PracticeTypeView.vue, pages/student/StudentLessonPlayerPage.vue, pages/student/StudentRevisionSessionPage.vue
+components/learn/SayStep.vue	6	pages/student/StudentLessonPlayerPage.vue
+components/learn/StreakCalendar.vue	3	pages/student/StudentProgressPage.vue
+components/learn/admin/LevelCheckQuestionDrawer.vue	17	pages/admin/AdminLearningPathPage.vue
+components/learn/admin/ListeningQuestionCard.vue	9	components/learn/admin/PracticeSetEditor.vue
+components/learn/admin/PracticeSetDetails.vue	1	pages/admin/AdminPracticeLibraryPage.vue
+components/learn/admin/PracticeSetEditor.vue	15	pages/admin/AdminPracticeLibraryPage.vue
+components/learn/admin/TracingSetFields.vue	6	components/learn/admin/PracticeSetEditor.vue
+components/learn/admin/UnitDetail.vue	3	pages/admin/AdminLearningPathPage.vue
+components/learn/practice/AnswerPlayer.vue	5	components/learn/practice/PracticeTypeView.vue
+components/learn/practice/FlashcardsPlayer.vue	6	components/learn/practice/PracticeTypeView.vue
+components/learn/practice/MatchingPlayer.vue	4	components/learn/practice/PracticeTypeView.vue
+components/learn/practice/PracticeFeedback.vue	0	components/learn/practice/MatchingPlayer.vue, components/learn/practice/PracticeVerdict.vue
+components/learn/practice/PracticeHint.vue	0	components/learn/QuestionHint.vue, components/learn/practice/AnswerPlayer.vue, components/learn/practice/MatchingPlayer.vue, components/learn/practice/TracingPlayer.vue
+components/learn/practice/PracticeRevisionPanel.vue	3	pages/student/StudentPracticePage.vue
+components/learn/practice/PracticeSetList.vue	4	components/learn/practice/PracticeTypeView.vue
+components/learn/practice/PracticeTypeView.vue	2	pages/student/StudentPracticePage.vue
+components/learn/practice/PracticeVerdict.vue	0	components/learn/practice/AnswerPlayer.vue
+components/learn/practice/SetDoneCard.vue	3	components/learn/practice/PracticeTypeView.vue
+components/learn/practice/TracingPlayer.vue	3	components/learn/practice/PracticeTypeView.vue
+components/learn/practice/TypingStage.vue	4	components/learn/practice/AnswerPlayer.vue
+components/learning/CjkText.vue	0	components/classes/ClassCatalogueCard.vue, components/classes/ClassFlashcards.vue, components/classes/ClassMatching.vue, components/classes/ClassPageHeader.vue, components/classes/ClassTracing.vue, components/classes/QuizAttemptStage.vue, components/classes/QuizReview.vue, components/classes/admin/LessonActivitiesPanel.vue, components/classes/admin/LessonPreviewPanel.vue, components/classes/admin/LessonQuizPanel.vue, components/learn/CheckBar.vue, components/learn/GuidebookDrawer.vue, components/learn/QuestionStage.vue, components/learn/SayStep.vue, components/learn/admin/UnitDetail.vue, components/learn/practice/PracticeFeedback.vue, components/learn/practice/PracticeRevisionPanel.vue, components/learn/practice/PracticeSetList.vue, components/learn/practice/SetDoneCard.vue, components/learning/HintPanel.vue, components/plan/LevelCheckRunner.vue, pages/admin/AdminLearningPathPage.vue, pages/admin/AdminPracticeLibraryPage.vue, pages/public/PublicClassDetailPage.vue, pages/student/StudentClassActivityPage.vue, pages/student/StudentClassLessonPage.vue, pages/student/StudentClassPage.vue, pages/student/StudentClassesPage.vue
+components/learning/HintPanel.vue	2	components/classes/ClassMatching.vue, components/classes/QuizAttemptStage.vue, components/learn/practice/PracticeHint.vue
+components/learning/TracingPad.vue	1	components/classes/ClassTracing.vue, components/learn/practice/TracingPlayer.vue
+components/plan/GoalDatePicker.vue	7	components/plan/GoalForm.vue
+components/plan/GoalForm.vue	4	pages/student/StudentPlanPage.vue, pages/student/StudentSetupPage.vue
+components/plan/LevelCheckRunner.vue	1	pages/student/StudentLevelCheckPage.vue, pages/student/StudentSetupPage.vue
+components/plan/PlanChoiceGrid.vue	1	components/plan/GoalForm.vue, components/plan/PlanSetupLevel.vue
+components/plan/PlanDailyGoal.vue	1	components/plan/PlanResult.vue
+components/plan/PlanOutcomes.vue	0	components/plan/PlanSetupPath.vue, pages/student/StudentPlanPage.vue
+components/plan/PlanPath.vue	4	components/plan/PlanSetupPath.vue, pages/student/StudentPlanPage.vue
+components/plan/PlanProgressCard.vue	3	pages/student/StudentProgressPage.vue
+components/plan/PlanReportLink.vue	1	components/plan/PlanResult.vue, components/plan/PlanSetupPath.vue, pages/student/StudentPlanPage.vue
+components/plan/PlanResult.vue	0	pages/student/StudentSetupPage.vue
+components/plan/PlanSetupLevel.vue	0	pages/student/StudentSetupPage.vue
+components/plan/PlanSetupPath.vue	0	pages/student/StudentSetupPage.vue
+components/plan/PlanWeeks.vue	0	components/plan/PlanSetupPath.vue
+components/public/AuthRegisterForm.vue	8	pages/public/AuthPage.vue
+components/public/AuthShell.vue	0	pages/public/AuthPage.vue, pages/public/ForgotPasswordPage.vue, pages/public/ResetPasswordPage.vue
+components/public/AuthSignInForm.vue	6	pages/public/AuthPage.vue
+components/public/LandingPostcard.vue	4	pages/public/LandingPage.vue
+components/public/LandingSpecimen.vue	0	pages/public/LandingPage.vue
+components/public/LegalDocument.vue	1	pages/public/PrivacyPage.vue, pages/public/ResponsibleAiPage.vue, pages/public/SafetyPage.vue, pages/public/TermsPage.vue
+components/public/RecoveryHeading.vue	0	pages/public/ForgotPasswordPage.vue, pages/public/ResetPasswordPage.vue
+layouts/DashboardLayout.vue	1	router/routes.ts
+layouts/PublicLayout.vue	1	router/routes.ts
+pages/admin/AdminAiProvidersPage.vue	1	router/routes.ts
+pages/admin/AdminAiReportsPage.vue	6	router/routes.ts
+pages/admin/AdminAiSettingsPage.vue	7	router/routes.ts
+pages/admin/AdminAiUsagePage.vue	6	router/routes.ts
+pages/admin/AdminAnalyticsPage.vue	2	router/routes.ts
+pages/admin/AdminAuditLogPage.vue	10	router/routes.ts
+pages/admin/AdminClassPage.vue	9	router/routes.ts
+pages/admin/AdminClassesPage.vue	11	router/routes.ts
+pages/admin/AdminDashboardPage.vue	2	router/routes.ts
+pages/admin/AdminLearningPathPage.vue	10	router/routes.ts
+pages/admin/AdminLessonEditorPage.vue	11	router/routes.ts
+pages/admin/AdminPracticeLibraryPage.vue	10	router/routes.ts
+pages/admin/AdminSupportPage.vue	15	router/routes.ts
+pages/admin/AdminUsersPage.vue	7	router/routes.ts
+pages/public/AuthPage.vue	2	router/routes.ts
+pages/public/ConfirmEmailPage.vue	10	router/routes.ts
+pages/public/ForgotPasswordPage.vue	5	router/routes.ts
+pages/public/HelpPage.vue	13	router/routes.ts
+pages/public/LandingPage.vue	2	router/routes.ts
+pages/public/PrivacyPage.vue	1	router/routes.ts
+pages/public/PublicClassDetailPage.vue	3	router/routes.ts
+pages/public/PublicClassesPage.vue	0	router/routes.ts
+pages/public/ResetPasswordPage.vue	10	router/routes.ts
+pages/public/ResponsibleAiPage.vue	0	router/routes.ts
+pages/public/SafetyPage.vue	2	router/routes.ts
+pages/public/TermsPage.vue	1	router/routes.ts
+pages/shared/AccountSettingsPage.vue	15	router/routes.ts
+pages/shared/NotificationsPage.vue	5	router/routes.ts
+pages/student/StudentAiHelperPage.vue	3	router/routes.ts
+pages/student/StudentClassActivityPage.vue	3	router/routes.ts
+pages/student/StudentClassLessonPage.vue	5	router/routes.ts
+pages/student/StudentClassPage.vue	5	router/routes.ts
+pages/student/StudentClassesPage.vue	3	router/routes.ts
+pages/student/StudentFindClassesPage.vue	3	router/routes.ts
+pages/student/StudentHomePage.vue	4	router/routes.ts
+pages/student/StudentLearnPage.vue	1	router/routes.ts
+pages/student/StudentLessonPlayerPage.vue	9	router/routes.ts
+pages/student/StudentLevelCheckPage.vue	9	router/routes.ts
+pages/student/StudentPlanPage.vue	13	router/routes.ts
+pages/student/StudentPracticePage.vue	0	router/routes.ts
+pages/student/StudentProgressPage.vue	5	router/routes.ts
+pages/student/StudentQuizAttemptPage.vue	0	router/routes.ts
+pages/student/StudentQuizPage.vue	2	router/routes.ts
+pages/student/StudentRevisionSessionPage.vue	6	router/routes.ts
+pages/student/StudentSetupPage.vue	12	router/routes.ts
+pages/student/StudentSupportPage.vue	13	router/routes.ts
+pages/system/SystemStatusPage.vue	10	router/routes.ts

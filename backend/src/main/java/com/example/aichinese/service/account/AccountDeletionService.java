@@ -169,6 +169,11 @@ public class AccountDeletionService {
      * this address, and stop when this account gave it up. An open end means there is no recorded boundary.
      */
     private record OwnAddress(String email, LocalDateTime since, LocalDateTime until) {
+        @Override
+        public String toString() {
+            return "OwnAddress[since=" + since + ", until=" + until + "]";
+        }
+
         static OwnAddress of(ConfirmedAddress address, LocalDateTime until, List<AddressRelease> releases) {
             LocalDateTime since = releases.stream()
                     .filter(release -> release.email().equals(address.email()))

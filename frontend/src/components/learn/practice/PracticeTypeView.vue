@@ -93,9 +93,9 @@
       :cancel-label="t('practice.keepGoing')"
     />
     <RankUpDialog
-      v-if="rankingUp && completion?.result.xp.rankUp"
-      :rank-up="completion.result.xp.rankUp"
-      :streak="completion.result.xp.currentStreak"
+      v-if="rankingUp && receipt?.result.xp.rankUp"
+      :rank-up="receipt.result.xp.rankUp"
+      :streak="receipt.result.xp.currentStreak"
       source="practice"
       @close="dismissRankUp"
     />
@@ -201,16 +201,25 @@ onDataChange(['progress', 'resume'], () => {
   refreshCatalogue()
 })
 
-const completion = shallowRef<PracticeCompletion | null>(null)
-// Keep the saved result, but resolve its onward link against the latest published catalogue.
+const completion = shallowRef<{ saved: PracticeCompletion; catalogue: readonly PracticeSetSummary[] } | null>(null)
+// Keep the server's suggestion until a fresh catalogue arrives, even when that read fails.
 const receipt = computed<PracticeCompletion | null>(() => {
-  const saved = completion.value
-  const suggested = saved?.result.nextSet
-  if (!saved || !suggested) return saved
+  if (!completion.value) return null
+  const { saved, catalogue } = completion.value
+  const latest = setList.value
+  if (latest === catalogue) return saved
+
+  // PracticeSetDirectory.nextSet uses this same order. Another tab may have finished the
+  // suggestion. Wrap only to unfinished sets, then offer the immediate successor if any.
+  const index = latest.findIndex((item) => item.id === selectedId.value)
+  const suggested = latest.find((item) => item.id === saved.result.nextSet?.id)
   const nextSet =
-    setList.value.find((item) => item.id === suggested.id) ??
-    setList.value.find((item) => item.id !== selectedId.value && !item.done) ??
-    null
+    index < 0
+      ? (suggested ?? latest.find((item) => !item.done) ?? null)
+      : (latest.find((item, i) => i > index && !item.done) ??
+        latest.find((item, i) => i < index && !item.done) ??
+        latest[index + 1] ??
+        null)
   return { ...saved, result: { ...saved.result, nextSet } }
 })
 const removedAfterCompletion = computed(() => !!completion.value && detail.errorStatus.value === 404)
@@ -218,7 +227,7 @@ const invalidated = useRequestFailure()
 provide(practiceInvalidated, (reason) => {
   if (!completion.value) invalidated.failure.value = { reason }
 })
-const { rankingUp, dismiss: dismissRankUp } = useRankUpLater(() => completion.value?.result.xp ?? null)
+const { rankingUp, dismiss: dismissRankUp } = useRankUpLater(() => receipt.value?.result.xp ?? null)
 /** Practise again is reading the set again. */
 const restarting = detail.pending
 /** "Flashcards · 6 cards · HSK 1 · +10 XP"; a traced set counts strokes, which only the set itself knows. */
@@ -251,15 +260,14 @@ async function onFinished(done: PracticeCompletion): Promise<void> {
   }
   if (detail.data.value !== finished || selectedId.value !== finished.id) return
   receiptSet.value = selected.value
-  completion.value = done
-  // Skip the automatic refresh if the learner is already navigating elsewhere or the guard blocked the pin.
-  if (parseRecordId(route.query.set) !== finished.id) return
   // The saved run is authoritative even if the catalogue refresh fails. Never undo a prior mastery.
   const mastered = finished.done || !!selected.value?.done || done.result.allCorrect
   sets.replace(
     setList.value.map((set) => (set.id === finished.id ? { ...set, done: mastered, started: !mastered } : set)),
   )
-  void sets.reload()
+  completion.value = { saved: done, catalogue: setList.value }
+  // Skip the automatic refresh if the learner is already navigating elsewhere or the guard blocked the pin.
+  if (parseRecordId(route.query.set) === finished.id) void sets.reload()
 }
 
 /**

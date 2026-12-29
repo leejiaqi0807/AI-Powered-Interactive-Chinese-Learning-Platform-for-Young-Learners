@@ -6,6 +6,7 @@ import static com.example.aichinese.support.LearningApiTestClient.MAX_PAGE_SIZE;
 import static com.example.aichinese.support.LearningApiTestClient.noStore;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.everyItem;
@@ -431,7 +432,9 @@ class AiIntegrationTests extends ApiIntegrationTest {
         AiPracticeCheck check = savedHandwritingCheck(student, "The strokes of 谢 are clear.");
         var request = Map.of("featureKey", "PRACTICE_CHECK", "reasonCategory", "SCORE_SEEMS_WRONG",
                 "practiceCheckId", check.getId());
-        mockMvc.perform(api.authGet(CHECKS_PATH, token)).andExpect(jsonPath("$.data.items[*].reported", everyItem(is(false))));
+        mockMvc.perform(api.authGet(CHECKS_PATH, token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[*].reported", contains(false, false)));
 
         Long reportId = api.report(token, request);
 

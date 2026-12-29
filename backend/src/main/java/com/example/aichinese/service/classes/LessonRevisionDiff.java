@@ -91,7 +91,7 @@ class LessonRevisionDiff {
         return content.quiz(revision.getId()).map(this::correctionsWaiting).orElse(false);
     }
 
-    boolean correctionsWaiting(Quiz quiz) {
+    private boolean correctionsWaiting(Quiz quiz) {
         return quiz.getRevisionSourceId() != null && questionsLocked(quiz) && questionVersions(quiz).changed();
     }
 

@@ -54,8 +54,8 @@ export const accountOpsApi = {
   updatePreferences(payload: Partial<NotificationPreferences>) {
     return apiPut<NotificationPreferences>('/users/me/notification-preferences', payload)
   },
-  requestEmailChange(payload: { newEmail: string; currentPassword: string }) {
-    return apiPost<EmailChangeResponse>('/users/me/email-change', payload)
+  requestEmailChange(payload: { newEmail: string; currentPassword: string }, expectedChangeId: number | null) {
+    return apiPost<EmailChangeResponse>('/users/me/email-change', payload, { params: { expectedChangeId } })
   },
   /** "Resend link": a new link to the address that waits for confirmation; the link sent before stops working. */
   resendEmailChange(expectedChangeId: number) {
@@ -136,9 +136,13 @@ export const adminUsersApi = {
   inviteStatus(id: number) {
     return apiGet<AdminInviteStatus>(`/admin/admin-invites/${id}`)
   },
-  /** Sends an invite, or sends a pending one again ("Resend"): a new link replaces the one sent before. */
-  invite(email: string, operationId: string, expectedSentAt?: string) {
-    return apiPost<AdminInvite>('/admin/admin-invites', { email }, { params: { operationId, expectedSentAt } })
+  /** Resending or renewing an expired invite must only replace the link in the displayed row. */
+  invite(email: string, operationId: string, expectedSentAt?: string, renewExpired?: boolean) {
+    return apiPost<AdminInvite>(
+      '/admin/admin-invites',
+      { email },
+      { params: { operationId, expectedSentAt, renewExpired } },
+    )
   },
   /** Withdraws a pending invite: its e-mail link stops working until the cancel is undone. */
   cancelInvite(id: number, expectedSentAt: string) {

@@ -16,6 +16,7 @@ import type { AdminClassPage, LessonEditor } from '../src/types/adminClasses'
 import type { ApiResponse, AuthResponse } from '../src/types/api'
 import type { AdminLearningPath } from '../src/types/learn'
 import { E2E_BACKEND_PORT, E2E_FRONTEND_URL, NEW_STUDENT_PASSWORD, type E2eAccount } from './accounts'
+import { observeBrowser } from './observe'
 
 export { expect }
 
@@ -56,19 +57,27 @@ export const test = base.extend<{
   expectedConsoleErrors: async ({ browserName }, use) => {
     await use(browserName === 'chromium' ? [failedWith(401)] : [])
   },
-  context: async ({ context, expectedConsoleErrors }, use) => {
+  context: async ({ context, expectedConsoleErrors }, use, info) => {
     const check = watchBrowserErrors(context, expectedConsoleErrors)
-    await use(context)
+    const finish = await observeBrowser(context, info)
+    try {
+      await use(context)
+    } finally {
+      await finish?.()
+    }
     check()
   },
-  otherDevice: async ({ browser, expectedConsoleErrors }, use) => {
-    const page = await browser.newPage({ baseURL: E2E_FRONTEND_URL })
+  otherDevice: async ({ browser, expectedConsoleErrors }, use, info) => {
+    const context = await browser.newContext({ baseURL: E2E_FRONTEND_URL })
+    const finish = await observeBrowser(context, info)
+    const page = await context.newPage()
     const expected = [...expectedConsoleErrors]
     const check = watchBrowserErrors(page.context(), expected)
     try {
       await use({ page, expectedConsoleErrors: expected })
     } finally {
-      await page.close()
+      await context.close()
+      await finish?.()
     }
     check()
   },

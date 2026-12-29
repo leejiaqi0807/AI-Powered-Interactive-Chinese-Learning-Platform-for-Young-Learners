@@ -18,23 +18,26 @@ function setup() {
   const submit = vi.fn<(text: string, revision: string) => Promise<Stored>>()
   const save = versionedSave<Stored, string>(read, (stored, sent) => stored.text === sent)
   const send = (text: string) => save.send(text, (own) => submit(text, own?.revision ?? 'first'))
-  return { read, submit, send, reset: save.reset }
+  return { read, submit, send, reset: save.reset, unconfirmed: save.unconfirmed }
 }
 
 describe('versionedSave', () => {
   it('goes on from its own save whose answer was lost, instead of taking it for somebody else’s', async () => {
-    const { read, submit, send } = setup()
+    const { read, submit, send, unconfirmed } = setup()
     submit
       .mockRejectedValueOnce(LOST)
       .mockRejectedValueOnce(LOST)
       .mockRejectedValueOnce(REFUSED)
       .mockResolvedValueOnce({ revision: 'third', text: 'One, two and three' })
     // Nobody knows which of the two arrived: it was the first one.
+    expect(unconfirmed.value).toBe(false)
     await expect(send('One')).rejects.toBe(LOST)
+    expect(unconfirmed.value).toBe(true)
     await expect(send('One and two')).rejects.toBe(LOST)
     read.mockResolvedValue({ revision: 'second', text: 'One' })
 
     await expect(send('One, two and three')).resolves.toMatchObject({ revision: 'third' })
+    expect(unconfirmed.value).toBe(false)
     expect(submit.mock.calls.slice(2)).toEqual([
       ['One, two and three', 'first'],
       ['One, two and three', 'second'],
@@ -59,13 +62,14 @@ describe('versionedSave', () => {
   })
 
   it.each(['record', 'session'])('forgets unconfirmed saves when the %s changes', async (change) => {
-    const { read, submit, send, reset } = setup()
+    const { read, submit, send, reset, unconfirmed } = setup()
     submit.mockRejectedValueOnce(LOST).mockRejectedValueOnce(REFUSED)
     read.mockResolvedValue({ revision: 'second', text: 'One' })
     await expect(send('One')).rejects.toBe(LOST)
     if (change === 'record') reset()
     else setAccessToken(null)
     await expect(send('One')).rejects.toBe(REFUSED)
+    expect(unconfirmed.value).toBe(false)
     expect(read).not.toHaveBeenCalled()
   })
 

@@ -182,35 +182,33 @@ export const useAuthStore = defineStore('auth', () => {
     let issued: { superseded: () => boolean; previousAnnouncement: string | null } | undefined
 
     try {
-      const response = await withSessionCookie(async () => {
+      // The new cookie arrives before /me identifies its owner. Keep other tabs' cookie writes
+      // queued until they can check the new account, even if they start during that interval.
+      await withSessionCookie(async () => {
         requireCurrentSession(version)
         const { token } = await authApi.login({ email, password, keepSignedIn })
         requireCurrentSession(version)
         safeSetItem(storageKeys.signInMarker, `${Date.now()}-${Math.random()}`)
-        // Capture both markers while this tab still owns the cookie lock.
-        return { token, superseded: watchSignIns(), previousAnnouncement: safeGetItem(storageKeys.sessionOwner) }
+        issued = { superseded: watchSignIns(), previousAnnouncement: safeGetItem(storageKeys.sessionOwner) }
+        setAccessToken(token)
+        version = getAuthSessionVersion()
+
+        const user = await authApi.me()
+        requireCurrentSession(version)
+        // Web Locks can be unavailable. A concurrent sign-in must confirm the same account.
+        const announcement = safeGetItem(storageKeys.sessionOwner)
+        const newOwner = announcement === issued.previousAnnouncement ? undefined : sessionOwner(announcement)
+        if (newOwner !== user.id && (newOwner !== undefined || issued.superseded())) {
+          throw new Error('The session changed in another tab.')
+        }
+        currentUser.value = user
+        forgetEndedSession()
+        pendingSignIn.value = null
+        announceSessionOwner(user.id)
+
+        // FRAUTH07: an explicit sign-in switches the interface to the account's preferred language.
+        applyPreferredLanguage(user.preferredLanguage)
       })
-      requireCurrentSession(version)
-      setAccessToken(response.token)
-      issued = response
-      version = getAuthSessionVersion()
-
-      const user = await authApi.me()
-      requireCurrentSession(version)
-      // A newer sign-in owns the cookie before its profile is ready. Only an announcement confirming
-      // the same account lets this tab finish signing in alongside it.
-      const announcement = safeGetItem(storageKeys.sessionOwner)
-      const newOwner = announcement === issued.previousAnnouncement ? undefined : sessionOwner(announcement)
-      if (newOwner !== user.id && (newOwner !== undefined || issued.superseded())) {
-        throw new Error('The session changed in another tab.')
-      }
-      currentUser.value = user
-      forgetEndedSession()
-      pendingSignIn.value = null
-      announceSessionOwner(user.id)
-
-      // FRAUTH07: an explicit sign-in switches the interface to the account's preferred language.
-      applyPreferredLanguage(user.preferredLanguage)
     } catch (reason) {
       requireCurrentSession(version)
       // A failed profile load leaves this sign-in incomplete. Mark it signed out before attempting server cleanup
@@ -307,7 +305,7 @@ export const useAuthStore = defineStore('auth', () => {
       await send()
     } catch (error) {
       // An expired access token may still have a live refresh cookie. Retry once to revoke it.
-      if (apiErrorStatus(error) !== 401 || generation !== sessionGeneration) return
+      if (apiErrorStatus(error) !== 401 || generation !== sessionGeneration || superseded()) return
       const refreshed = await refreshAccessToken(sentToken ? bearer(sentToken) : null).catch(() => null)
       if (!refreshed || generation !== sessionGeneration) return
       await send().catch(() => undefined)
@@ -318,8 +316,13 @@ export const useAuthStore = defineStore('auth', () => {
     const version = getAuthSessionVersion()
     const generation = sessionGeneration
     const signingOutUserId = currentUser.value?.id ?? null
-    // Another tab signed in after the user chose to sign out here: only this tab leaves its own session.
-    const superseded = watchSignIns()
+    // The cookie can already belong to another account while its storage event is still queued.
+    // Also guard against a sign-in that starts while this sign-out waits for the cookie lock.
+    const signedInSince = watchSignIns()
+    const superseded = () => {
+      const owner = sessionOwner()
+      return (owner !== undefined && owner !== signingOutUserId) || signedInSince()
+    }
 
     const hasSession = () => isAuthenticated.value || getAccessToken() !== null
     if (hasSession()) {

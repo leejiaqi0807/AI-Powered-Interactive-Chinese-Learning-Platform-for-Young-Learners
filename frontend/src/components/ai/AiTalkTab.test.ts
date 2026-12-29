@@ -863,20 +863,34 @@ describe('AiTalkTab (Talk with Xiaomei)', () => {
     expect(wrapper.get('.ai-summary-heading').text()).toContain('· 2 min')
   })
 
-  it('counts only the minutes the chat was on screen', async () => {
+  it('starts counting with the first reply that stays in the conversation', async () => {
+    vi.useFakeTimers()
+    api.xiaomeiReply.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(replyWith('好的。'))
+    mockSummary()
+    const wrapper = mountTalk()
+    await typeAndSend(wrapper, '你好')
+    await vi.advanceTimersByTimeAsync(300_000)
+    await endAfterTwoReplies(wrapper, '你好')
+    expect(wrapper.get('.ai-summary-heading').text()).toContain('· 1 min')
+  })
+
+  it.each([
+    [0, 2],
+    [60_000, 3],
+  ])('counts only the minutes the chat was on screen (first visit %i ms)', async (visit, minutes) => {
     vi.useFakeTimers()
     api.xiaomeiReply.mockResolvedValue(replyWith('好的。'))
     mockSummary()
     const { wrapper, isTalk } = mountKeptAliveTalk()
     const talk = wrapper.findComponent(AiTalkTab)
     await typeAndSend(talk, '你好')
-    await vi.advanceTimersByTimeAsync(60_000)
+    await vi.advanceTimersByTimeAsync(visit)
     isTalk.value = false
     await vi.advanceTimersByTimeAsync(600_000)
     isTalk.value = true
     await vi.advanceTimersByTimeAsync(120_000)
     await endAfterTwoReplies(talk, '谢谢')
-    expect(talk.get('.ai-summary-heading').text()).toContain('· 3 min')
+    expect(talk.get('.ai-summary-heading').text()).toContain(`· ${minutes} min`)
   })
 
   it('counts the minutes anew once another scenario starts', async () => {

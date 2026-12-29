@@ -1026,7 +1026,12 @@ describe('StudentSetupPage', () => {
     await wrapper.get('[data-testid="save-rebuild"]').trigger('click')
     await flushPromises()
 
-    api.plan.mockResolvedValue(draftOfAnotherTab())
+    const replacement = draftOfAnotherTab()
+    api.plan.mockResolvedValue({
+      ...replacement,
+      goal: { ...replacement.goal, reason: 'STUDY', focus: ['READING'] },
+      pace: { key: 'MINUTES_30_TO_60', minMinutesPerDay: 30, maxMinutesPerDay: 60 },
+    })
     await buttonNamed(wrapper, 'Try again').trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-testid="setup-goal-conflict"]').text()).toContain('“Goal of another tab”')
@@ -1034,7 +1039,13 @@ describe('StudentSetupPage', () => {
     await flushPromises()
     expect(api.updateGoal).toHaveBeenCalledTimes(2)
     expect(api.updateGoal.mock.lastCall).toEqual([
-      expect.objectContaining({ deadline: null, goalText: 'I am going to Shanghai in July.' }),
+      expect.objectContaining({
+        deadline: null,
+        goalText: 'I am going to Shanghai in July.',
+        reason: 'STUDY',
+        focus: ['READING'],
+        pace: 'MINUTES_30_TO_60',
+      }),
       'en',
       { basePlanId: 7, operationId: expect.any(String), draftOnly: true },
     ])

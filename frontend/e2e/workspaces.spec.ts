@@ -4,6 +4,7 @@ import type { AiResponseReportReason } from '../src/types/api'
 import { E2E_ACCOUNTS, type E2eAccount } from './accounts'
 import { fixtureSql, userId } from './localDatabase'
 import {
+  CONFLICT,
   CONNECTION_RESET,
   expect,
   failedWith,
@@ -115,7 +116,10 @@ test('a missing lesson download after joining can be reopened without enrolling 
 }) => {
   await registerStudent(page, 'Lesson Recovery', 'lesson-recovery')
   const lesson = '/student/classes/1/lessons/1'
+  expectedConsoleErrors.push(CONFLICT)
+  const check = page.waitForResponse('**/students/classes/lessons/1')
   await page.goto('/unauthorized?redirect=' + encodeURIComponent(lesson))
+  expect((await check).status()).toBe(409)
   let joins = 0
   page.on('request', (request) => {
     if (request.method() === 'POST' && request.url().includes('/students/classes/1/join')) joins++
@@ -866,4 +870,53 @@ test('changing a live class theme and suggested unit follows the visitor through
   await visitor.locator('.student-classes-actions .btn-primary').click()
   await expect(visitor).toHaveURL('/student/classes/1/lessons/1')
   await expect(visitor.locator('h1')).toHaveText('Meeting Classmates')
+})
+
+test('a shared report bookmark stays private after changing learners and leads back to each learner’s own reports', async ({
+  page,
+  expectedConsoleErrors,
+}) => {
+  const owner = E2E_ACCOUNTS.student
+  await signIn(page, owner, '/student/notifications')
+  await page
+    .getByTestId('notification-item')
+    .filter({ hasText: 'An admin replied to your AI report' })
+    .first()
+    .getByTestId('notification-open')
+    .click()
+  await expect(page).toHaveURL(/\/student\/ai\/ask\?report=\d+$/)
+  const bookmark = page.url()
+  const endpoint = '**/api/v1/ai/reports/' + new URL(bookmark).searchParams.get('report')
+  const reports = page.getByTestId('ai-my-reports')
+  const reply = 'Thanks — the answer was too short. SparkBot now explains both.'
+  await expect(reports.locator('.ai-report-item')).toContainText(reply)
+  await signOut(page, owner)
+
+  const next = await registerStudent(page, 'Report Reader', 'private-report')
+  await postponeSetup(page)
+  expectedConsoleErrors.push(failedWith(404))
+  const refused = page.waitForResponse(endpoint)
+  await page.goto(bookmark)
+  expect((await refused).status()).toBe(404)
+  await expect(reports.getByRole('alert')).toContainText('Your reports could not be loaded.')
+  await expect(reports.locator('.ai-report-item')).toHaveCount(0)
+  await expect(page.getByRole('main')).not.toContainText(reply)
+  const retry = page.waitForResponse(endpoint)
+  await reports.getByRole('button', { name: 'Try again' }).click()
+  expect((await retry).status()).toBe(404)
+  await expect(reports.getByRole('alert')).toBeVisible()
+  await reports.getByRole('link', { name: 'All reports' }).click()
+  await expect(page).toHaveURL('/student/ai/ask')
+  await expect(reports).toContainText('No reports yet')
+  await page.reload()
+  await expect(reports).toContainText('No reports yet')
+  await signOut(page, next)
+
+  await signIn(page, owner)
+  const restored = page.waitForResponse(endpoint)
+  await page.goto(bookmark)
+  expect((await restored).status()).toBe(200)
+  await expect(reports.locator('.ai-report-item')).toContainText(reply)
+  await reports.getByRole('link', { name: 'All reports' }).click()
+  await expect(reports).toContainText('How do I introduce myself in Mandarin?')
 })

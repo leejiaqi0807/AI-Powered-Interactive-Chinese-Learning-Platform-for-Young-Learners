@@ -850,7 +850,12 @@ describe('AdminUsersPage', () => {
     await resend.trigger('click')
     await flushPromises()
 
-    expect(usersApi.invite).toHaveBeenCalledExactlyOnceWith(inviteForMei.email, expect.any(String), inviteForMei.sentAt)
+    expect(usersApi.invite).toHaveBeenCalledExactlyOnceWith(
+      inviteForMei.email,
+      expect.any(String),
+      inviteForMei.sentAt,
+      false,
+    )
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('New invitation link requested.')
     expect(wrapper.find('[data-testid="toast"] .toast-action').exists()).toBe(false)
     expect(wrapper.get('[data-testid="admin-users-invites"]').text()).toContain('requested 19 May, 9:00 AM')
@@ -875,7 +880,7 @@ describe('AdminUsersPage', () => {
     usersApi.invites.mockResolvedValue([inviteForMei])
     await strip().get('button').trigger('click')
     await flushPromises()
-    expect(usersApi.invite).toHaveBeenCalledExactlyOnceWith(unused.email, expect.any(String), undefined)
+    expect(usersApi.invite).toHaveBeenCalledExactlyOnceWith(unused.email, expect.any(String), unused.sentAt, true)
     expect(strip().get('strong').text()).toBe('Admin invite pending')
   })
 
@@ -898,7 +903,7 @@ describe('AdminUsersPage', () => {
     expect(usersApi.invites).toHaveBeenCalledTimes(2)
     await resend.trigger('click')
     await flushPromises()
-    expect(usersApi.invite).toHaveBeenLastCalledWith(expiring.email, expect.any(String), undefined)
+    expect(usersApi.invite).toHaveBeenLastCalledWith(expiring.email, expect.any(String), expiring.sentAt, true)
     expect(itemAt(usersApi.invite.mock.calls, 1)[1]).not.toBe(itemAt(usersApi.invite.mock.calls, 0)[1])
   })
 

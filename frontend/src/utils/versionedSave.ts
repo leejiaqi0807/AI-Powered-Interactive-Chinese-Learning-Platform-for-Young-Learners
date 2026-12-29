@@ -1,3 +1,5 @@
+import { computed, shallowReactive, shallowRef } from 'vue'
+
 import { getAuthSessionVersion } from '@/api/http'
 import { apiErrorStatus, isWriteOutcomeUnknown } from '@/utils/apiError'
 
@@ -9,19 +11,21 @@ export function versionedSave<TRecord, TSent>(
   read: () => Promise<TRecord>,
   holds: (stored: TRecord, sent: TSent) => boolean,
 ) {
-  let pending: { session: number; edits: TSent[] } | undefined
+  const pending = shallowRef<{ session: number; edits: TSent[] }>()
+  // Reverting a form to its last known value cannot settle an earlier write whose reply was lost.
+  const unconfirmed = computed(() => Boolean(pending.value?.edits.length))
 
   function reset(): void {
-    pending = undefined
+    pending.value = undefined
   }
 
   /** `submit` uses the form's original version unless a readback confirms our own later save. */
   async function send(input: TSent, submit: (own: TRecord | null) => Promise<TRecord>): Promise<TRecord> {
     const session = getAuthSessionVersion()
-    if (pending?.session !== session) pending = { session, edits: [] }
+    if (pending.value?.session !== session) pending.value = { session, edits: shallowReactive([]) }
     // A reset detaches this history, even if the user comes back to the same record before the reply.
-    const history = pending
-    const isCurrent = () => history === pending && session === getAuthSessionVersion()
+    const history = pending.value
+    const isCurrent = () => history === pending.value && session === getAuthSessionVersion()
     const sent = JSON.parse(JSON.stringify(input)) as TSent
 
     async function attempt(own: TRecord | null): Promise<TRecord> {
@@ -45,7 +49,7 @@ export function versionedSave<TRecord, TSent>(
     }
   }
 
-  return { reset, send }
+  return { reset, send, unconfirmed }
 }
 
 /** Trim form fields at the edges. Interior spacing can distinguish two answers or two edits. */

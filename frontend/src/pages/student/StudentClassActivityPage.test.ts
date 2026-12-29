@@ -422,8 +422,13 @@ describe('StudentClassActivityPage', () => {
   })
 
   it('redirects to unauthorized with the activity deep link when the class has not been joined (409)', async () => {
-    api.activity.mockRejectedValueOnce(apiStatusError(409, 'Join this class to open its lessons.'))
-    const { router } = await mountActivity()
+    api.activity.mockRejectedValueOnce({
+      response: {
+        status: 409,
+        data: { message: 'Join this class to open its lessons.', data: { classId: 1, lessonId: 1 } },
+      },
+    })
+    const { router } = await mountActivity('/student/classes/2/lessons/2/activities/flashcards/6')
 
     expect(router.currentRoute.value.name).toBe('unauthorized')
     expect(router.currentRoute.value.query.redirect).toBe(PATH)

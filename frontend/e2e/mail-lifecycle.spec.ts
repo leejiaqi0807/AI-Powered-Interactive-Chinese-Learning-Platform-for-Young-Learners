@@ -610,3 +610,138 @@ test('a current-password pause keeps the account intact and recovers through its
   await expect(drawer).toBeHidden()
   await expect(page.getByTestId('admin-audit-action')).toHaveValue('LOGIN_LOCKOUT')
 })
+
+test('a stale change form cannot retire a newer email link, and a reviewed replacement can be confirmed', async ({
+  page,
+  otherDevice,
+  expectedConsoleErrors,
+}) => {
+  const learner = await registerStudent(page, 'Mail Concurrency', 'address-race')
+  await postponeSetup(page)
+  await page
+    .getByRole('banner')
+    .getByRole('link', { name: 'Account: ' + learner.name })
+    .click()
+  const second = otherDevice.page
+  await signIn(second, learner, '/student/account')
+  await second.getByTestId('account-change-email').click()
+  const desired = 'reviewed.' + learner.email
+  await second.locator('#account-new-email').fill(desired)
+  await second.locator('#account-email-password').fill(learner.password)
+
+  const first = 'first.' + learner.email
+  await page.getByTestId('account-change-email').click()
+  await page.locator('#account-new-email').fill(first)
+  await page.locator('#account-email-password').fill(learner.password)
+  await page.getByTestId('account-email-send').click()
+  const initial = await nextLink(first, 'confirm-email')
+  await expect(page.getByTestId('account-email-pending')).toContainText(first)
+  otherDevice.expectedConsoleErrors.push(failedWith(409))
+  const send = second.getByTestId('account-email-send')
+  const conflict = second.waitForResponse('**/users/me/email-change')
+  await send.click()
+  expect((await conflict).status()).toBe(409)
+  await expect(second.locator('#account-email-error')).toContainText(first)
+  await expect(second.locator('#account-new-email')).toHaveValue(desired)
+  const owner = userId(learner.email)
+  const pending = () =>
+    fixtureSql('SELECT new_email FROM email_change_tokens WHERE user_id=' + owner + ' AND used_at IS NULL').trim()
+  expect(pending()).toBe(first)
+  expect(inbox.some((mail) => mail.to === desired)).toBe(false)
+
+  await send.click()
+  const replacement = await nextLink(desired, 'confirm-email')
+  await expect(second.getByTestId('account-email-pending')).toContainText(desired)
+  expect(pending()).toBe(desired)
+  expectedConsoleErrors.push(failedWith(409))
+  await page.getByTestId('account-email-cancel').click()
+  await expect(page.getByTestId('account-email-pending')).toContainText(desired)
+  expect(pending()).toBe(desired)
+  otherDevice.expectedConsoleErrors.push(failedWith(400))
+  await second.goto(initial)
+  await expect(second.getByTestId('confirm-email-error')).toBeVisible()
+  await second.goto(replacement)
+  await expect(second.getByTestId('confirm-email-done')).toContainText(desired)
+  await second.locator('.confirm-email a[href^="/auth"]').click()
+  await expect(second).toHaveURL('/auth?email=changed')
+  await submitSignIn(second, { ...learner, email: desired })
+  await expect(second).toHaveURL('/student/home')
+  await second
+    .getByRole('banner')
+    .getByRole('link', { name: 'Account: ' + learner.name })
+    .click()
+  await expect(second.locator('#account-email')).toHaveValue(desired)
+  await expect(second.getByTestId('account-email-pending')).toHaveCount(0)
+  expect(pending()).toBe('')
+  expect(fixtureSql('SELECT email FROM users WHERE id=' + owner).trim()).toBe(desired)
+})
+
+test('deactivating an invited admin retires their pending links and preserves the invitation another admin reissued', async ({
+  page,
+  otherDevice,
+}) => {
+  const secondary = otherDevice.page
+  const delegate = newStudent('Invited Administrator', 'delegate')
+  const withdrawn = 'withdrawn.' + delegate.email
+  const retained = 'retained.' + delegate.email
+  const invitation = (tab: Page, email: string) => tab.locator('.admin-users-invite').filter({ hasText: email })
+  async function invite(tab: Page, email: string) {
+    await tab.getByTestId('admin-users-invite').click()
+    await tab.getByTestId('admin-users-invite-email').fill(email)
+    await tab.getByTestId('admin-users-send-invite').click()
+    await expect(invitation(tab, email)).toBeVisible()
+    return nextLink(email, 'reset-password')
+  }
+  await signIn(page, E2E_ACCOUNTS.admin, '/admin/users')
+  await secondary.goto(await invite(page, delegate.email))
+  await expect(secondary.getByTestId('link-email')).toContainText(delegate.email)
+  await secondary.locator('#invite-full-name').fill(delegate.name)
+  await secondary.locator('#reset-password').fill(delegate.password)
+  await secondary.locator('#reset-confirm').fill(delegate.password)
+  await secondary.locator('form button[type=submit]').click()
+  await expect(secondary).toHaveURL(/\/auth\?invite=done/)
+  await submitSignIn(secondary, delegate)
+  await expect(secondary).toHaveURL('/admin/dashboard')
+  await secondary
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: /^Users/ })
+    .click()
+  const oldLink = await invite(secondary, withdrawn)
+  const previous = await invite(secondary, retained)
+  await page.reload()
+  await expect(invitation(page, withdrawn)).toBeVisible()
+  await invitation(page, retained).getByTestId('admin-users-resend-invite').click()
+  const replacement = await nextLink(retained, 'reset-password')
+  expect(replacement).not.toBe(previous)
+  await page.getByTestId('admin-users-search').fill(delegate.email)
+  await page.getByRole('button', { name: 'Open ' + delegate.name, exact: true }).click()
+  await expect(page.getByTestId('admin-users-detail')).toContainText(delegate.email)
+  await page.getByTestId('admin-users-deactivate').click()
+  await expect(page.getByTestId('admin-users-impact')).toContainText('Admin invites')
+  await page.getByTestId('admin-users-reason').fill('Temporary administrator handover')
+  await page.getByTestId('admin-users-status-dialog-confirm').click()
+  await expect(page.getByTestId('admin-users-reactivate')).toBeVisible()
+  await expect(invitation(page, withdrawn)).toHaveCount(0)
+  await expect(invitation(page, retained)).toBeVisible()
+  await secondary.reload()
+  await expect(secondary.getByTestId('login-submit')).toBeVisible()
+  await page.getByTestId('admin-users-reactivate').click()
+  await expect(page.getByTestId('admin-users-deactivate')).toBeVisible()
+  otherDevice.expectedConsoleErrors.push(failedWith(400))
+  await secondary.goto(oldLink)
+  await expect(secondary.getByTestId('link-invalid')).toBeVisible()
+  await secondary.goto(replacement)
+  await expect(secondary.getByTestId('link-email')).toContainText(retained)
+  expect(
+    fixtureSql(`SELECT email, cancelled_at IS NOT NULL FROM admin_invites
+    WHERE email IN ('${withdrawn}','${retained}') ORDER BY email`)
+      .trim()
+      .split(/\r?\n/),
+  ).toEqual([retained + '\t0', withdrawn + '\t1'])
+  await invitation(page, retained).getByTestId('admin-users-cancel-invite').click()
+  await expect(invitation(page, retained)).toHaveCount(0)
+  await signIn(secondary, delegate, '/admin/users')
+  await expect(secondary.getByTestId('admin-users-row').filter({ hasText: delegate.email })).toContainText('Active')
+  await expect(invitation(secondary, withdrawn)).toHaveCount(0)
+  await expect(invitation(secondary, retained)).toHaveCount(0)
+})

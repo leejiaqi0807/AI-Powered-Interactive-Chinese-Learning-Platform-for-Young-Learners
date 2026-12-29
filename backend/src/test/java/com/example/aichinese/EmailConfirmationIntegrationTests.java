@@ -95,8 +95,7 @@ class EmailConfirmationIntegrationTests extends ApiIntegrationTest {
         api.registerStudentAccount(email);
         User user = user(email);
         String raw = latestConfirmationToken(email);
-        assertThat(jdbc.update("update email_confirmation_tokens set expires_at = ? where user_id = ? and used_at is null",
-                Timestamp.valueOf(LocalDateTime.now().minusMinutes(1)), user.getId())).isOne();
+        expireOpenLink(user);
         mockMvc.perform(confirm(raw))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("This confirmation link has expired."));
@@ -118,7 +117,7 @@ class EmailConfirmationIntegrationTests extends ApiIntegrationTest {
         // Home sends the learner to the inbox only while a link in it works.
         mockMvc.perform(api.authGet("/api/v1/students/home", token))
                 .andExpect(jsonPath("$.data.email.linkOpen").value(true));
-        jdbc.update("update email_confirmation_tokens set expires_at = now(6) - interval 1 minute where user_id = ?", user.getId());
+        expireOpenLink(user);
         mockMvc.perform(api.authGet("/api/v1/students/home", token))
                 .andExpect(jsonPath("$.data.email.linkOpen").value(false));
         mockMvc.perform(api.authPost(RESEND, token))
@@ -184,6 +183,11 @@ class EmailConfirmationIntegrationTests extends ApiIntegrationTest {
         int updated = jdbc.update("update email_confirmation_tokens set created_at = ? where user_id = ? and used_at is null",
                 Timestamp.valueOf(LocalDateTime.now().minusMinutes(2)), user.getId());
         assertThat(updated).isOne();
+    }
+
+    private void expireOpenLink(User user) {
+        assertThat(jdbc.update("update email_confirmation_tokens set expires_at = ? where user_id = ? and used_at is null",
+                Timestamp.valueOf(LocalDateTime.now().minusMinutes(1)), user.getId())).isOne();
     }
 
     private RequestBuilder confirm(String raw) throws Exception {

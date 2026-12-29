@@ -668,9 +668,21 @@ class SupportIntegrationTests extends ApiIntegrationTest {
         Long id = supportRequestId(createRequest(token, subject));
         int number = supportRequestRepository.findById(id).orElseThrow().getNumber();
         String adminToken = api.adminToken();
+        // Bare digits can also occur in unrelated subjects or generated email addresses.
+        // Check the exact movement between tabs without assuming those matches do not exist.
+        String digits = String.valueOf(number);
+        JsonNode before = api.data(mockMvc.perform(api.authGet(ADMIN, adminToken).param("q", digits))
+                .andExpect(status().isOk()).andReturn()).path("counts");
+        assertThat(before.path("OPEN").asInt()).isPositive();
         solve(ADMIN + "/" + id, adminToken);
 
-        for (String search : List.of("#" + number, String.valueOf(number), email.toUpperCase(Locale.ROOT), subject)) {
+        mockMvc.perform(api.authGet(ADMIN, adminToken).param("status", "SOLVED").param("q", digits))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.counts.OPEN").value(before.path("OPEN").asInt() - 1))
+                .andExpect(jsonPath("$.data.counts.ANSWERED").value(before.path("ANSWERED").asInt()))
+                .andExpect(jsonPath("$.data.counts.SOLVED").value(before.path("SOLVED").asInt() + 1))
+                .andExpect(jsonPath("$.data.requests.items[0].id").value(id));
+        for (String search : List.of("#" + number, email.toUpperCase(Locale.ROOT), subject)) {
             mockMvc.perform(api.authGet(ADMIN, adminToken).param("status", "SOLVED").param("q", search))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.counts.OPEN").value(0))

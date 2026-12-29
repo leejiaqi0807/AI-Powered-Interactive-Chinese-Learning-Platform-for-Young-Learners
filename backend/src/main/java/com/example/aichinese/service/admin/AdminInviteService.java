@@ -106,10 +106,19 @@ public class AdminInviteService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminInviteResponse invite(SecurityUserDetails currentUser, String email, UUID operationId,
             Instant expectedSentAt) {
+        return invite(currentUser, email, operationId, expectedSentAt, false);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public AdminInviteResponse invite(SecurityUserDetails currentUser, String email, UUID operationId,
+            Instant expectedSentAt, boolean renewExpired) {
+        if (renewExpired && expectedSentAt == null) {
+            throw new ResponseStatusException(CONFLICT, INVITE_CHANGED);
+        }
         User admin = currentAccount.lock(currentUser);
         return receipts.runWithReference(operationId, admin.getId(),
-                Arrays.asList("admin.invite", email, expectedSentAt), SentInvite.class,
-                () -> sendInvite(admin, email, expectedSentAt),
+                Arrays.asList(renewExpired ? "admin.renewExpiredInvite" : "admin.invite", email, expectedSentAt),
+                SentInvite.class, () -> sendInvite(admin, email, expectedSentAt, renewExpired),
                 sent -> new SentInvite(sent.id(), sent.sentAt()),
                 saved -> inviteRepository.findPendingById(saved.id(), LocalDateTime.now())
                         .filter(current -> current.sentAt().equals(saved.sentAt()))
@@ -120,20 +129,24 @@ public class AdminInviteService {
     private record SentInvite(Long id, LocalDateTime sentAt) {
     }
 
-    private AdminInviteResponse sendInvite(User admin, String email, Instant expectedSentAt) {
+    private AdminInviteResponse sendInvite(User admin, String email, Instant expectedSentAt, boolean renewExpired) {
         emailProperties.requireLinkDelivery();
 
         AdminInvite invite = inviteRepository.findLockedByEmailAndAcceptedAtIsNull(email)
                 .orElseGet(AdminInvite::new);
         // Check after acquiring the invite lock so an accept() that committed while waiting is visible under READ_COMMITTED.
         AccountGuards.requireUnregisteredEmail(userRepository, email);
-        // A resend from the list must still target that pending link. A fresh invitation has no precondition.
+        // A renewal must still target the expired link the admin saw, even after another tab sent a replacement.
         if (expectedSentAt != null) {
             requireSameLink(invite, expectedSentAt);
             if (invite.getCancelledAt() != null) {
                 throw new ResponseStatusException(CONFLICT, INVITE_CHANGED);
             }
-            requireUnexpired(invite);
+            if (!renewExpired) {
+                requireUnexpired(invite);
+            } else if (invite.getExpiresAt().isAfter(LocalDateTime.now())) {
+                throw new ResponseStatusException(CONFLICT, INVITE_CHANGED);
+            }
         }
         invite.setEmail(email);
         String rawToken = SecureTokens.newHexToken();

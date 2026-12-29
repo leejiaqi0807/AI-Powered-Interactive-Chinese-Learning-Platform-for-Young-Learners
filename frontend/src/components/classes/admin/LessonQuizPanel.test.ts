@@ -630,6 +630,21 @@ describe('LessonQuizPanel', () => {
     expect(wrapper.emitted('error')).toBeUndefined()
   })
 
+  it('refreshes without offering Undo when another editor already deleted the same question', async () => {
+    const wrapper = mountPanel(lesson({ questions: questions(2) }))
+    const latest = lesson({ questions: questions(1) }, { updatedAt: 'theirs' })
+    api.deleteQuestion.mockRejectedValueOnce(REFUSED)
+    api.get.mockResolvedValueOnce(latest)
+
+    await wrapper.get('button[aria-label="Delete question 2"]').trigger('click')
+    await flushPromises()
+
+    expect(api.deleteQuestion).toHaveBeenCalledOnce()
+    expect(wrapper.emitted('updated')).toEqual([[latest]])
+    expect(wrapper.emitted('deleted')).toBeUndefined()
+    expect(wrapper.emitted('error')).toEqual([[expect.objectContaining({ latest })]])
+  })
+
   it('does not delete a question that was rewritten elsewhere', async () => {
     const wrapper = mountPanel(lesson({ questions: questions(5) }))
     const latest = lesson({ questions: questionsWithSecond('Their question?') }, { updatedAt: 'theirs' })

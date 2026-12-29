@@ -80,8 +80,8 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { accountMessages } from '@/plugins/accountMessages'
 import { useAuthStore } from '@/stores/auth'
-import type { EmailChangeResponse } from '@/types/ops'
-import { hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
+import type { AccountSettingsResponse, EmailChangeResponse } from '@/types/ops'
+import { apiErrorStatus, hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { EMAIL_MAX_LENGTH, isValidEmail, normalizeEmail } from '@/utils/email'
 import { isBlankPassword, passwordEncodingIssue } from '@/utils/password'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
@@ -90,7 +90,11 @@ const props = defineProps<{
   currentEmail: string
   pendingChangeId: number | null
 }>()
-const emit = defineEmits<{ close: []; requested: [change: EmailChangeResponse] }>()
+const emit = defineEmits<{
+  close: []
+  requested: [change: EmailChangeResponse]
+  refreshed: [change: AccountSettingsResponse]
+}>()
 
 const { t } = useLocalMessages({ account: accountMessages })
 
@@ -150,17 +154,31 @@ async function submit(): Promise<void> {
   sending.value = true
   failure.value = null
   try {
-    const result = await accountOpsApi.requestEmailChange({
-      newEmail: requestedEmail,
-      currentPassword: form.password,
-    })
+    const result = await accountOpsApi.requestEmailChange(
+      { newEmail: requestedEmail, currentPassword: form.password },
+      props.pendingChangeId,
+    )
     if (sessionEnded()) return
     // A link can still be confirmed after the owner has left Account.
     if (isUnmounted()) auth.setEmailChangePending(true)
     else emit('requested', result)
   } catch (reason) {
     if (sessionEnded()) return
-    if (isWriteOutcomeUnknown(reason)) {
+    if (apiErrorStatus(reason) === 409) {
+      const latest = await accountOpsApi.settings().catch(() => null)
+      if (sessionEnded() || isUnmounted()) return
+      if (latest) emit('refreshed', latest)
+      failure.value = {
+        message: () => {
+          const conflict = resolveApiError(reason, t('account.emailError'))
+          if (!latest) return conflict
+          const current = latest.pendingEmail
+            ? t('account.emailPending', { email: latest.pendingEmail })
+            : t('account.noPendingEmailChange')
+          return conflict + ' ' + current
+        },
+      }
+    } else if (isWriteOutcomeUnknown(reason)) {
       await reconcileRequest(requestedEmail, sessionEnded)
     } else if (!isUnmounted()) {
       failure.value = { message: () => resolveApiError(reason, t('account.emailError')), target: rejectedField(reason) }

@@ -845,6 +845,52 @@ describe('auth operation ownership', () => {
       expect(announcedUserId()).toBe(2)
     })
 
+    it('protects the new cookie when the old tab signs out during profile loading', async () => {
+      announce(studentUser.id)
+      const previous = signedIn()
+      const profile = deferred<CurrentUserResponse>()
+      mocks.me.mockReturnValueOnce(profile.promise)
+      const arriving = otherTab().login('other@example.com', 'secret', false)
+      await flushPromises()
+      expect(mocks.me).toHaveBeenCalledOnce()
+
+      const leaving = previous.logout()
+      await flushPromises()
+      profile.resolve({ ...studentUser, id: 2 })
+      await Promise.all([arriving, leaving])
+
+      expect(mocks.logout).not.toHaveBeenCalled()
+      expect(announcedUserId()).toBe(2)
+      expect(previous.isAuthenticated).toBe(false)
+    })
+
+    it('leaves a different account alone before its storage event reaches this tab', async () => {
+      const auth = signedIn()
+      announce(2)
+
+      await expect(auth.logout()).resolves.toBe(true)
+
+      expect(auth.isAuthenticated).toBe(false)
+      expect(mocks.logout).not.toHaveBeenCalled()
+      expect(announcedUserId()).toBe(2)
+    })
+
+    it('does not refresh another account’s cookie after an expired sign-out request', async () => {
+      const response = deferred<void>()
+      mocks.logout.mockReturnValueOnce(response.promise)
+      const leaving = signedIn().logout()
+      await flushPromises()
+      expect(mocks.logout).toHaveBeenCalledOnce()
+      announce(2)
+      response.reject({ response: { status: 401 } })
+
+      await expect(leaving).resolves.toBe(true)
+
+      expect(mocks.refresh).not.toHaveBeenCalled()
+      expect(mocks.logout).toHaveBeenCalledOnce()
+      expect(announcedUserId()).toBe(2)
+    })
+
     it('does not send a sign-out that would clear the cookie of a newer sign-in', async () => {
       announce(1)
       const auth = signedIn()

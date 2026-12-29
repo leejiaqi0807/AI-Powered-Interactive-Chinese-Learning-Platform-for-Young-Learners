@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { LocationQuery, RouteMeta } from 'vue-router'
 
+import { studentClassesApi } from '@/api/classes'
 import { testRouter } from '@/test/routes'
 
 import { type GuardAuthState, resolveNavigation } from './guard'
@@ -129,6 +130,30 @@ describe('router role guard (FRAUTH11)', () => {
       name: 'unauthorized',
       query: { redirect: '/student/home' },
     })
+  })
+
+  it('rechecks a bookmarked join prompt without opening the lesson bundle or trusting a stale class', async () => {
+    const learner = authState({ isAuthenticated: true, roles: ['STUDENT'] })
+    const prompt = (redirect: string) => route('unauthorized', '/unauthorized', {}, { redirect })
+    const stale = '/student/classes/9/lessons/3?source=mail#saved'
+    const canonical = '/student/classes/4/lessons/3?source=mail#saved'
+    const lesson = vi.spyOn(studentClassesApi, 'lesson').mockRejectedValue({
+      response: {
+        status: 409,
+        data: { message: 'Join this class to open its lessons.', data: { classId: 4, lessonId: 3 } },
+      },
+    })
+
+    await expect(resolveNavigation(prompt(stale), learner)).resolves.toEqual({
+      name: 'unauthorized',
+      query: { redirect: canonical },
+    })
+    expect(lesson).toHaveBeenCalledExactlyOnceWith(3)
+    await expect(resolveNavigation(prompt(canonical), learner)).resolves.toBe(true)
+    await expect(resolveNavigation(prompt(canonical), learner, 'student-class-lesson')).resolves.toBe(true)
+    expect(lesson).toHaveBeenCalledTimes(2)
+    lesson.mockRejectedValueOnce(new Error('offline'))
+    await expect(resolveNavigation(prompt(stale), learner)).resolves.toBe(stale)
   })
 
   it('sends a signed-in user away from the auth pages to their role home', async () => {

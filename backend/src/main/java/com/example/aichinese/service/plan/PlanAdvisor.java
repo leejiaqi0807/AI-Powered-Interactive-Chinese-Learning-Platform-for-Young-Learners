@@ -26,6 +26,7 @@ import com.example.aichinese.service.ai.AiGateway;
 import com.example.aichinese.service.ai.AiJson;
 import com.example.aichinese.util.AiInputSanitizer;
 import com.example.aichinese.util.EnumLookups;
+import com.example.aichinese.util.PersonalDataRedactor;
 import com.example.aichinese.util.TextUtils;
 
 import lombok.RequiredArgsConstructor;
@@ -163,12 +164,14 @@ public class PlanAdvisor {
 
     private static void appendClassOptions(StringBuilder prompt, List<PlanClass> options) {
         for (PlanClass option : options) {
+            // A cut through an address can leave a fragment the gateway can no longer recognize.
+            String description = PersonalDataRedactor.sanitizeAndRedact(option.description(), MAX_CLASS_DESCRIPTION);
             prompt.append("- C").append(option.id()).append(": \"")
                     .append(AiInputSanitizer.sanitizeShort(option.title())).append("\" (")
                     .append(TextUtils.defaultIfBlank(AiInputSanitizer.sanitizeShort(option.topicName()), "general"))
                     .append(option.bestAfterUnit() != null ? "; best after Unit " + option.bestAfterUnit() : "")
                     .append(option.joined() ? "; the student already joined it" : "").append("): ")
-                    .append(TextUtils.defaultIfBlank(AiInputSanitizer.sanitize(option.description(), MAX_CLASS_DESCRIPTION), ""))
+                    .append(TextUtils.defaultIfBlank(description, ""))
                     .append("\n");
         }
     }

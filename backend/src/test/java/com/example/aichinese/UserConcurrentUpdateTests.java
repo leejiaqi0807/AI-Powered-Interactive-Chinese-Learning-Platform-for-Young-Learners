@@ -279,7 +279,7 @@ class UserConcurrentUpdateTests extends ApiIntegrationTest {
     @ValueSource(booleans = {false, true})
     void anEarlierPasswordReadCannotAuthorizeAnotherPasswordOrEmailChange(boolean emailChange) {
         Runnable change = emailChange
-                ? () -> accountEmailService.requestChange(principal, uniqueEmail("late-email"), USER_PASSWORD, "203.0.113.123")
+                ? () -> accountEmailService.requestChange(principal, uniqueEmail("late-email"), USER_PASSWORD, "203.0.113.123", null)
                 : () -> authService.changePassword(principal,
                         new ChangePasswordRequest(USER_PASSWORD, "AnotherPassword789!", "AnotherPassword789!"),
                         "203.0.113.123");

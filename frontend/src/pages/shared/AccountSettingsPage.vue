@@ -299,6 +299,7 @@
       :current-email="settings.email"
       :pending-change-id="settings.pendingChangeId"
       @close="emailDialogOpen = false"
+      @refreshed="setPendingChange"
       @requested="onEmailChangeRequested"
     />
 

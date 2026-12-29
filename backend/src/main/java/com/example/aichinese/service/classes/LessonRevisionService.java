@@ -166,9 +166,10 @@ public class LessonRevisionService {
 
     /**
      * Publishes the unpublished changes of a lesson: applies its working copy to it, then deletes the copy, unless it
-     * holds question corrections that cannot go live.
+     * holds question corrections that cannot go live. The class lock excludes new submissions, so the quiz lock
+     * and pending corrections checked for publication still apply here.
      */
-    Applied applyRevision(LessonSteps steps) {
+    Applied applyRevision(LessonSteps steps, LessonEditorAssembler.EditorContent checked) {
         Lesson revision = steps.lesson();
         Lesson lesson = revision.getRevisionOf();
         boolean changed = LessonRevisionDiff.detailsChanged(lesson, revision);
@@ -180,11 +181,10 @@ public class LessonRevisionService {
             keyPhraseRepository.deleteByLessonId(lesson.getId());
             keyPhraseRepository.copyTo(revision.getId(), lesson.getId(), LocalDateTime.now());
         }
-        Quiz copy = steps.quiz().orElseThrow();
-        boolean keepRevision = diff.correctionsWaiting(copy);
+        boolean keepRevision = checked.quiz().correctionsWaiting();
         changed |= applyVideo(revision, lesson, keepRevision);
         changed |= applyActivities(steps, lesson, keepRevision);
-        Applied quiz = applyQuiz(copy, lesson);
+        Applied quiz = applyQuiz(steps.quiz().orElseThrow(), lesson, checked.quiz().questionsLocked());
         entityManager.flush();
 
         if (!keepRevision) {
@@ -281,7 +281,7 @@ public class LessonRevisionService {
         return true;
     }
 
-    private Applied applyQuiz(Quiz copy, Lesson lesson) {
+    private Applied applyQuiz(Quiz copy, Lesson lesson, boolean questionsLocked) {
         Quiz source = content.quiz(lesson.getId()).orElse(null);
         if (source == null) {
             copy.setLesson(lesson);
@@ -294,7 +294,7 @@ public class LessonRevisionService {
         // Learners can lock the questions, but the hint setting can still be published.
         boolean settingChanged = source.isHintsAllowed() != copy.isHintsAllowed();
         source.setHintsAllowed(copy.isHintsAllowed());
-        boolean questionsChanged = !diff.questionsLocked(source) && applyQuestions(source, diff.questionVersions(copy));
+        boolean questionsChanged = !questionsLocked && applyQuestions(source, diff.questionVersions(copy));
         return new Applied(questionsChanged, settingChanged);
     }
 

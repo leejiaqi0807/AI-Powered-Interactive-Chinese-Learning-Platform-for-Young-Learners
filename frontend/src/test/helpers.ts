@@ -177,13 +177,7 @@ export function canUnload(): boolean {
 
 /** A promise the test settles itself, for a request that is still pending while something else happens. */
 export function deferred<T = unknown>() {
-  let resolve!: (value: T) => void
-  let reject!: (reason: unknown) => void
-  const promise = new Promise<T>((done, fail) => {
-    resolve = done
-    reject = fail
-  })
-  return { promise, resolve, reject }
+  return Promise.withResolvers<T>()
 }
 
 /** The button whose whole text is `name`; a test without one fails here, naming the button it looked for. */

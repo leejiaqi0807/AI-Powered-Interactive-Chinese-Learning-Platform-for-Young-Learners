@@ -5,6 +5,7 @@ import static org.springframework.http.HttpStatus.CONFLICT;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.Objects;
 import java.util.Optional;
 
 import org.springframework.stereotype.Service;
@@ -40,6 +41,7 @@ import lombok.RequiredArgsConstructor;
 public class AccountEmailService {
 
     private static final Duration LINK_TTL = Duration.ofMinutes(60);
+    private static final String PENDING_CHANGED = "The pending email change was replaced. Check the latest request.";
     private static final String NO_PENDING_CHANGE =
             "No email change is waiting for confirmation. Use Change email to start again.";
 
@@ -58,13 +60,19 @@ public class AccountEmailService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public EmailChangeResponse requestChange(
-            SecurityUserDetails currentUser, String newEmail, String currentPassword, String clientIp) {
+            SecurityUserDetails currentUser, String newEmail, String currentPassword, String clientIp, Long expectedChangeId) {
         emailProperties.requireLinkDelivery();
         // Apply per-IP and per-recipient rate limits before BCrypt(12) and row locking.
         requestLimiter.checkEmailChangeAllowed(newEmail, clientIp);
         User user = authService.requireCurrentPassword(currentUser, currentPassword, clientIp);
         if (newEmail.equals(user.getEmail())) {
             throw new ResponseStatusException(BAD_REQUEST, "This is already your email address.");
+        }
+        // The account is locked. A form opened with no pending request must still find none.
+        Long currentId = tokenRepository.findLockedPendingToken(user.getId(), LocalDateTime.now())
+                .map(EmailChangeToken::getId).orElse(null);
+        if (!Objects.equals(currentId, expectedChangeId)) {
+            throw new ResponseStatusException(CONFLICT, PENDING_CHANGED);
         }
         return issueConfirmationLink(user, newEmail,
                 "User requested a confirmation link for a new email address.");
@@ -107,7 +115,7 @@ public class AccountEmailService {
     private Optional<EmailChangeToken> lockPendingChange(User user, LocalDateTime now, Long expectedChangeId) {
         var pending = tokenRepository.findLockedPendingToken(user.getId(), now);
         if (expectedChangeId != null && pending.isPresent() && !expectedChangeId.equals(pending.get().getId())) {
-            throw new ResponseStatusException(CONFLICT, "The pending email change was replaced. Check the latest request.");
+            throw new ResponseStatusException(CONFLICT, PENDING_CHANGED);
         }
         return pending;
     }

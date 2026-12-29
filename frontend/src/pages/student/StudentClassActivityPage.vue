@@ -136,6 +136,7 @@ import FocusFooter from '@/components/layout/FocusFooter.vue'
 import FocusTopBar from '@/components/layout/FocusTopBar.vue'
 import CjkText from '@/components/learning/CjkText.vue'
 import { notifyDataChanged } from '@/composables/dataChanges'
+import { useClassJoinRedirect } from '@/composables/useClassJoinRedirect'
 import { queueClassNoticeOnPlainClick } from '@/composables/useClassNotice'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRecordById, useRequestFailure } from '@/composables/useResource'
@@ -143,13 +144,12 @@ import { usePageNavigation, usePageRedirect } from '@/composables/usePageNavigat
 import { classPlayerMessages } from '@/plugins/classPlayerMessages'
 import { classesMessages } from '@/plugins/classesMessages'
 import { CLASS_ACTIVITY_TYPES, type ActivityOutcome } from '@/types/classes'
-import { hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
+import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { activityOutdated, classActivityRoute, classLessonRoute } from '@/utils/classes'
 import { focusStayedOrDropped, restoreFocusIfDropped } from '@/utils/focus'
 import { formatList, ratioPercent } from '@/utils/format'
 import { parseRecordId } from '@/utils/recordId'
 import { retryableSubmission } from '@/utils/retryableSubmission'
-import { SERVER_MESSAGE } from '@/utils/serverMessages'
 import '@/styles/classes.css'
 
 const { t, locale } = useLocalMessages({
@@ -195,14 +195,12 @@ const lessonRoute = computed(() =>
     ? classLessonRoute(classId.value, lessonId.value)
     : { name: 'student-classes' },
 )
-const needsEnrollment = computed(() =>
-  hasServerMessage(resource.errorReason.value, SERVER_MESSAGE.JOIN_CLASS_TO_OPEN_LESSONS),
-)
+const joinRedirect = useClassJoinRedirect(resource.errorReason)
 const loadError = resource.error
-const loading = computed(() => resource.loading.value || (needsEnrollment.value && !redirectFailed.value))
+const loading = computed(() => resource.loading.value || (joinRedirect.value !== null && !redirectFailed.value))
 
 const { redirectFailed } = usePageRedirect(() => {
-  if (needsEnrollment.value) return { name: 'unauthorized', query: { redirect: route.fullPath } }
+  if (joinRedirect.value) return joinRedirect.value
   const current = play.value
   if (!current || current.type !== activityType.value || current.id !== activityId.value) return null
   if (current.classId === routeClassId.value && current.lessonId === routeLessonId.value) {

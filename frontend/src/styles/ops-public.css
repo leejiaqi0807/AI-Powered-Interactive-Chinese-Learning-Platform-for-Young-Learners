@@ -400,6 +400,12 @@ body:has(.public-nav) .toast-region {
   padding: var(--space-8) var(--space-10);
 }
 
+/* A saved fragment already has a router scroll position. When the provider disclosure
+   shrinks on return, browser scroll anchoring would subtract its height a second time. */
+.legal-body:has(:target) {
+  overflow-anchor: none;
+}
+
 .legal-section {
   display: grid;
   gap: var(--space-3);

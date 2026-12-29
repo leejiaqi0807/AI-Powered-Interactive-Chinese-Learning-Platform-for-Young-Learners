@@ -120,7 +120,10 @@ class AiSessionConcurrencyTests extends ApiIntegrationTest {
         doThrow(new IllegalStateException("Interrupted before result commit"))
                 .when(gateway).execute(any());
         assertThat(catchThrowable(() -> checkPhoto(key))).isInstanceOf(IllegalStateException.class);
-        jdbc.update("update operation_receipts set started_at = date_sub(now(), interval 1 hour) where operation_id = ?", key.toString());
+        assertThat(jdbc.update("""
+                update operation_receipts set started_at = started_at - interval 1 hour
+                where operation_id = ? and started_at is not null
+                """, key.toString())).isOne();
         var retry = checkPhoto(key);
         assertThat(retry.status()).isEqualTo(AiRequestStatus.FAILED);
         assertThat(retry.message()).contains("interrupted");

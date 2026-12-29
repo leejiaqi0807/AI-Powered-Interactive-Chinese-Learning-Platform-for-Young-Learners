@@ -12,6 +12,7 @@ import com.example.aichinese.entity.CoursePackage;
 import com.example.aichinese.entity.Lesson;
 import com.example.aichinese.entity.StudentProfile;
 import com.example.aichinese.entity.enums.ContentStatus;
+import com.example.aichinese.exception.ClassJoinRequiredException;
 import com.example.aichinese.repository.ClassEnrolmentRepository;
 import com.example.aichinese.repository.CoursePackageRepository;
 import com.example.aichinese.repository.LessonRepository;
@@ -82,7 +83,7 @@ public class ClassAccessService {
             return found;
         }
         if (ClassContentSupport.isLive(found.lesson()) && found.coursePackage().getContentStatus() == ContentStatus.PUBLISHED) {
-            throw new ResponseStatusException(CONFLICT, "Join this class to open its lessons.");
+            throw new ClassJoinRequiredException(found.coursePackage().getId(), found.lesson().getId());
         }
         throw new ResponseStatusException(NOT_FOUND, ClassContentSupport.LESSON_NOT_FOUND);
     }

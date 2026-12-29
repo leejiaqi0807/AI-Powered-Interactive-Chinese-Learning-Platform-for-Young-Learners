@@ -192,6 +192,13 @@ class SensitiveDataRedactorTests {
     }
 
     @Test
+    void numericCredentialsInNestedJsonKeepTheirEscapingAndLeaveNearbyNumbersAlone() {
+        String value = "{\"detail\":\"{\\\"passcode\\\":123456,\\\"retry\\\":3}\",\"secretId\":1.23E+45}";
+        assertThat(SensitiveDataRedactor.redactText(value))
+                .isEqualTo("{\"detail\":\"{\\\"passcode\\\":\\\"[REDACTED]\\\",\\\"retry\\\":3}\",\"secretId\":\"[REDACTED]\"}");
+    }
+
+    @Test
     void redactTextPreservesEscapedJsonAndCoversInnerQuotesAndTrailingBackslashes() {
         String withInnerQuote = "{\\\"password\\\":\\\"abc\\\\\\\"def\\\",\\\"safe\\\":\\\"ok\\\"}";
         assertThat(SensitiveDataRedactor.redactText(withInnerQuote))

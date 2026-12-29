@@ -1,7 +1,7 @@
 /**
  * Which optional class of a plan the learner wants first ("Pick this first" on the road map). The pick is kept with the
- * plan (the setup's draft too, which "Start my path" makes the plan), so Home shows the same class on any device
- *. It counts only while the plan offers that class among others.
+ * plan (the setup's draft too, which "Start my path" makes the plan), so Home shows the same class on any device.
+ * It counts only while the plan offers that class among others.
  */
 import { computed, onScopeDispose, shallowRef, watch, type Ref } from 'vue'
 
@@ -28,11 +28,8 @@ export function optionalClassesInOrder(plan: LearningPlan, picked: number | null
  */
 export function bestAfterUnit(plan: LearningPlan, step: PlanStep): number | null {
   if (step.bestAfterUnit != null) return step.bestAfterUnit
-  for (let index = plan.steps.length - 1; index >= 0; index--) {
-    const other = plan.steps[index]!
-    if (other.kind === 'LEARN_UNIT' && other.position < step.position) return other.unitNumber
-  }
-  return null
+  const previous = plan.steps.findLast((other) => other.kind === 'LEARN_UNIT' && other.position < step.position)
+  return previous?.unitNumber ?? null
 }
 
 /**

@@ -19,7 +19,7 @@ import './styles/main.css'
 const pinia = createPinia()
 const auth = useAuthStore(pinia)
 
-router.beforeEach((to) => resolveNavigation(to, auth))
+router.beforeEach((to, from) => resolveNavigation(to, auth, from.name))
 reopenFailedPages(router)
 
 // Defense in depth: if another tab signs out or a background 401 invalidates the session while a protected

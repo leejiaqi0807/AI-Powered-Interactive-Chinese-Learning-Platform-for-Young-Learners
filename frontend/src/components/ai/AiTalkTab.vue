@@ -495,7 +495,7 @@ const currentScenario = computed(() => XIAOMEI_SCENARIOS.find((option) => option
 const replies = computed(() => entries.value.filter((entry) => entry.speaker === 'STUDENT'))
 const lastReply = computed(() => replies.value.at(-1))
 /** Xiaomei's latest line. Every chat starts with one. */
-const currentEntry = computed(() => entries.value.filter((entry) => entry.speaker === 'XIAOMEI').at(-1)!)
+const currentEntry = computed(() => entries.value.findLast((entry) => entry.speaker === 'XIAOMEI')!)
 const unsaved = computed(() => !ended.value && (replies.value.length > 0 || Boolean(cleanDraft.value)))
 watch(unsaved, (value) => emit('chatting', value))
 const canEnd = computed(() => replies.value.length >= REPLIES_FOR_SUMMARY)
@@ -802,7 +802,10 @@ async function send(text: string, via: NonNullable<TalkEntry['via']>): Promise<v
     onUsed()
     if (mine === conversation) {
       // No other turn can start while waiting. Remove the optimistic line if it has no reply.
-      if (entries.value.at(-1) === student) entries.value.pop()
+      if (entries.value.at(-1) === student) {
+        entries.value.pop()
+        if (!replies.value.length) clock.reset()
+      }
       thinking.value = false
       if (hadReplyFocus) {
         void restoreFocusIfDropped(replyControl, () => stillCurrent() && onScreen && !props.blocked, {

@@ -328,7 +328,9 @@ const lastSaved = computed(() => {
     : t('adminAi.providers.lastSavedNoActor', { time })
 })
 
-const dirty = computed(() => differsFrom(props.config))
+// A lost receipt leaves the saved source uncertain. Do not keep a second copy of the submitted key.
+const unconfirmed = ref(false)
+const dirty = computed(() => unconfirmed.value || differsFrom(props.config))
 watch(dirty, (value) => emit('dirty', props.config.feature, value))
 
 function fieldId(field: FieldName): string {
@@ -387,6 +389,7 @@ const { failure: testFailure, error: testError } = useRequestFailure((reason) =>
 /** The draft becomes these saved settings; every message about the old draft goes. */
 function resetDraft(): void {
   resetFields()
+  unconfirmed.value = false
   conflict.value = false
   saveFailure.value = null
   serverErrors.value = null
@@ -405,7 +408,7 @@ watch(
       testOutcome.value = null
       testFailure.value = null
     }
-    if (!differsFrom(previous)) resetDraft()
+    if (!unconfirmed.value && !differsFrom(previous)) resetDraft()
     else if (changed) conflict.value = true
   },
 )
@@ -436,6 +439,7 @@ function loadSaved(): void {
 
 /** Show visible field errors inline and collect the others in the form's notice. */
 function showSaveFailure(reason: unknown): FieldName | null {
+  unconfirmed.value ||= isWriteOutcomeUnknown(reason)
   // A concurrent save on another card may already have supplied a newer revision.
   conflict.value ||= apiErrorStatus(reason) === 409
   if (conflict.value) return null

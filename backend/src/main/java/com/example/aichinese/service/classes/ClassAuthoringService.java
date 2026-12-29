@@ -359,7 +359,8 @@ public class ClassAuthoringService {
                             lesson.getId(),
                             lesson.getTitle(),
                             lesson.getContentStatus(),
-                            changedLessonIds.contains(lesson.getId())))
+                            changedLessonIds.contains(lesson.getId()),
+                            lesson.getUpdatedAt()))
                     .toList();
             unitViews.add(new AdminClassResponses.Unit(unit.getId(), unit.getTitle(), rows, unit.getUpdatedAt()));
         }

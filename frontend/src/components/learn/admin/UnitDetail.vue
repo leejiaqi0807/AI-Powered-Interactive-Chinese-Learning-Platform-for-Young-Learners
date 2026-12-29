@@ -42,26 +42,15 @@
         {{ t('common.close') }}
       </button>
       <button
-        v-if="published"
-        class="btn btn-secondary"
+        class="btn"
+        :class="published ? 'btn-secondary' : 'btn-primary'"
         type="button"
         :disabled="busy"
         :aria-busy="busy || undefined"
-        data-testid="unit-unpublish"
+        :data-testid="published ? 'unit-unpublish' : 'unit-publish'"
         @click="confirming = true"
       >
-        {{ t('adminLearning.unpublish') }}
-      </button>
-      <button
-        v-else
-        class="btn btn-primary"
-        type="button"
-        :disabled="busy"
-        :aria-busy="busy || undefined"
-        data-testid="unit-publish"
-        @click="confirming = true"
-      >
-        {{ t('adminLearning.publish') }}
+        {{ t(published ? 'adminLearning.unpublish' : 'adminLearning.publish') }}
       </button>
     </template>
   </AppOverlay>

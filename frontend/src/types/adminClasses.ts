@@ -37,6 +37,8 @@ interface AdminLessonRow {
   id: number
   title: string
   status: ContentStatus
+  /** A lesson can be republished without changing its title or status. */
+  updatedAt: string
   /** A published lesson with saved changes that learners don't see until it is published again. */
   hasUnpublishedChanges: boolean
 }

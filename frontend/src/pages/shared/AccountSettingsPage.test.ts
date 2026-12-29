@@ -319,10 +319,10 @@ describe('AccountSettingsPage', () => {
     await wrapper.find('#account-email-form').trigger('submit')
     await flushPromises()
 
-    expect(accountOpsApi.requestEmailChange).toHaveBeenCalledWith({
-      newEmail: 'amira.new@example.com',
-      currentPassword: 'Password123!',
-    })
+    expect(accountOpsApi.requestEmailChange).toHaveBeenCalledWith(
+      { newEmail: 'amira.new@example.com', currentPassword: 'Password123!' },
+      null,
+    )
     expect(wrapper.find('[data-testid="account-email-dialog"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="toast"]').text()).toBe(
       'Check amira.new@example.com for the confirmation link. Your email changes when you open it.',

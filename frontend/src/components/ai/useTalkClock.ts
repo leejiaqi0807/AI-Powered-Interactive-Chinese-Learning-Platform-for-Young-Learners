@@ -5,7 +5,8 @@ import { onActivated, onDeactivated } from 'vue'
  * follow the computer's clock, which can be changed meanwhile.
  */
 export function useTalkClock() {
-  let elapsedMs = 0
+  // A chat can be paused in the same clock tick it started. Zero still needs to resume.
+  let elapsedMs: number | null = null
   let runningSince: number | null = null
 
   function start(): void {
@@ -14,26 +15,26 @@ export function useTalkClock() {
 
   function pause(): void {
     if (runningSince === null) return
-    elapsedMs += performance.now() - runningSince
+    elapsedMs = (elapsedMs ?? 0) + (performance.now() - runningSince)
     runningSince = null
   }
 
   function reset(): void {
-    elapsedMs = 0
+    elapsedMs = null
     runningSince = null
   }
 
   /** Ends the count: the minutes of the chat, at least one. */
   function stop(): number {
     pause()
-    const minutes = Math.max(1, Math.round(elapsedMs / 60_000))
+    const minutes = Math.max(1, Math.round((elapsedMs ?? 0) / 60_000))
     reset()
     return minutes
   }
 
   onDeactivated(pause)
   onActivated(() => {
-    if (elapsedMs > 0) start()
+    if (elapsedMs !== null) start()
   })
 
   return { start, stop, reset }

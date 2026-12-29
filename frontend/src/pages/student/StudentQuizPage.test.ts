@@ -5,7 +5,7 @@ import type { aiHelperApi as aiApi } from '@/api/ai'
 import type { studentClassesApi } from '@/api/classes'
 import { setAccessToken } from '@/api/http'
 import type { hintApi as learnHintApi } from '@/api/learn'
-import { onDataChange } from '@/composables/dataChanges'
+import { onDataChange, receiveDataChange } from '@/composables/dataChanges'
 import { i18n } from '@/plugins/i18n'
 import { acceptReport, apiStatusError, buttonNamed, canUnload, deferred, withSetup } from '@/test/helpers'
 import { itemAt } from '@/test/itemAt'
@@ -402,6 +402,26 @@ describe('StudentQuizPage', () => {
     expect(wrapper.get('[data-testid="quiz-result-next"]').text()).toBe('Open lesson')
     expect(wrapper.text()).not.toContain('Retake quiz')
     expect(wrapper.text()).not.toContain('Finish 1 more activity')
+  })
+
+  it('keeps a retake and its answers when a background score update finishes late', async () => {
+    const refresh = deferred<QuizResult>()
+    api.quizResult.mockResolvedValueOnce(result).mockReturnValueOnce(refresh.promise)
+    api.startQuiz.mockResolvedValueOnce({ ...session, attemptId: 41 })
+    const { wrapper } = await mountQuiz('/student/quiz/9?attempt=40')
+    receiveDataChange('study')
+    await flushPromises()
+    expect(api.quizResult.mock.calls).toEqual([[40], [40]])
+    await buttonNamed(wrapper, 'Retake quiz').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="quiz-option-102"]').trigger('click')
+    await flushPromises()
+    refresh.resolve(result)
+    receiveDataChange('study')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="quiz-option-102"]').attributes('aria-checked')).toBe('true')
+    expect(api.startQuiz).toHaveBeenCalledOnce()
+    expect(api.quizResult).toHaveBeenCalledTimes(2)
   })
 
   it('keeps the score on screen and retries the lesson before offering a retake', async () => {

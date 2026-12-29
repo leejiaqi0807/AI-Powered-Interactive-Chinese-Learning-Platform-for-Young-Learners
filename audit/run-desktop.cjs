@@ -1,5 +1,8 @@
 // Starts only the existing desktop Playwright configuration, one isolated group at a time.
-// See README.md for prerequisites. The demo profile resets its schema on every boot.
+// List groups with node audit/run-desktop.cjs --list. For a run, provide DB_HOST=127.0.0.1,
+// DB_PORT, DB_USERNAME and DB_PASSWORD for a disposable MySQL 26.10 instance, then pass
+// --disposable-datadir <absolute MySQL data directory> --output <new directory> [groups...].
+// Demo restarts reset ai_chinese_learning_e2e. The library group needs an empty ai_chinese_learning_e2e_library.
 const fs = require('node:fs')
 const path = require('node:path')
 const { execFileSync, spawnSync } = require('node:child_process')

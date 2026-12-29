@@ -283,7 +283,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, provide, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, provide, reactive, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter, type RouteLocationNormalized, type RouteLocationRaw } from 'vue-router'
 
 import { lessonEditorApi } from '@/api/adminClasses'
@@ -431,7 +431,7 @@ const readOnlyReason = computed(() =>
 
 const content = ref<LessonContentPayload>({ title: '', unitId: null, keyPhrases: [] })
 // Only unanswered attempts against the current version can explain a later conflict.
-const unconfirmedContents = new Set<string>()
+const unconfirmedContents = reactive(new Set<string>())
 const draft = computed(() => lessonDraftFields(content.value))
 const savedDraft = computed(() => editor.value && JSON.stringify(lessonDraftFields(editor.value)))
 const publishableContentDirty = computed(
@@ -440,7 +440,8 @@ const publishableContentDirty = computed(
 // Moving a lesson is saved immediately. Only the title and phrases need publishing.
 const dirty = computed(
   () =>
-    editor.value?.editable === true && (content.value.unitId !== editor.value.unitId || publishableContentDirty.value),
+    editor.value?.editable === true &&
+    (unconfirmedContents.size > 0 || content.value.unitId !== editor.value.unitId || publishableContentDirty.value),
 )
 const formSnapshot = computed(() => contentSnapshot(content.value))
 const contentTitle = computed(() => draft.value.title)

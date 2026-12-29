@@ -90,11 +90,13 @@ public class UserAccountController {
     public ApiResponse<EmailChangeResponse> requestEmailChange(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @Valid @RequestBody EmailChangeRequest request,
+            @RequestParam(required = false) Long expectedChangeId,
             HttpServletRequest httpRequest) {
         return ApiResponse.success(
                 "Confirmation link requested.",
                 accountEmailService.requestChange(
-                        currentUser, request.newEmail(), request.currentPassword(), clientIpResolver.resolve(httpRequest)));
+                        currentUser, request.newEmail(), request.currentPassword(), clientIpResolver.resolve(httpRequest),
+                        expectedChangeId));
     }
 
     /** "Resend link": a new link to the address that waits for confirmation; the link sent before stops working. */

@@ -919,11 +919,23 @@ describe('StudentClassLessonPage', () => {
   })
 
   it('sends a learner who has not joined the class to the refused page, which offers the class', async () => {
-    api.lesson.mockRejectedValue(apiStatusError(409, 'Join this class to open its lessons.'))
+    api.lesson.mockRejectedValue({
+      response: {
+        status: 409,
+        data: { message: 'Join this class to open its lessons.', data: { classId: 1, lessonId: 1 } },
+      },
+    })
     const { router } = await mountLesson()
 
     expect(router.currentRoute.value.name).toBe('unauthorized')
     expect(router.currentRoute.value.query.redirect).toBe('/student/classes/1/lessons/1')
+  })
+
+  it('offers Find classes instead of guessing enrolment from an unverified parent', async () => {
+    api.lesson.mockRejectedValue(apiStatusError(409, 'Join this class to open its lessons.'))
+    const { wrapper, router } = await mountLesson()
+    expect(router.currentRoute.value.name).toBe('student-class-lesson')
+    expect(wrapper.get('a[href="/student/classes/find"]').text()).toBe('Find classes')
   })
 
   it('removes the current lesson when another tab leaves the class, even if redirection fails', async () => {

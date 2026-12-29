@@ -475,8 +475,8 @@ public class LessonEditorService {
                 Lesson revision = content.revisionOf(lesson)
                         .orElseThrow(() -> new ResponseStatusException(BAD_REQUEST, "There are no unpublished changes to publish."));
                 var steps = content.steps(revision);
-                assembler.requireComplete(steps);
-                LessonRevisionService.Applied applied = revisions.applyRevision(steps);
+                var parts = assembler.requireComplete(steps);
+                LessonRevisionService.Applied applied = revisions.applyRevision(steps, parts);
                 if (applied.content() || applied.setting()) {
                     access.audit(admin, "ADMIN_LESSON_EDIT", lesson, "Admin published changes to a lesson.");
                 }

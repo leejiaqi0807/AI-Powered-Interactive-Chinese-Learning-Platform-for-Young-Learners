@@ -336,6 +336,7 @@ test('an invitation can be cancelled, restored, reissued and accepted once', asy
 
 test('a lapsed invitation can be renewed and a cancellation with a missing receipt is reconciled once', async ({
   page,
+  context,
   expectedConsoleErrors,
 }) => {
   const email = 'lapsed.' + Date.now() + '@example.test'
@@ -352,10 +353,24 @@ test('a lapsed invitation can be renewed and a cancellation with a missing recei
   await page.reload()
   await expect(row).toContainText('expired')
   await expect(cancel).toHaveCount(0)
+  const earlier = await context.newPage()
+  await earlier.goto('/admin/users')
+  const previous = earlier.locator('.admin-users-invite').filter({ hasText: email })
+  await expect(previous).toContainText('expired')
   await row.getByTestId('admin-users-resend-invite').click()
   const replacement = await nextLink(email, 'reset-password')
   expect(replacement).not.toBe(original)
   await expect(cancel).toBeEnabled()
+  // Renewing from an old list must not replace the link just sent by the first tab.
+  expectedConsoleErrors.push(failedWith(409))
+  const renewal = earlier.waitForResponse(
+    (r) => r.url().includes('/admin/admin-invites?') && r.request().method() === 'POST',
+  )
+  await previous.getByTestId('admin-users-resend-invite').click()
+  expect((await renewal).status()).toBe(409)
+  await expect(earlier.getByTestId('admin-users-invite-error')).toBeVisible()
+  await expect(previous.getByTestId('admin-users-cancel-invite')).toBeEnabled()
+  await earlier.close()
   const endpoint = /\/admin\/admin-invites\/\d+$/
   const checked = page.waitForResponse((r) => endpoint.test(r.url()) && r.request().method() === 'GET')
   expectedConsoleErrors.push(CONNECTION_RESET, failedWith(400))
@@ -367,6 +382,10 @@ test('a lapsed invitation can be renewed and a cancellation with a missing recei
   await expect(cancel).toBeEnabled()
   await page.reload()
   await expect(cancel).toBeEnabled()
+  const invited = await context.newPage()
+  await invited.goto(replacement)
+  await expect(invited.getByTestId('link-email')).toContainText(email)
+  await invited.close()
   await cancel.click()
   await expect(row).toHaveCount(0)
   await signOut(page, E2E_ACCOUNTS.admin)

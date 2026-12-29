@@ -232,9 +232,11 @@ export function questionChange(
     return matches[0]
   }
 
-  function applied(latest: LessonEditor): boolean {
+  function applied(latest: LessonEditor, refused: boolean): boolean {
     const selected = targetIn(latest)
     if (replacement) return selected !== undefined && savedQuestionContent(selected) === expected
+    // A refused deletion belongs to another editor. Only a lost receipt can justify offering Undo here.
+    if (refused) return false
     const remaining = latest.quiz?.questions ?? []
     return (
       !selected &&

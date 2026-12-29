@@ -28,6 +28,11 @@ public interface LearningPlanRepository extends JpaRepository<LearningPlan, Long
         public XiaomeiPlanGoal {
             goalTitle = TextUtils.trimToNull(goalTitle);
         }
+
+        @Override
+        public String toString() {
+            return "XiaomeiPlanGoal[reason=" + reason + "]";
+        }
     }
 
     Optional<LearningPlan> findFirstByStudentIdAndActiveTrueOrderByVersionDesc(Long studentId);

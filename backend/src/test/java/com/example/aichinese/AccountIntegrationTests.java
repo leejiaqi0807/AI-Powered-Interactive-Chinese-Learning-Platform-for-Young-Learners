@@ -198,6 +198,12 @@ class AccountIntegrationTests extends ApiIntegrationTest {
                 .param("expectedChangeId", staleId).with(fromNewClient())).path("pendingChangeId").asLong();
         assertThat(current).isGreaterThan(original);
 
+        String other = uniqueEmail("another-address");
+        mockMvc.perform(emailChangeRequest(token, other).with(fromNewClient()))
+                .andExpect(status().isConflict());
+        mockMvc.perform(emailChangeRequest(token, other).param("expectedChangeId", staleId).with(fromNewClient()))
+                .andExpect(status().isConflict());
+
         mockMvc.perform(api.authPost(EMAIL_CHANGE + "/resend", token)
                         .param("expectedChangeId", staleId).with(fromNewClient()))
                 .andExpect(status().isConflict());
@@ -208,7 +214,15 @@ class AccountIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.pendingChangeId").value(current));
         mockMvc.perform(api.authDelete(EMAIL_CHANGE, token).param("expectedChangeId", Long.toString(current)))
                 .andExpect(status().isOk());
-        mockMvc.perform(api.authGet(ACCOUNT, token)).andExpect(jsonPath("$.data.pendingChangeId").doesNotExist());
+        mockMvc.perform(api.authGet(ACCOUNT, token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.pendingChangeId").doesNotExist());
+        mockMvc.perform(emailChangeRequest(token, other)
+                        .param("expectedChangeId", Long.toString(current)).with(fromNewClient()))
+                .andExpect(status().isConflict());
+        mockMvc.perform(api.authGet(ACCOUNT, token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.pendingChangeId").doesNotExist());
     }
 
     /** An e-mail change asked for with the old password must not go through once that password was replaced. */
@@ -268,11 +282,11 @@ class AccountIntegrationTests extends ApiIntegrationTest {
                 Timestamp.valueOf(LocalDateTime.now().minusMinutes(2)), userId);
         mockMvc.perform(api.authPost("/api/v1/users/me/email-confirmation", token)).andExpect(status().isOk());
         String clientIp = nextClientIp();
-        for (int request = 0; request < 2; request++) {
-            mockMvc.perform(emailChangeRequest(token, uniqueEmail("account-retired-links-new"))
-                            .with(fromRemoteAddress(clientIp)))
-                    .andExpect(status().isOk());
-        }
+        long first = api.okData(emailChangeRequest(token, uniqueEmail("account-retired-links-new"))
+                .with(fromRemoteAddress(clientIp))).path("pendingChangeId").asLong();
+        mockMvc.perform(emailChangeRequest(token, uniqueEmail("account-retired-links-new"))
+                        .param("expectedChangeId", Long.toString(first)).with(fromRemoteAddress(clientIp)))
+                .andExpect(status().isOk());
 
         for (String table : List.of("email_confirmation_tokens", "email_change_tokens")) {
             assertThat(jdbc.queryForList(
@@ -781,10 +795,13 @@ class AccountIntegrationTests extends ApiIntegrationTest {
         String recipient = uniqueEmail("account-email-recipient");
         String token = api.registerStudent(uniqueEmail("account-email-sender"));
 
-        for (int sent = 0; sent < 10; sent++) {
-            mockMvc.perform(emailChangeRequest(token, recipient).with(fromNewClient())).andExpect(status().isOk());
+        long current = api.okData(emailChangeRequest(token, recipient).with(fromNewClient())).path("pendingChangeId").asLong();
+        for (int sent = 1; sent < 10; sent++) {
+            current = api.okData(emailChangeRequest(token, recipient)
+                    .param("expectedChangeId", Long.toString(current)).with(fromNewClient())).path("pendingChangeId").asLong();
         }
-        mockMvc.perform(emailChangeRequest(token, recipient).with(fromNewClient()))
+        mockMvc.perform(emailChangeRequest(token, recipient)
+                        .param("expectedChangeId", Long.toString(current)).with(fromNewClient()))
                 .andExpect(status().isTooManyRequests());
     }
 

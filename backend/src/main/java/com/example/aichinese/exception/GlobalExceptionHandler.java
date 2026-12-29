@@ -101,6 +101,13 @@ public class GlobalExceptionHandler {
                 .body(failure(FriendlyErrorMessageResolver.INVALID_REQUEST));
     }
 
+    @ExceptionHandler(ClassJoinRequiredException.class)
+    public ResponseEntity<ApiResponse<ClassJoinRequiredException.Destination>> handleClassJoinRequired(
+            ClassJoinRequiredException exception) {
+        return jsonError(exception.getStatusCode())
+                .body(ApiResponse.failureWithData(exception.getReason(), exception.destination()));
+    }
+
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<ApiResponse<Void>> handleResponseStatusException(ResponseStatusException exception) {
         if (exception.getStatusCode().is5xxServerError()) {
