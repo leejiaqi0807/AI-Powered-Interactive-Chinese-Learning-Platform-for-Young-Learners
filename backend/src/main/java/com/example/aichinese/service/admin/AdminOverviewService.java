@@ -138,7 +138,9 @@ public class AdminOverviewService {
     /**
      * Students of existing (not deleted) accounts only, like {@code totalStudents}, so "active of total" cannot exceed
      * the total. A student is active after any learning in the period: a class lesson or quiz, a Learn path lesson or a
-     * practice answer, finished set, credited mistake review or successful AI tutoring or assessment.
+     * practice answer, finished set, credited mistake review or successful AI tutoring, self-practice or assessment.
+     * Generating self-practice counts as a learning session, not a submitted class quiz. Setup plans and
+     * administrative question drafts do not count as learning.
      * Lessons completed are class lessons and Learn path lessons (a bonus chest or checkpoint is not a
      * lesson), each counted in the period it was first completed: revisiting a completed lesson later does not count.
      */
@@ -163,7 +165,8 @@ public class AdminOverviewService {
                             union
                             select s.id as id from StudentProfile s join AiUsageLog l on l.user = s.user
                             where l.createdAt >= :start and l.createdAt < :end and s.user.deletedAt is null
-                              and l.status = SUCCESS and l.featureKey in (CHAT_TUTOR, XIAOMEI_CONVERSATION, PRACTICE_CHECK)
+                              and l.status = SUCCESS and l.featureKey in
+                                  (CHAT_TUTOR, XIAOMEI_CONVERSATION, PRACTICE_CHECK, QUIZ_GENERATOR, STORY_GENERATOR)
                             union
                             select a.student.id as id
                         """ + SCORED_ATTEMPTS_IN_PERIOD + ") activeStudents", Long.class)

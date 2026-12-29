@@ -374,7 +374,7 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.success").value(false));
 
-        // Matching passwords, so the 72-character limit (not the confirm-password check) is what rejects the request.
+        // ASCII and matching passwords isolate the 72-byte limit.
         String passwordAtLimit = USER_PASSWORD + "x".repeat(72 - USER_PASSWORD.length());
         mockMvc.perform(api.studentRegistrationRequest(uniqueEmail("boundary-student"), passwordAtLimit + "x"))
                 .andExpect(status().isBadRequest())
@@ -388,6 +388,19 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.message").value(
                         "The information you entered is incomplete or invalid. Please check it and try again."));
+    }
+
+    @Test
+    void rejectsBlankPasswordsWithoutStrippingSpacesFromValidCredentials() throws Exception {
+        String email = uniqueEmail("password-spaces");
+        String spaces = "\u3000".repeat(8);
+        mockMvc.perform(api.studentRegistrationRequest(email, spaces)).andExpect(status().isBadRequest());
+        assertThat(userRepository.findByEmail(email)).isEmpty();
+
+        String password = spaces + "A";
+        mockMvc.perform(api.studentRegistrationRequest(email, password)).andExpect(status().isOk());
+        mockMvc.perform(api.loginRequest(email, "A")).andExpect(status().isUnauthorized());
+        mockMvc.perform(api.loginRequest(email, password)).andExpect(status().isOk());
     }
 
     @Test
@@ -555,7 +568,7 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
-    void shouldCompletePasswordResetEndToEndAndAllowLoginWithNewPasswordExactlyOnce() throws Exception {
+    void passwordResetRevokesOldSessionsAndConsumesTheLinkOnce() throws Exception {
         String email = uniqueEmail("reset-flow");
         api.registerStudentAccount(email);
         String originalToken = api.login(email, USER_PASSWORD);

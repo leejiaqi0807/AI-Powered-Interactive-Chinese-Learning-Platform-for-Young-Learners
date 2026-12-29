@@ -13,6 +13,7 @@ import {
 } from '@/api/http'
 import { accountOpsApi } from '@/api/ops'
 import { authApi } from '@/api/services'
+import { onDataChange } from '@/composables/dataChanges'
 import { applyPreferredLanguage } from '@/plugins/i18n'
 import type { AppLanguage, CurrentUserResponse, UserRole } from '@/types/api'
 import { apiErrorStatus } from '@/utils/apiError'
@@ -239,9 +240,20 @@ export const useAuthStore = defineStore('auth', () => {
     else if (safeGetItem(storageKeys.emailChange) === mark) safeRemoveItem(storageKeys.emailChange)
   }
 
+  // The storage event carries no personal data. Fetch only for the live session and discard older reads.
+  let nameRevision = 0
+  onDataChange(['profile', 'resume'], async () => {
+    if (!currentUser.value) return
+    const revision = ++nameRevision
+    const version = getAuthSessionVersion()
+    const user = await authApi.me().catch(() => null)
+    if (user && revision === nameRevision) applySavedName(user, version)
+  })
+
   /** A name save can arrive after a language switch or a new sign-in. */
   function applySavedName(user: CurrentUserResponse, expectedVersion: number): void {
     if (expectedVersion === getAuthSessionVersion() && currentUser.value?.id === user.id) {
+      nameRevision++
       currentUser.value = { ...currentUser.value, fullName: user.fullName }
     }
   }

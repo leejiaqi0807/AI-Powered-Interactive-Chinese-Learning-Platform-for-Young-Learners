@@ -31,6 +31,7 @@ export const SERVER_MESSAGE = {
   CHECK_IN_PROGRESS: 'This practice check is in progress. Please try again shortly.',
   MEMORY_NOTE_GONE: 'Xiaomei no longer remembers this.',
   // Classes
+  CLASS_NOT_FOUND: 'Class was not found.',
   JOIN_CLASS_TO_OPEN_LESSONS: 'Join this class to open its lessons.',
   LESSON_NOT_FOUND: 'Lesson was not found.',
   LESSON_UNAVAILABLE: 'This lesson is no longer available. Your progress is kept.',
@@ -42,6 +43,7 @@ export const SERVER_MESSAGE = {
   LESSON_INCOMPLETE: 'Answer or skip every question before you finish the lesson.',
   LESSON_LOCKED: 'This lesson is still locked. Finish the lessons before it first.',
   LESSON_OFF_PATH: 'This lesson is not on the learning path.',
+  QUESTION_NOT_IN_LESSON: 'This question is not part of the lesson.',
   QUESTION_NOT_IN_LEVEL_CHECK: 'This question is not part of the level check.',
   RESTART_LEVEL_CHECK: 'Start the level check again.',
 } as const

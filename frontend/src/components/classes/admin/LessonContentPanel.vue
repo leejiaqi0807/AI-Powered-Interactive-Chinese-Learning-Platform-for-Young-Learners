@@ -14,7 +14,8 @@
               class="input"
               maxlength="200"
               required
-              :disabled="!editor.editable"
+              :disabled="!editor.editable && !removed"
+              :readonly="removed"
               :aria-invalid="Boolean(titleError)"
               :aria-describedby="titleError ? 'lesson-title-error' : undefined"
               @blur="emit('blurTitle')"
@@ -199,7 +200,7 @@ import { truncateText } from '@/utils/truncateText'
 import { uploadAccept, uploadFileIssue } from '@/utils/uploadFormat'
 import { probeVideoMetadata } from '@/utils/videoMetadata'
 
-import { type LessonChange, LessonOvertakenError, sendLessonChange } from './lessonChanges'
+import { type LessonChange, LessonOvertakenError, lessonRemoved, sendLessonChange } from './lessonChanges'
 import { useLessonPanelGuard } from './useLessonPanelGuard'
 
 const VIDEO_TITLE_MAX_LENGTH = 200
@@ -215,8 +216,10 @@ const props = defineProps<{
   unitNames: ReadonlyMap<number, string>
   titleError: string | null
   writePending: boolean
+  removed?: boolean
 }>()
 const emit = defineEmits<{
+  removed: []
   blurTitle: []
   updated: [editor: LessonEditor]
   notice: [message: string]
@@ -350,6 +353,10 @@ async function writeVideo(chosen?: File | VideoUpload): Promise<void> {
     emit('notice', t(chosen ? 'lessonEditor.video.saved' : 'lessonEditor.video.removed'))
   } catch (reason) {
     if (isCurrent()) {
+      if (lessonRemoved(reason)) {
+        emit('removed')
+        return
+      }
       const overtaken = reason instanceof LessonOvertakenError
       if (overtaken) emit('updated', reason.latest)
       const key = chosen ? 'lessonEditor.video.error' : 'lessonEditor.video.removeError'

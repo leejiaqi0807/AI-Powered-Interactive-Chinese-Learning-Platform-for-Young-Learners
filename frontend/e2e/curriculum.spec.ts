@@ -1,58 +1,27 @@
 import type { Page } from '@playwright/test'
 
-import type { LearnPath, LessonPlay, LessonResult } from '../src/types/learn'
+import type { LearnPath, LessonPlay } from '../src/types/learn'
 import type { LearningPlan } from '../src/types/plan'
 import { E2E_ACCOUNTS } from './accounts'
-import { buildPlanPreview, changeUnits, expectReadOnlyQuiz, publishedUnits } from './studentSupport'
+import { finishCourse } from './courseJourney'
 import { fixtureSql, readFixture, studentId } from './localDatabase'
 import { useLocalSpeech } from './localSpeech'
-import { finishCourse } from './courseJourney'
-import { expect, postponeSetup, registerStudent, requiredAttribute, resultOf, signIn, signOut, test } from './support'
-
-const ZHANG_YI = { ...E2E_ACCOUNTS.student, name: 'Zhang Yi', email: 'zhang.yi@fyp.local' }
+import {
+  buildPlanPreview,
+  changeUnits,
+  type CurriculumStop,
+  expectReadOnlyQuiz,
+  playCurriculumStop,
+  publishedUnits,
+  ZHANG_YI,
+} from './studentSupport'
+import { expect, postponeSetup, registerStudent, resultOf, signIn, signOut, test, waitForApi } from './support'
 
 // The app uses the path itself. The full curriculum check also verifies the server's running lesson count.
 type CurriculumPath = LearnPath & { completedLessons: number }
 
-interface Stop {
-  id: number
-  kind: string
-  xp: number
-  answers: Record<number, string>
-}
-
 async function result<T>(page: Page, path: string): Promise<T> {
-  return resultOf(page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/students/learn/' + path))
-}
-
-async function play(page: Page, stop: Stop, lesson: LessonPlay, correctCount = lesson.questions.length) {
-  const complete = result<LessonResult>(page, 'lessons/' + stop.id + '/complete')
-  for (const [position, question] of lesson.questions.entries()) {
-    const answer = stop.answers[question.id]
-    if (!answer) throw new Error('Missing fixture answer for question ' + question.id)
-    if (position >= correctCount) {
-      await expect(page.getByTestId('audio-failed')).toHaveCount(0)
-      await page.getByTestId('skip').click()
-    } else {
-      if (question.answerKind === 'CHOICE') {
-        const index = question.options.findIndex((option) => option.text === answer)
-        expect(index).toBeGreaterThanOrEqual(0)
-        await page.getByTestId('option-' + index).click()
-      } else {
-        const bank = page.getByRole('group', { name: 'Word tiles' })
-        const tiles = answer.split(' ')
-        for (const tile of tiles) {
-          await bank.getByRole('button', { name: tile, exact: true, disabled: false }).first().click()
-        }
-        await expect(page.getByTestId('build-answer').getByRole('button')).toHaveText(tiles)
-      }
-      await page.getByTestId('check').click()
-      await expect(page.getByRole('status').filter({ hasText: 'Nice!' })).toBeVisible()
-    }
-    await page.getByTestId('continue').click()
-  }
-  if (stop.kind !== 'CHECKPOINT') await page.getByTestId('say-done').click()
-  return complete
+  return resultOf(waitForApi(page, 'GET', '/students/learn/' + path))
 }
 
 test('a new learner plays every published stop and retries each failed checkpoint through the map', async ({
@@ -62,7 +31,7 @@ test('a new learner plays every published stop and retries each failed checkpoin
   // A browser with no Mandarin voice omits unheard listening skips from the denominator.
   // Keep all ten questions scorable for the 6/10 and 7/10 boundary.
   const spoken = await useLocalSpeech(page, 'success')
-  const catalog = readFixture<Stop & { unit: number; position: number; status: string }>(`
+  const catalog = readFixture<CurriculumStop & { unit: number; position: number; status: string }>(`
     SELECT HEX(JSON_OBJECT('id',l.id,'kind',l.lesson_kind,'xp',l.xp_reward,'answers',JSON_OBJECTAGG(q.id,q.answer),
       'unit',u.id,'position',u.position,'status',u.publish_status))
     FROM learn_units u JOIN learn_lessons l ON l.unit_id=u.id JOIN learn_questions q ON q.lesson_id=l.id
@@ -147,7 +116,7 @@ test('a new learner plays every published stop and retries each failed checkpoin
         expect(lesson.passPercent).toBe(70)
         for (const hits of [0, 6]) {
           await expect(page.getByTestId('hint-show')).toHaveCount(0)
-          const failed = await play(page, stop, lesson, hits)
+          const failed = await playCurriculumStop(page, stop, lesson, hits)
           expect(failed).toMatchObject({
             passed: false,
             accuracy: hits * 10,
@@ -161,7 +130,7 @@ test('a new learner plays every published stop and retries each failed checkpoin
         }
       }
       const accuracy = checkpoint ? 70 : 100
-      const passed = await play(page, stop, lesson, checkpoint ? 7 : lesson.questions.length)
+      const passed = await playCurriculumStop(page, stop, lesson, checkpoint ? 7 : lesson.questions.length)
       expect(passed).toMatchObject({ passed: true, accuracy, xp: { xpEarned: stop.xp } })
       total += stop.xp + passed.xp.bonusXp
       count++
@@ -179,7 +148,7 @@ test('a new learner plays every published stop and retries each failed checkpoin
         // The checkpoint is marked Passed on the map. A saved link must not award its 50 XP again.
         const repeat = result<LessonPlay>(page, 'lessons/' + stop.id)
         await page.goto(bookmark)
-        expect(await play(page, stop, await repeat)).toMatchObject({
+        expect(await playCurriculumStop(page, stop, await repeat)).toMatchObject({
           passed: true,
           accuracy: 100,
           xp: { xpEarned: 0, bonusXp: 0 },
@@ -199,7 +168,7 @@ test('a new learner plays every published stop and retries each failed checkpoin
   await page.getByTestId('level-' + first.id).click()
   const replay = result<LessonPlay>(page, 'lessons/' + first.id)
   await page.getByTestId('start-' + first.id).click()
-  expect(await play(page, first, await replay)).toMatchObject({
+  expect(await playCurriculumStop(page, first, await replay)).toMatchObject({
     passed: true,
     accuracy: 100,
     nextLesson: null,
@@ -287,10 +256,9 @@ test('daily review pays once per lesson, awards the goal bonus and stops after t
   page,
 }) => {
   await useLocalSpeech(page, 'success')
-  // This demo learner has seven lessons from previous days and no points today.
   const learner = ZHANG_YI
   const owner = studentId(learner.email)
-  const previous = readFixture<Stop>(`
+  const previous = readFixture<CurriculumStop>(`
     SELECT HEX(JSON_OBJECT('id',l.id,'kind',l.lesson_kind,'xp',l.xp_reward,'answers',JSON_OBJECTAGG(q.id,q.answer)))
     FROM learn_lesson_completions c JOIN learn_lessons l ON l.id=c.lesson_id JOIN learn_questions q ON q.lesson_id=l.id
     WHERE c.student_id=${owner} AND l.lesson_kind='LESSON'
@@ -324,7 +292,7 @@ test('daily review pays once per lesson, awards the goal bonus and stops after t
     }
     let lesson = await loading
     if (round === 0) {
-      const missed = await play(page, stop, lesson, 0)
+      const missed = await playCurriculumStop(page, stop, lesson, 0)
       expect(missed).toMatchObject({ dailyReview: { outcome: 'OPEN' }, xp: { xpEarned: 0, bonusXp: 0 } })
       await expect(note).toContainText('can still earn +10 XP today')
       expect(balance()).toEqual(before)
@@ -332,7 +300,7 @@ test('daily review pays once per lesson, awards the goal bonus and stops after t
       await page.getByTestId('lesson-review-again').click()
       lesson = await again
     }
-    const completed = await play(page, stop, lesson)
+    const completed = await playCurriculumStop(page, stop, lesson)
     const reviews = [1, 1, 2, 3, 3][round]!
     const xpEarned = round === 1 || round === 4 ? 0 : 10
     const bonusXp = round === 2 ? 5 : 0
@@ -363,87 +331,6 @@ test('daily review pays once per lesson, awards the goal bonus and stops after t
   await expect(page.getByTestId('daily-goal')).toContainText('35 / 20 XP')
   await expect(card).toHaveCount(0)
   expect(balance()).toEqual({ total: 160, reviews: 3, awarded: 30, lessons: 7 })
-})
-
-test('a shortened level tests only live content before Home offers a paid review and then returns to new lessons', async ({
-  page,
-}) => {
-  test.setTimeout(180_000)
-  await useLocalSpeech(page, 'success')
-  const pathAdmin = '/admin/content/learning-path'
-  const prior = publishedUnits()
-  const withheld = prior.filter((n) => n > 1)
-  expect(withheld.length).toBeGreaterThan(0)
-  await signIn(page, E2E_ACCOUNTS.admin, pathAdmin)
-  await changeUnits(page, [...withheld].reverse(), false)
-  expect(publishedUnits()).toEqual([1])
-  await signOut(page, E2E_ACCOUNTS.admin)
-
-  const learner = ZHANG_YI
-  const balance = () =>
-    fixtureSql(`SELECT s.total_points,COUNT(c.id),SUM(c.attempts) FROM student_profiles s JOIN users u ON u.id=s.user_id
-    JOIN learn_lesson_completions c ON c.student_id=s.id WHERE u.email='${learner.email}' GROUP BY s.id`).trim()
-  const before = balance().split('\t').map(Number)
-  expect(before.slice(0, 2)).toEqual([125, 7])
-  const checkpoint =
-    readFixture<Stop>(`SELECT HEX(JSON_OBJECT('id',l.id,'kind',l.lesson_kind,'xp',l.xp_reward,'answers',JSON_OBJECTAGG(q.id,q.answer)))
-    FROM learn_lessons l JOIN learn_questions q ON q.lesson_id=l.id JOIN learn_units u ON q.source_unit_id=u.id
-    WHERE l.lesson_kind='CHECKPOINT' AND u.position=1 GROUP BY l.id`)[0]!
-  expect(Object.keys(checkpoint.answers).length).toBeGreaterThan(0)
-  expect(Object.keys(checkpoint.answers).length).toBeLessThan(10)
-  await signIn(page, learner, '/student/learn')
-  const goal = page.getByTestId('next-goal')
-  await expect(goal).toContainText('HSK 1 checkpoint')
-  const start = result<LessonPlay>(page, 'lessons/' + checkpoint.id)
-  await goal.getByRole('link').click()
-  const quiz = await start
-  expect(quiz.questions.map((q) => q.id).sort()).toEqual(Object.keys(checkpoint.answers).map(Number).sort())
-  expect(await play(page, checkpoint, quiz)).toMatchObject({
-    passed: true,
-    accuracy: 100,
-    xp: { xpEarned: 50, bonusXp: 5 },
-  })
-  await page.getByTestId('lesson-continue').click()
-  await expect(goal).toContainText('You finished the whole path')
-  expect(balance()).toBe('180\t8\t' + (before[2]! + 1))
-  await page.goto('/student/home')
-  const review = page.getByTestId('home-next').getByTestId('daily-review').getByRole('link')
-  await expect(review).toBeVisible()
-  const target = await requiredAttribute(review, 'href')
-  expect(target).toMatch(/^\/student\/learn\/lessons\/\d+$/)
-  const id = Number(target.split('/').at(-1))
-  const stop =
-    readFixture<Stop>(`SELECT HEX(JSON_OBJECT('id',l.id,'kind',l.lesson_kind,'xp',l.xp_reward,'answers',JSON_OBJECTAGG(q.id,q.answer)))
-    FROM learn_lessons l JOIN learn_questions q ON q.lesson_id=l.id JOIN learn_units u ON l.unit_id=u.id
-    WHERE l.id=${id} AND u.position=1 GROUP BY l.id`)[0]!
-  const load = result<LessonPlay>(page, 'lessons/' + stop.id)
-  await review.click()
-  expect(await play(page, stop, await load)).toMatchObject({
-    dailyReview: { outcome: 'EARNED' },
-    xp: { xpEarned: 10, bonusXp: 0 },
-  })
-  await expect(page.getByTestId('lesson-xp-note')).toHaveText('Perfect daily review · +10 XP')
-  await page.getByTestId('lesson-continue').click()
-  await expect(goal).toContainText('You finished the whole path')
-  expect(balance()).toBe('190\t8\t' + (before[2]! + 2))
-  await page.goto('/student/home')
-  await expect(review).toBeVisible()
-  await expect(review).not.toHaveAttribute('href', target)
-  await signOut(page, learner)
-  await signIn(page, E2E_ACCOUNTS.admin, pathAdmin)
-  await changeUnits(page, withheld, true)
-  expect(publishedUnits()).toEqual(prior)
-  await signOut(page, E2E_ACCOUNTS.admin)
-  await signIn(page, learner, '/student/home')
-  const resume = page.getByTestId('home-continue')
-  await expect(resume).toBeVisible()
-  const first = fixtureSql(
-    'SELECT l.id FROM learn_lessons l JOIN learn_units u ON l.unit_id=u.id WHERE u.position=2 ORDER BY l.position LIMIT 1',
-  ).trim()
-  await expect(resume).toHaveAttribute('href', '/student/learn/lessons/' + first)
-  await resume.click()
-  await expect(page.getByTestId('skip')).toBeVisible()
-  expect(balance()).toBe('190\t8\t' + (before[2]! + 2))
 })
 
 test('a first plan during a publication gap leads to the remaining class work', async ({ page, otherDevice }) => {

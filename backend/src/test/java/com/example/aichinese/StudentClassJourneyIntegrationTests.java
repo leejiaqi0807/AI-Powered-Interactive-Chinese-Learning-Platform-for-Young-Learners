@@ -279,7 +279,8 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
 
     @Test
     void classActivitiesUseThePublishedContentAndCountEachRunOnlyOnce() throws Exception {
-        PublishedClass course = api.publishedClass(api.adminToken(), "Revision " + uniqueSuffix());
+        String admin = api.adminToken();
+        PublishedClass course = api.publishedClass(admin, "Revision " + uniqueSuffix());
         String learner = api.registerStudent(uniqueEmail("activity-version"));
         api.join(learner, course.classId());
         Map<String, Long> activityIds = activityIds(api.read(STUDENT + "/lessons/" + course.lessonId(), learner));
@@ -304,13 +305,24 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
                 where activity_type = 'FLASHCARDS' and activity_id = ?
                 """, Integer.class, cards)).isEqualTo(1);
         String board = STUDENT + "/activities/matching/" + activityIds.get("MATCHING");
+        JsonNode original = api.read(board, learner);
+        String version = original.required("revision").asString();
+        long hello = wordId(original, "你好");
+        var originalPairs = List.of(new ChosenPair(hello, "hello"), new ChosenPair(wordId(original, "再见"), "goodbye"));
+        String editor = "/api/v1/admin/lessons/" + course.lessonId() + "/activities/MATCHING/" + activityIds.get("MATCHING");
+        mockMvc.perform(api.jsonPut(editor, admin, Map.of("type", "MATCHING", "title", "Greetings", "pairs", List.of(
+                        Map.of("chinese", "你好", "pinyin", "nǐ hǎo", "meaning", "hi"),
+                        Map.of("chinese", "再见", "pinyin", "zàijiàn", "meaning", "goodbye")))))
+                .andExpect(status().isOk());
+        assertThat(api.read(board, learner).required("revision").asString()).isEqualTo(version);
+        api.publishLesson(admin, course.lessonId());
+        mockMvc.perform(api.jsonPost(board + "/check", learner, Map.of("pairs", originalPairs)).param("expectedRevision", version))
+                .andExpect(status().isConflict());
+        mockMvc.perform(api.jsonPost(board + "/hint", learner, Map.of("wordId", hello)).param("expectedRevision", version))
+                .andExpect(status().isConflict());
+        assertStepsDone(learner, course.lessonId(), 1);
         JsonNode play = api.read(board, learner);
-        var pairs = List.of(new ChosenPair(wordId(play, "你好"), "hello"), new ChosenPair(wordId(play, "再见"), "goodbye"));
-        mockMvc.perform(api.jsonPost(board + "/check", learner, Map.of("pairs", pairs)).param("expectedRevision", before))
-                .andExpect(status().isConflict());
-        mockMvc.perform(api.jsonPost(board + "/hint", learner, Map.of("wordId", wordId(play, "你好")))
-                        .param("expectedRevision", before))
-                .andExpect(status().isConflict());
+        var pairs = List.of(new ChosenPair(wordId(play, "你好"), "hi"), new ChosenPair(wordId(play, "再见"), "goodbye"));
         mockMvc.perform(api.jsonPost(board + "/check", learner, Map.of("pairs", pairs))
                         .param("expectedRevision", play.required("revision").asString())
                         .param("operationId", UUID.randomUUID().toString()))

@@ -585,7 +585,7 @@ describe('AdminAiProvidersPage', () => {
         ['CHAT_TUTOR', 'XIAOMEI_CONVERSATION', 'QUIZ_GENERATOR'].map((name) => [name, { ...CUSTOM_CHAT, revision: 5 }]),
       ),
     )
-    api.applyProviderToAll.mockResolvedValue(copied)
+    api.applyProviderToAll.mockResolvedValue({ ...copied, copiedFeatureCount: 2 })
     const { wrapper } = await mountPage()
     // Only a saved custom feature can be copied.
     expect(
@@ -616,13 +616,82 @@ describe('AdminAiProvidersPage', () => {
 
   it('says so when every other feature is off or has the settings already', async () => {
     api.providers.mockResolvedValue(providers({ CHAT_TUTOR: CUSTOM_CHAT }))
-    api.applyProviderToAll.mockResolvedValue(providers({ CHAT_TUTOR: CUSTOM_CHAT }))
+    api.applyProviderToAll.mockResolvedValue({ ...providers({ CHAT_TUTOR: CUSTOM_CHAT }), copiedFeatureCount: 0 })
     const { wrapper } = await mountPage()
     await card(wrapper, 'CHAT_TUTOR').get('[data-testid="ai-provider-apply-all"]').trigger('click')
     await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-testid="toast"]').text()).toContain('Nothing was copied')
   })
+
+  it.each(['switched off', 'photo only', 'copied elsewhere'])(
+    'uses the server receipt even when a recipient changed in another session (%s)',
+    async (change) => {
+      const matching = {
+        CHAT_TUTOR: CUSTOM_CHAT,
+        XIAOMEI_CONVERSATION: CUSTOM_CHAT,
+        QUIZ_GENERATOR: CUSTOM_CHAT,
+        STORY_GENERATOR: CUSTOM_CHAT,
+        LEARNING_PLAN: CUSTOM_CHAT,
+        QUIZ_DRAFT: CUSTOM_CHAT,
+      }
+      api.providers.mockResolvedValue(providers(matching))
+      const latest = providers(matching)
+      if (change === 'photo only') {
+        latest.features = latest.features.map((row) =>
+          row.feature === 'HANDWRITING_CHECK'
+            ? feature(row.feature, {
+                ...CUSTOM_CHAT,
+                provider: 'openai',
+                modelName: 'local-photo',
+                revision: 3,
+                status: { available: true, provider: 'openai', model: 'local-photo', problem: null },
+              })
+            : row,
+        )
+      } else {
+        latest.features = latest.features.map((row) =>
+          row.feature === 'STORY_GENERATOR'
+            ? { ...row, ...(change === 'switched off' ? savedOff(3) : { revision: 3 }) }
+            : row,
+        )
+      }
+      api.applyProviderToAll.mockResolvedValue({ ...latest, copiedFeatureCount: 0 })
+      const { wrapper } = await mountPage()
+      await card(wrapper, 'CHAT_TUTOR').get('[data-testid="ai-provider-apply-all"]').trigger('click')
+      await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="toast"]').text()).toContain('Nothing was copied')
+    },
+  )
+
+  it.each(['lost reply', 'legacy server'])(
+    'confirms the final state without guessing who copied it (%s)',
+    async (cause) => {
+      const initial = providers({ CHAT_TUTOR: CUSTOM_CHAT })
+      api.providers.mockResolvedValue(initial)
+      const updated = providers({ CHAT_TUTOR: CUSTOM_CHAT, QUIZ_GENERATOR: CUSTOM_CHAT })
+      if (cause === 'lost reply') {
+        api.applyProviderToAll.mockRejectedValueOnce({ request: {} })
+        updated.copiedFeatureCount = 0
+      }
+      api.applyProviderToAll.mockResolvedValue(updated)
+      const { wrapper } = await mountPage()
+      await card(wrapper, 'CHAT_TUTOR').get('[data-testid="ai-provider-apply-all"]').trigger('click')
+      const confirm = wrapper.get('[data-testid="confirm-dialog-confirm"]')
+      await confirm.trigger('click')
+      await flushPromises()
+      if (cause === 'lost reply') {
+        expect(wrapper.get('[data-testid="confirm-dialog"] [role="alert"]').text()).toContain('couldn’t confirm')
+        await confirm.trigger('click')
+        await flushPromises()
+        expect(api.applyProviderToAll.mock.calls[1]).toEqual(api.applyProviderToAll.mock.calls[0])
+      }
+      expect(wrapper.get('[data-testid="toast"]').text()).toBe(
+        'The saved settings are confirmed for all eligible features.',
+      )
+    },
+  )
 
   it('says what learners get instead of a feature that is off, and that its key is kept', async () => {
     api.providers.mockResolvedValue(

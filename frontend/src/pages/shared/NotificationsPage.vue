@@ -422,10 +422,15 @@ const startPage = computed(() => ({
 
 function selectPage(next: number): void {
   navigationSequence++
-  // Rows read on Unread have left the server's list, so as many of the next ones moved up to this page. Going on, it is
-  // read again: the page after it would pass over them.
-  const movedUp = filter.value === 'UNREAD' && items.value.some((row) => row.status === 'READ')
-  goToPage(movedUp && next > page.value ? page.value : next)
+  // Reading a row moves the first unseen notification onto this page. Refresh it after pending reads settle.
+  if (filter.value === 'UNREAD' && next > displayedPage.value) {
+    if (items.value.some((row) => markingIds.has(row.id))) {
+      syncPending.value = true
+      return
+    }
+    if (items.value.some((row) => row.status === 'READ')) next = displayedPage.value
+  }
+  goToPage(next)
 }
 
 function selectFilter(value: NotificationFilter): void {

@@ -1,6 +1,16 @@
 import { lessonEditorApi } from '@/api/adminClasses'
 import type { LessonEditor } from '@/types/adminClasses'
-import { apiErrorStatus, isWriteOutcomeUnknown } from '@/utils/apiError'
+import { apiErrorStatus, hasServerMessage, isWriteOutcomeUnknown } from '@/utils/apiError'
+import { SERVER_MESSAGE } from '@/utils/serverMessages'
+
+/** A missing child (question, unit, video) does not imply that the whole lesson has gone. */
+export function lessonRemoved(reason: unknown): boolean {
+  return (
+    apiErrorStatus(reason) === 404 &&
+    (hasServerMessage(reason, SERVER_MESSAGE.LESSON_NOT_FOUND) ||
+      hasServerMessage(reason, SERVER_MESSAGE.CLASS_NOT_FOUND))
+  )
+}
 
 /** What this change replaces was changed elsewhere meanwhile: sending it again would undo that unseen. */
 export class LessonOvertakenError extends Error {
@@ -85,6 +95,7 @@ export async function sendLessonChange(
       try {
         latest = await (!refused && readAfterLoss ? readAfterLoss() : reload())
       } catch (readError) {
+        if (lessonRemoved(readError)) throw readError
         if (refused || !readAfterLoss || apiErrorStatus(readError) !== 409 || !isCurrent()) throw reason
         // A different upload can look identical. Show the current version without crediting or repeating our write.
         const changed = await reload().catch(() => null)

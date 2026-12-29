@@ -97,7 +97,7 @@
           </div>
         </div>
         <HintPanel
-          v-else-if="hintsAllowed"
+          v-else-if="settings"
           variant="class"
           :offered="offer.offered.value"
           :hint-key="hint?.wordId ?? null"
@@ -140,7 +140,7 @@ import CjkText from '@/components/learning/CjkText.vue'
 import HintPanel from '@/components/learning/HintPanel.vue'
 import { notifyDataChanged } from '@/composables/dataChanges'
 import { useHintOffer } from '@/composables/useHintOffer'
-import { useHintSettings } from '@/composables/useHintSettings'
+import { usePlayerHintSettings } from '@/composables/useHintSettings'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRequestFailure, useResource } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
@@ -237,8 +237,9 @@ const hintText = computed(() => {
   })
 })
 const pairedCount = computed(() => Object.keys(pairs.value).length)
-// Selecting a different word can invalidate an in-flight hint without changing the pair count.
-watch([hintWordId, pairedCount], () => hintRequest.replace(null))
+// Selecting another word or changing the lesson's hint policy can invalidate a hint without changing the pairs.
+const lessonAllowsHints = () => props.hintsAllowed
+watch([hintWordId, pairedCount, lessonAllowsHints], () => hintRequest.replace(null))
 const wrongCount = computed(() => Object.values(results.value).filter((correct) => !correct).length)
 
 const wordsByMeaning = computed(() => {
@@ -258,8 +259,9 @@ watch(pairedCount, (count) => {
   if (count === props.words.length && wrongCount.value === 0 && !props.done) void check()
 })
 
+const settings = usePlayerHintSettings(lessonAllowsHints)
 const offer = useHintOffer({
-  settings: props.hintsAllowed ? useHintSettings().settings : ref(null),
+  settings,
   itemKey: pairedCount,
   open: computed(() => !busy.value && !hint.value && wrongCount.value === 0 && pairedCount.value < props.words.length),
 })

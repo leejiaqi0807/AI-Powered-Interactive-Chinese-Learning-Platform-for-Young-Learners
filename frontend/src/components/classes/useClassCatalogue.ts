@@ -27,22 +27,27 @@ export function useClassCatalogue(audience: CatalogueAudience) {
     const load = ++latestLoad
     // Topic order is optional. Never block browsing or refetch it during a retry in flight.
     if (!topics.data.value && !topics.loading.value) void topics.reload()
-    const first = await loader({ page: 0, size: CATALOGUE_PAGE_SIZE })
-    if (isStale() || load !== latestLoad) return []
-    if (first.totalPages <= 1) return first.items
-    // Publishing or archiving classes between requests can put the same class on two pages.
-    const cards = new Map(first.items.map((card) => [card.id, card]))
-    for (let start = 1; start < first.totalPages; start += MAX_PARALLEL_PAGES) {
-      const length = Math.min(MAX_PARALLEL_PAGES, first.totalPages - start)
-      const batch = await Promise.all(
-        Array.from({ length }, (_, offset) => loader({ page: start + offset, size: CATALOGUE_PAGE_SIZE })),
-      )
+    // Publishing, archiving or joining between offset reads can shift a live class out of both pages.
+    // Restart once on a changed count or overlap. Continued churn uses the normal retry affordance.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const first = await loader({ page: 0, size: CATALOGUE_PAGE_SIZE })
       if (isStale() || load !== latestLoad) return []
-      for (const page of batch) {
-        for (const card of page.items) cards.set(card.id, card)
+      if (first.totalPages <= 1) return first.items
+      const cards = new Map(first.items.map((card) => [card.id, card]))
+      for (let start = 1; start < first.totalPages; start += MAX_PARALLEL_PAGES) {
+        const length = Math.min(MAX_PARALLEL_PAGES, first.totalPages - start)
+        const batch = await Promise.all(
+          Array.from({ length }, (_, offset) => loader({ page: start + offset, size: CATALOGUE_PAGE_SIZE })),
+        )
+        if (isStale() || load !== latestLoad) return []
+        if (batch.some((part) => part.totalItems !== first.totalItems)) break
+        for (const part of batch) {
+          for (const card of part.items) cards.set(card.id, card)
+        }
       }
+      if (cards.size === first.totalItems) return [...cards.values()]
     }
-    return [...cards.values()]
+    throw new Error('Class catalogue changed during pagination')
   })
   const theme = ref<string | null>(null)
   const page = ref(0)

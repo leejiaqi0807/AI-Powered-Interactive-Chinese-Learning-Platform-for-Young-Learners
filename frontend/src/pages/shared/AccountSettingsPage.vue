@@ -327,7 +327,7 @@ import FilterChips, { type FilterChipsHandle } from '@/components/common/FilterC
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import HintSettingsCard from '@/components/learn/HintSettingsCard.vue'
-import { onDataChange } from '@/composables/dataChanges'
+import { notifyDataChanged, onDataChange } from '@/composables/dataChanges'
 import { updateDailyGoal } from '@/composables/useDailyGoalPicker'
 import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
 import { useFieldCheck } from '@/composables/useFieldCheck'
@@ -425,6 +425,7 @@ async function retryDailyGoal(): Promise<void> {
 
 const profile = reactive<{ name: string; dailyGoal: number | null }>({ name: '', dailyGoal: null })
 const dailySummary = ref(false)
+const latestPreferences = useResource(async () => (await accountOpsApi.settings()).notifications, false)
 
 const dailyGoalOptions = computed(() => dailyGoalChoices(t, 'account-goal'))
 
@@ -433,7 +434,9 @@ watch(
   (value) => {
     if (!value) return
     profile.name = value.fullName
-    dailySummary.value = Boolean(value.notifications.reviewQueues)
+    if (!latestPreferences.pending.value && !latestPreferences.data.value)
+      latestPreferences.replace(value.notifications)
+    dailySummary.value = Boolean((latestPreferences.data.value ?? value.notifications).reviewQueues)
   },
   { once: true },
 )
@@ -487,6 +490,26 @@ const goalToSave = computed(() => {
     : null
 })
 const profileChanged = computed(() => nameToSave.value !== null || goalToSave.value !== null)
+const conflictName = ref<string | null>(null)
+
+// Retain the draft's original comparison value. Apply the remote name once the draft is taken back.
+const pendingName = ref<string>()
+let profileRefreshes = 0
+onDataChange(['profile', 'resume'], () => {
+  profileRefreshes++
+})
+watch(
+  () => auth.currentUser?.fullName,
+  (name) => {
+    pendingName.value = name
+  },
+)
+watch([pendingName, nameToSave, savingProfile, () => !!settings.value], ([name, draft, busy]) => {
+  if (!name || !settings.value || busy || draft !== null) return
+  pendingName.value = undefined
+  settings.value = { ...settings.value, fullName: name }
+  profile.name = name
+})
 
 // Only committed reads update the selection. A save has its own check for a newer choice.
 watch(
@@ -524,6 +547,8 @@ const profileFeedback = computed(() => {
   return fields.flatMap(([field, result, toSave]) => {
     if (result?.status === 'saved') return withRewards(t('account.fieldSaved', { field }), result.change)
     if (!result || toSave === null) return []
+    if (result === profileResult.value.name && conflictName.value)
+      return t('account.nameChanged', { name: conflictName.value })
     return t(result.status === 'refused' ? 'account.fieldRefused' : 'account.fieldUnconfirmed', {
       field,
       detail: resolveApiError(result.reason),
@@ -535,14 +560,37 @@ const { error: nameError, validate: checkName } = useFieldCheck(displayName, (na
 )
 
 async function saveDisplayName(name: string): Promise<void> {
+  if (!settings.value) return
   const { session, sessionEnded } = captureSession()
-  const user = await accountOpsApi.updateProfile({ displayName: name })
+  const atSubmit = profileRefreshes
+  const previous = auth.currentUser?.fullName
+  conflictName.value = null
+  const user = await accountOpsApi
+    .updateProfile({ displayName: name, expectedDisplayName: settings.value.fullName })
+    .catch(async (reason: unknown) => {
+      if (sessionEnded()) throw reason
+      if (isWriteOutcomeUnknown(reason)) notifyDataChanged('profile', session, { current: !isUnmounted() })
+      if (apiErrorStatus(reason) === 409 && !isUnmounted()) {
+        const current = await accountOpsApi.settings().catch(() => null)
+        if (current && !sessionEnded() && !isUnmounted() && settings.value) {
+          settings.value = { ...settings.value, fullName: current.fullName }
+          conflictName.value = current.fullName
+          if (auth.currentUser) auth.applySavedName({ ...auth.currentUser, fullName: current.fullName }, session)
+        }
+      }
+      throw reason
+    })
   if (sessionEnded()) return
-  // The header still needs the saved name if the user has left this page.
-  auth.applySavedName(user, session)
+  // Another tab can read our committed name and change it again before our receipt arrives.
+  // Keep the newer header and re-read after both writes, even if a refresh is still in flight.
+  const overlap = atSubmit !== profileRefreshes
+  const observed = auth.currentUser?.fullName
+  const latest = overlap && observed && observed !== previous ? observed : user.fullName
+  if (latest === user.fullName) auth.applySavedName(user, session)
+  notifyDataChanged('profile', session, { current: !isUnmounted() && !overlap })
   if (isUnmounted() || !settings.value) return
-  settings.value = { ...settings.value, fullName: user.fullName }
-  if (displayName.value === name) profile.name = user.fullName
+  settings.value = { ...settings.value, fullName: latest }
+  if (displayName.value === name) profile.name = latest
 }
 
 async function saveProfileGoal(requested: number): Promise<DailyGoalChange | undefined> {
@@ -606,6 +654,13 @@ async function writeProfile(): Promise<boolean> {
 // The admin's daily summary
 
 const savingSummary = ref(false)
+const refreshPreferences = useDeferredReload(latestPreferences, savingSummary)
+onDataChange(['preferences', 'resume'], () => {
+  if (isAdmin.value) refreshPreferences()
+})
+watch(latestPreferences.data, (latest) => {
+  if (latest && !savingSummary.value) dailySummary.value = Boolean(latest.reviewQueues)
+})
 const dailySummarySwitch = ref<HTMLInputElement | null>(null)
 const { failure: preferencesFailure, error: preferencesError } = useRequestFailure((reason) =>
   resolveApiError(reason, t('account.preferencesError')),
@@ -613,7 +668,7 @@ const { failure: preferencesFailure, error: preferencesError } = useRequestFailu
 
 async function toggleDailySummary(enabled: boolean): Promise<void> {
   if (changingPassword.value || savingSummary.value) return
-  const isStale = guardRequest()
+  const { session, isStale } = captureSession()
   const previous = dailySummary.value
   dailySummary.value = enabled
   savingSummary.value = true
@@ -621,11 +676,13 @@ async function toggleDailySummary(enabled: boolean): Promise<void> {
   preferencesFailure.value = null
   try {
     const saved = await accountOpsApi.updatePreferences({ reviewQueues: enabled })
+    notifyDataChanged('preferences', session, { current: !isUnmounted() })
     if (!isStale()) {
       dailySummary.value = Boolean(saved.reviewQueues)
       showToast(t('account.changesSaved'))
     }
   } catch (reason) {
+    if (isWriteOutcomeUnknown(reason)) notifyDataChanged('preferences', session, { current: !isUnmounted() })
     if (!isUnmounted()) dailySummary.value = previous
     if (isStale()) return
     const fresh = isWriteOutcomeUnknown(reason) ? await accountOpsApi.settings().catch(() => null) : null
@@ -666,6 +723,7 @@ const pendingError = computed(() => {
 function setPendingChange(change: Pick<AccountSettingsResponse, 'pendingEmail' | 'pendingChangeId'> | null): void {
   auth.setEmailChangePending(Boolean(change?.pendingEmail))
   if (isUnmounted() || !settings.value) return
+  pendingFailure.value = null
   settings.value = {
     ...settings.value,
     pendingEmail: change?.pendingEmail ?? null,
@@ -675,7 +733,6 @@ function setPendingChange(change: Pick<AccountSettingsResponse, 'pendingEmail' |
 
 function onEmailChangeRequested(change: EmailChangeResponse): void {
   setPendingChange(change)
-  pendingFailure.value = null
   emailDialogOpen.value = false
   showToast(t('account.emailLinkSent', { email: change.pendingEmail }))
 }
@@ -686,7 +743,6 @@ function onPasswordChanged(): void {
   // Changing the password retires any open email-change confirmation on the server (AuthService.changePassword).
   const email = settings.value?.pendingEmail
   setPendingChange(null)
-  pendingFailure.value = null
   showToast(email ? t('account.passwordChangedEmailCancelled', { email }) : t('account.passwordChanged'))
 }
 

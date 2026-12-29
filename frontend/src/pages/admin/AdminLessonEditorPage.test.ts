@@ -148,6 +148,22 @@ describe('AdminLessonEditorPage', () => {
     api.get.mockImplementation(async (id: number) => (id === 21 ? newLesson() : lesson(id)))
   })
 
+  it.each(['Lesson was not found.', 'Class was not found.'])(
+    'retains selectable edits without offering another save after deletion (%s)',
+    async (message) => {
+      api.saveContent.mockRejectedValueOnce(apiStatusError(404, message))
+      const { wrapper } = await mountEditor('/admin/content/classes/5/lessons/21')
+      await saveTitle(wrapper, 'An edit to copy')
+      const title = wrapper.get<HTMLInputElement>('#lesson-title').element
+      expect(title.value).toBe('An edit to copy')
+      expect(title.readOnly).toBe(true)
+      expect(title.disabled).toBe(false)
+      expect(saveDraftButton(wrapper).element.disabled).toBe(true)
+      expect(wrapper.find('[data-testid="retry-save"]').exists()).toBe(false)
+      expect(wrapper.get('.data-notice a').attributes('href')).toBe('/admin/content')
+    },
+  )
+
   it('opens a new draft lesson that learners can’t see, saying what publishing needs', async () => {
     const { wrapper } = await mountEditor('/admin/content/classes/5/lessons/21')
 
@@ -1021,6 +1037,22 @@ describe('AdminLessonEditorPage', () => {
     expect(notice.find('button').exists()).toBe(false)
   })
 
+  it('withdraws the publish checklist when a concurrent edit leaves the quiz incomplete', async () => {
+    api.get.mockResolvedValueOnce(lesson(13, { hasUnpublishedChanges: true }))
+    const { wrapper } = await mountEditor()
+    api.publish.mockRejectedValueOnce(CHANGED)
+    api.get.mockResolvedValueOnce(lesson(13, { quiz: quiz(4), hasUnpublishedChanges: true, updatedAt: 'theirs' }))
+
+    await confirmLessonPublication(wrapper)
+
+    expect(api.publish).toHaveBeenCalledOnce()
+    expect(wrapper.find('[data-testid="publish-dialog"]').exists()).toBe(false)
+    expect(wrapper.get('.data-notice').text()).toContain('You see the latest version now.')
+    expect(publishHint(wrapper).text()).toContain('Add 1 question to publish.')
+    expect(publishButton(wrapper).element.disabled).toBe(true)
+    expect(wrapper.find('[data-testid="discard-changes"]').exists()).toBe(true)
+  })
+
   it.each([
     ['publish', 'conflict'],
     ['publish', 'lost response'],
@@ -1042,9 +1074,10 @@ describe('AdminLessonEditorPage', () => {
         await flushPromises()
       }
       const dialog = publishing ? 'publish-dialog' : 'confirm-dialog'
-      expect(wrapper.get(`[data-testid="${dialog}"] [role="alert"]`).text()).toContain(
-        'You see the latest version now.',
-      )
+      expect(wrapper.find(`[data-testid="${dialog}"]`).exists()).toBe(false)
+      expect(wrapper.get('.data-notice').text()).toContain('You see the latest version now.')
+      expect(publishButton(wrapper).element.disabled).toBe(true)
+      expect(wrapper.find('[data-testid="discard-changes"]').exists()).toBe(false)
       expect(wrapper.text()).not.toMatch(/Published\. Learners|Changes discarded\./)
       expect(wrapper.get('h1').text()).toBe(now)
     },
@@ -1132,9 +1165,9 @@ describe('AdminLessonEditorPage', () => {
       api.get.mockResolvedValueOnce(lesson(13, { updatedAt: 'theirs', video: editorVideo({ id: 9 }) }))
       await confirmLessonPublication(wrapper)
       expect(api.publish).toHaveBeenCalledOnce()
-      expect(wrapper.get('[data-testid="publish-dialog"] [role="alert"]').text()).toContain(
-        'You see the latest version now.',
-      )
+      expect(wrapper.find('[data-testid="publish-dialog"]').exists()).toBe(false)
+      expect(wrapper.get('.data-notice').text()).toContain('You see the latest version now.')
+      expect(publishButton(wrapper).element.disabled).toBe(true)
       expect(wrapper.text()).not.toContain('Published. Learners')
     },
   )

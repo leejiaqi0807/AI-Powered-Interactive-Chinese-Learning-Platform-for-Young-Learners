@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test'
 import type { LevelCheckQuestionDetail, LevelCheckStep } from '../src/types/learn'
 import { E2E_ACCOUNTS } from './accounts'
 import { useLocalSpeech } from './localSpeech'
-import { buildSetupDraft, reachLevelPicker, skipUntil } from './studentSupport'
+import { buildSetupDraft, completeAdvancedCheck, reachLevelPicker, skipUntil } from './studentSupport'
 import {
   API_BASE_URL,
   apiAuthHeaders,
@@ -452,8 +452,7 @@ test('a learner who is unsure can reach the advanced band and open the recommend
   await page.locator('[data-value="NOT_SURE"]').click()
   await next.click()
 
-  await completeAdvancedCheck(page)
-  await expect(page.getByTestId('level-check-done')).toContainText('HSK 4+')
+  await completeAdvancedCheck(page, 'level-check-done')
   await next.click()
   await expect(page.getByRole('heading', { name: 'What do you want to get better at?' })).toBeVisible()
   await next.click()
@@ -659,25 +658,6 @@ test('a new learner can set the plan up later and gets Home without a plan', asy
   await expect(page.getByRole('region', { name: 'Build your learning plan' })).toBeVisible()
 })
 
-async function completeAdvancedCheck(page: Page) {
-  // A complete run with the same answers that a learner can select in the published question bank.
-  for (const answer of [
-    'How much is it?',
-    '你叫什么名字？',
-    '买',
-    '350',
-    'rènzhēn',
-    '懂',
-    'Continue despite a limited budget.',
-    'Fix a fence after losing a sheep to prevent more losses.',
-  ]) {
-    await page.getByRole('list', { name: 'Answers' }).getByRole('button', { name: answer, exact: true }).click()
-    await page.getByRole('button', { name: 'Check', exact: true }).click()
-    await expect(page.getByTestId('check-bar')).toContainText('Nice!')
-    await page.getByTestId('continue').click()
-  }
-}
-
 test('a rejected placement can restart from plan creation and a higher reassessment opens a new goal', async ({
   page,
   expectedConsoleErrors,
@@ -708,7 +688,7 @@ test('a rejected placement can restart from plan creation and a higher reassessm
   await next.click()
   await startMyPath(page)
   await page.goto('/student/progress/plan/level-check')
-  await completeAdvancedCheck(page)
+  await completeAdvancedCheck(page, 'placement-result')
   await page.getByTestId('apply-placement').click()
   await expect(page.getByTestId('level-check-done')).toContainText('HSK 4+')
   await page.getByTestId('retake-new-goal').click()

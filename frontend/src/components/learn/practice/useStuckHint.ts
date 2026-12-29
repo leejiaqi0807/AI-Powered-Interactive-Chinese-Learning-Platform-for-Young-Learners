@@ -2,7 +2,7 @@ import { computed, reactive, ref, watch, type Ref } from 'vue'
 
 import { notifyDataChanged } from '@/composables/dataChanges'
 import { useHintOffer } from '@/composables/useHintOffer'
-import { useHintSettings } from '@/composables/useHintSettings'
+import { usePlayerHintSettings } from '@/composables/useHintSettings'
 import { useRequestFailure } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import type { HintStep, PracticeItem, PracticeSet, QuestionContent } from '@/types/learn'
@@ -33,7 +33,7 @@ interface StuckHintOptions {
  */
 export function useStuckHint(options: StuckHintOptions) {
   /** The student's setting and level rule, shared by every player; null while it loads (no hints yet). */
-  const { settings } = useHintSettings()
+  const settings = usePlayerHintSettings()
   const { session, isStale } = useStaleGuard().captureSession()
   const hint = ref<HintStep | null>(null)
   const loading = ref(false)
@@ -49,6 +49,8 @@ export function useStuckHint(options: StuckHintOptions) {
   let itemRequest = 0
 
   const mode = computed(() => settings.value?.mode ?? 'OFF')
+  // Turning hints off hides their effects too. A served hint still counts for confidence and the run's budget.
+  const visibleStep = computed(() => (settings.value ? hint.value : null))
   const budgetId = computed(() => options.budgetKey?.value ?? options.itemKey.value)
   const budgetLeft = computed(() => {
     if (options.perSetBudget === false) return null
@@ -117,17 +119,17 @@ export function useStuckHint(options: StuckHintOptions) {
 
   return {
     mode,
-    /** The item's hint once it has opened. */
-    hint: computed(() => hint.value),
+    visibleStep,
     offered: offer.offered,
     loading,
     failed: computed(() => failure.value !== null),
     errorStatus,
+    errorReason,
     refusal: computed(() => (refused.value ? error.value : null)),
     budgetLeft,
     /** The item's hint has opened: the answer then counts as a guess (the server knows the hints it gave). */
     used: computed(() => hint.value !== null),
-    ruledOut: computed(() => hint.value?.ruledOut ?? []),
+    ruledOut: computed(() => visibleStep.value?.ruledOut ?? []),
     show,
     poke: offer.poke,
     reset,

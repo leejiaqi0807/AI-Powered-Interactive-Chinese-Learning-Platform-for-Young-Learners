@@ -205,10 +205,13 @@ const applyFrom = shallowRef<{
   feature: AiProviderFeature
   revision: number
   targets: Partial<Record<AiProviderFeature, number>>
+  unconfirmed: boolean
 } | null>(null)
 const applying = ref(false)
 const { failure: applyFailure, error: applyError } = useRequestFailure((reason) =>
-  resolveApiError(reason, t('adminAi.providers.applyAllError')),
+  isWriteOutcomeUnknown(reason)
+    ? t('adminAi.providers.applyAllUnconfirmed')
+    : resolveApiError(reason, t('adminAi.providers.applyAllError')),
 )
 const applyFromName = computed(() => (applyFrom.value ? t(`adminAi.providers.feature.${applyFrom.value.feature}`) : ''))
 
@@ -221,7 +224,16 @@ function openApplyAll({ feature, revision }: AdminAiFeatureConfig): void {
       targets[target.feature] = target.revision
     }
   }
-  applyFrom.value = { feature, revision, targets }
+  applyFrom.value = { feature, revision, targets, unconfirmed: false }
+}
+
+function copyMessage(count: number | undefined, unconfirmed: boolean): ToastMessage {
+  // A peer can save identical settings. Only the server knows which changes this request made.
+  if (count !== undefined && count > 0) return t('adminAi.providers.applyAllDone')
+  // A lost reply may have covered a committed copy. A retry with no further work confirms the
+  // saved state. The same wording also works with older servers that do not return a count.
+  if (unconfirmed || count !== 0) return { text: t('adminAi.providers.applyAllConfirmed'), tone: 'info' }
+  return { text: t('adminAi.providers.applyAllNothing'), tone: 'info' }
 }
 
 async function applyAll(): Promise<boolean> {
@@ -231,20 +243,21 @@ async function applyAll(): Promise<boolean> {
   applying.value = true
   applyFailure.value = null
   try {
-    const updated = await adminAiApi.applyProviderToAll(from.feature, from.revision, from.targets)
+    const { copiedFeatureCount, ...updated } = await adminAiApi.applyProviderToAll(
+      from.feature,
+      from.revision,
+      from.targets,
+    )
     notifyDataChanged('progress', session, { current: !isStale() })
     if (isStale()) return false
-    const copied = updated.features.some(
-      ({ feature, revision }) => from.targets[feature] !== undefined && from.targets[feature] !== revision,
-    )
-    saved(
-      updated,
-      copied ? t('adminAi.providers.applyAllDone') : { text: t('adminAi.providers.applyAllNothing'), tone: 'info' },
-    )
+    saved(updated, copyMessage(copiedFeatureCount, from.unconfirmed))
     applyFrom.value = null
     return true
   } catch (reason) {
-    if (isWriteOutcomeUnknown(reason)) notifyDataChanged('progress', session, { current: !isStale() })
+    if (isWriteOutcomeUnknown(reason)) {
+      from.unconfirmed = true
+      notifyDataChanged('progress', session, { current: !isStale() })
+    }
     if (isStale()) return false
     if (apiErrorStatus(reason) === 409) {
       // A source or target changed. Reload the cards and preserve any unsaved drafts.

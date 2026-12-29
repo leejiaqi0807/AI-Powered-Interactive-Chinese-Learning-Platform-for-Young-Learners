@@ -15,6 +15,7 @@
     @talk-again="talkAgain"
     @retry="loadSummary(blocked !== null)"
     @report="reportSummary"
+    @report-line="reportLine"
     @forget="forgetNote"
   />
 
@@ -30,7 +31,7 @@
             :context="liveCall.context"
             :greeting="liveCall.greeting"
             @waiting="liveCall.waiting = $event"
-            @connected="liveCall.connected = true"
+            @connected="liveConnected"
             @ended="liveEnded"
             @failed="liveFailed"
             @utterance="addLiveTurn"
@@ -148,7 +149,7 @@
               class="btn btn-ghost btn-sm"
               type="button"
               :disabled="thinking"
-              @click="reportLine"
+              @click="reportLine(currentEntry.id)"
             >
               <IconGlyph name="flag" :size="16" />
               {{ t('aiSafety.report') }}
@@ -260,16 +261,15 @@
       <div class="ai-talk-history">
         <h3 :id="`${baseId}-conversation`" class="ai-talk-rail-title">{{ t('aiHelper.conversation') }}</h3>
         <ol ref="transcript" class="ai-transcript" tabindex="0" :aria-labelledby="`${baseId}-conversation`">
-          <li v-for="entry in entries" :key="entry.id" :class="{ 'is-student': entry.speaker === 'STUDENT' }">
-            <span v-if="entry.speaker === 'XIAOMEI'" class="ai-transcript-who" lang="zh-CN">小美</span>
-            <span v-else class="ai-transcript-who is-you">{{ t('aiHelper.you') }}</span>
-            <span class="ai-transcript-line" lang="zh-CN">{{ entry.chinese }}</span>
-            <I18nT v-if="entry.natural" keypath="aiHelper.transcriptTip" tag="span" class="ai-transcript-tip">
-              <template #text>
-                <span lang="zh-CN">{{ entry.natural }}</span>
-              </template>
-            </I18nT>
-          </li>
+          <AiTranscriptLine
+            v-for="entry in entries"
+            :key="entry.id"
+            :entry="entry"
+            :on-stage="entry.id === currentEntry.id"
+            :disabled="thinking || listening || Boolean(liveCall)"
+            show-tip
+            @report="reportLine"
+          />
         </ol>
       </div>
 
@@ -312,6 +312,11 @@
     </aside>
   </section>
 
+  <p v-if="hadLiveCall && !liveCall" class="field-hint">
+    <a class="btn btn-link btn-sm" href="/student/support" target="_blank" rel="noopener noreferrer">
+      {{ t('aiHelper.liveReportMissing') }}
+    </a>
+  </p>
   <ConfirmDialog
     v-if="mic.asking.value"
     :title="t('aiHelper.micAskTitle')"
@@ -343,7 +348,6 @@
 import '@/styles/ai-talk.css'
 
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, ref, useId, watch } from 'vue'
-import { I18nT } from 'vue-i18n'
 
 import { aiHelperApi } from '@/api/ai'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
@@ -370,6 +374,7 @@ import AiNotice from './AiNotice.vue'
 import AiReportDialog from './AiReportDialog.vue'
 import AiResultLabel from './AiResultLabel.vue'
 import AiTalkSummary from './AiTalkSummary.vue'
+import AiTranscriptLine from './AiTranscriptLine.vue'
 import XiaomeiAvatar, { type XiaomeiState } from './XiaomeiAvatar.vue'
 import XiaomeiLiveVideo from './XiaomeiLiveVideo.vue'
 import { notifyAiUsed, type AiBlockedReason } from './aiHelper'
@@ -419,6 +424,7 @@ const cleanDraft = computed(() => formText(draft.value))
 const draftInput = ref<HTMLInputElement | null>(null)
 const micButton = ref<HTMLButtonElement | null>(null)
 const hangupButton = ref<HTMLButtonElement | null>(null)
+const hadLiveCall = ref(false)
 const transcript = ref<HTMLOListElement | null>(null)
 const replyDock = ref<HTMLDivElement | null>(null)
 const liveCall = ref<{
@@ -552,6 +558,12 @@ async function openLiveVideo(): Promise<void> {
   hangupButton.value?.focus({ preventScroll: true })
 }
 
+function liveConnected(): void {
+  if (!liveCall.value) return
+  liveCall.value.connected = true
+  hadLiveCall.value = true
+}
+
 async function closeLiveVideo(): Promise<void> {
   if (!liveCall.value) return
   liveCall.value = null
@@ -582,6 +594,7 @@ function liveFailed(code = ''): void {
 
 function addLiveTurn(speaker: XiaomeiTurn['speaker'], chinese: string): void {
   if (!liveCall.value) return
+  hadLiveCall.value = true
   const isXiaomei = speaker === 'XIAOMEI'
   if (isXiaomei && entries.value.length === 1 && chinese === entries.value[0]?.chinese) return
   entries.value.push({
@@ -711,6 +724,7 @@ const stageStateLabel = computed(() => {
 
 function restart(key: XiaomeiScenario): void {
   mic.cancel()
+  hadLiveCall.value = false
   conversation += 1
   thinking.value = false
   liveCall.value = null
@@ -821,9 +835,19 @@ function toggleVoice(): void {
   if (!voiceOn.value) speech.stopSpeaking()
 }
 
-function reportLine(): void {
+function reportLine(id: number): void {
+  const entry = entries.value.find((line) => line.id === id)
+  if (
+    !entry?.ai ||
+    entry.speaker !== 'XIAOMEI' ||
+    entry.reported ||
+    liveCall.value ||
+    listening.value ||
+    thinking.value
+  )
+    return
   mic.cancel()
-  reportTarget.value = buildLineReportTarget(entries.value, currentEntry.value, t('aiHelper.you'))
+  reportTarget.value = buildLineReportTarget(entries.value, entry, t('aiHelper.you'))
 }
 
 function reportSummary(): void {

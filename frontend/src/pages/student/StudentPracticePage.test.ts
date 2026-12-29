@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RouterView } from 'vue-router'
 
 import type { practiceApi, revisionApi, xpApi } from '@/api/learn'
+import { setAccessToken } from '@/api/http'
 import { receiveDataChange } from '@/composables/dataChanges'
 
 import { apiStatusError, buttonNamed, canUnload, deferred, pageOf, rateFlashcard } from '@/test/helpers'
@@ -570,6 +571,7 @@ describe('StudentPracticePage', () => {
   })
 
   it('says so when no mistake is waiting, with one next step', async () => {
+    api.sets.mockResolvedValue([summary(5, 'Greetings cards')])
     const { wrapper } = await mountAt('/student/practice/revision')
 
     expect(wrapper.text()).toContain('Nothing to review yet')
@@ -590,6 +592,72 @@ describe('StudentPracticePage', () => {
     const next = wrapper.get('[data-testid="next-type"]')
     expect(next.text()).toContain('Try Listening')
     expect(next.attributes('href')).toBe('/student/practice/listening')
+  })
+
+  it('keeps the receipt through a failed recommendation and stops searching at the first available activity', async () => {
+    const card = summary(5, 'Greetings cards')
+    let failed = false
+    api.sets.mockImplementation(async (type) => {
+      if (type === 'FLASHCARDS') return [card]
+      if (type === 'LISTENING') return []
+      if (type === 'TRACING' && !failed) {
+        failed = true
+        throw new Error('Offline')
+      }
+      return [summary(4, 'Write 学')]
+    })
+    api.set.mockResolvedValue(oneCardSet())
+    api.complete.mockResolvedValue(practiceResult({ nextSet: null }))
+    const { wrapper } = await mountAt('/student/practice/flashcards')
+    await rateFlashcard(wrapper, 'known')
+    expect(wrapper.get('[data-testid="set-done"]').text()).toContain('Set reviewed')
+    expect(wrapper.find('[data-testid="next-type"]').exists()).toBe(false)
+    await wrapper.get('.practice-footer .data-notice button').trigger('click')
+    await flushPromises()
+    const next = wrapper.get('[data-testid="next-type"]')
+    expect(next.attributes('href')).toBe('/student/practice/tracing')
+    expect(api.sets).not.toHaveBeenCalledWith('DRAG_DROP')
+    expect(api.complete).toHaveBeenCalledOnce()
+  })
+
+  it('keeps replay and offers Progress when every other activity is empty', async () => {
+    api.sets.mockImplementation(async (type) => (type === 'FLASHCARDS' ? [summary(5, 'Greetings cards')] : []))
+    api.set.mockResolvedValue(oneCardSet())
+    api.complete.mockResolvedValue(practiceResult({ nextSet: null }))
+    const { wrapper } = await mountAt('/student/practice/flashcards')
+    await rateFlashcard(wrapper, 'known')
+    expect(wrapper.get('[data-testid="next-type"]').attributes('href')).toBe('/student/progress')
+    expect(wrapper.get('[data-testid="practise-again"]').isVisible()).toBe(true)
+  })
+
+  it('wraps around the list for a withdrawn typing bookmark without opening another activity automatically', async () => {
+    api.sets.mockImplementation(async (type) => (type === 'FLASHCARDS' ? [summary(5, 'Greetings cards')] : []))
+    const { wrapper, router } = await mountAt('/student/practice/typing?set=98')
+    expect(router.currentRoute.value.fullPath).toBe('/student/practice/typing?set=98')
+    expect(wrapper.get('[data-testid="unavailable-set"] a').attributes('href')).toBe('/student/practice/flashcards')
+    expect(api.sets.mock.calls).toEqual([['TYPING'], ['FLASHCARDS']])
+    expect(api.set).not.toHaveBeenCalled()
+  })
+
+  it('routes empty Revision to the first available type, or Learn when none are published', async () => {
+    api.sets.mockImplementation(async (type) => (type === 'LISTENING' ? [summary(8, 'Food')] : []))
+    const first = await mountAt('/student/practice/revision')
+    expect(first.wrapper.get('.practice-stage a').attributes('href')).toBe('/student/practice/listening')
+    first.wrapper.unmount()
+    api.sets.mockResolvedValue([])
+    const second = await mountAt('/student/practice/revision')
+    expect(second.wrapper.get('.practice-stage a').attributes('href')).toBe('/student/learn')
+  })
+
+  it('does not continue searching with the next account or display a previous account’s result', async () => {
+    const late = deferred<PracticeSetSummary[]>()
+    api.sets.mockReturnValueOnce(late.promise)
+    const { wrapper } = await mountAt('/student/practice/revision')
+    setAccessToken(null)
+    late.resolve([summary(5, 'Greetings cards')])
+    await flushPromises()
+    expect(wrapper.find('.practice-stage a').exists()).toBe(false)
+    expect(api.sets).toHaveBeenCalledOnce()
   })
 
   it('says a set that went to Revision was not all right, and why it earned no XP', async () => {
@@ -713,7 +781,9 @@ describe('StudentPracticePage', () => {
   })
 
   it('keeps a committed result when the set leaves the library and offers only available actions', async () => {
-    api.sets.mockResolvedValueOnce([summary(5, 'Greetings cards')]).mockResolvedValue([])
+    api.sets
+      .mockResolvedValueOnce([summary(5, 'Greetings cards')])
+      .mockImplementation(async (type) => (type === 'LISTENING' ? [summary(8, 'Food')] : []))
     api.set.mockResolvedValue(oneCardSet())
     const { wrapper } = await mountAt('/student/practice/flashcards')
     await rateFlashcard(wrapper, 'known')
@@ -809,17 +879,34 @@ describe('StudentPracticePage', () => {
     expect(api.complete).toHaveBeenCalledOnce()
   })
 
-  it('keeps the receipt if the set is withdrawn just before Practise again', async () => {
+  it('keeps a withdrawn receipt and allows a fresh replay once the set is published again', async () => {
     const catalogue = [summary(5, 'Greetings cards')]
-    api.sets.mockResolvedValueOnce(catalogue).mockResolvedValueOnce(catalogue).mockResolvedValue([])
-    api.set.mockResolvedValueOnce(oneCardSet()).mockRejectedValueOnce({ response: { status: 404 } })
+    api.sets.mockResolvedValue(catalogue)
+    api.set.mockResolvedValueOnce(oneCardSet()).mockRejectedValueOnce(apiStatusError(404, 'Practice set not found.'))
     const { wrapper } = await mountAt('/student/practice/flashcards')
     await rateFlashcard(wrapper, 'known')
+    api.sets.mockRejectedValueOnce(new Error('offline')).mockResolvedValue([])
     await wrapper.get('[data-testid="practise-again"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-testid="set-done"]').text()).toContain('Set reviewed')
     expect(wrapper.find('[data-testid="practise-again"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="set-5"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Result saved')
+    await buttonNamed(wrapper, 'Try again').trigger('click')
+    await flushPromises()
     expect(wrapper.text()).toContain('This practice set is unavailable')
+    expect(wrapper.find('[data-testid="practise-again"]').exists()).toBe(false)
+
+    api.sets.mockResolvedValue([summary(5, 'Published again', true)])
+    api.set.mockResolvedValue(oneCardSet({ revision: 'set-v2' }))
+    receiveDataChange()
+    await flushPromises()
+    expect(wrapper.get('[data-testid="set-5"]').text()).toContain('Published again')
+    expect(wrapper.get('[data-testid="set-done"]').text()).toContain('Set reviewed')
+    await wrapper.get('[data-testid="practise-again"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="flashcards-player"]').isVisible()).toBe(true)
+    expect(api.set).toHaveBeenCalledTimes(3)
     expect(api.complete).toHaveBeenCalledOnce()
   })
 

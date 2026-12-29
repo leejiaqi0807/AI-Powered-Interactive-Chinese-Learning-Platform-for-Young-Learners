@@ -47,7 +47,9 @@ export const accountOpsApi = {
   },
   /** Only the submitted fields change, including when another device edits the same profile. */
   updateProfile(
-    payload: { displayName: string; preferredLanguage?: AppLanguage } | { preferredLanguage: AppLanguage },
+    payload:
+      | { displayName: string; expectedDisplayName: string; preferredLanguage?: AppLanguage }
+      | { preferredLanguage: AppLanguage },
   ) {
     return apiPut<CurrentUserResponse>('/users/me/profile', payload)
   },

@@ -3,10 +3,10 @@ import { expect, type APIRequestContext, type Locator, type Page } from '@playwr
 import type { PageResponse } from '../src/types/api'
 import type { ClassCard, QuizSession, StudentClass, StudentLesson } from '../src/types/classes'
 import type { LearningPlan } from '../src/types/plan'
-import type { LessonPlay, LevelCheckLevel } from '../src/types/learn'
+import type { LessonPlay, LessonResult, LevelCheckLevel, QuestionView } from '../src/types/learn'
 import { E2E_ACCOUNTS } from './accounts'
 import { fixtureSql } from './localDatabase'
-import { API_BASE_URL, requireFixture, resultOf, signIn } from './support'
+import { API_BASE_URL, numberIn, requireFixture, resultOf, signIn, waitForApi } from './support'
 
 /** Preview and archived lessons show the quiz button, but neither may create a new attempt. */
 export async function expectReadOnlyQuiz(button: Locator): Promise<void> {
@@ -35,12 +35,96 @@ export async function skipUntil(page: Page, end: Locator): Promise<void> {
   }
 }
 
+/** Select the next available copy when a sentence uses the same tile more than once. */
+export async function selectWordTiles(page: Page, sentence: string) {
+  const bank = page.getByRole('group', { name: 'Word tiles' })
+  for (const name of sentence.split(' ')) {
+    await bank.getByRole('button', { name, exact: true, disabled: false }).first().click()
+  }
+}
+
+export async function chooseAnswer(page: Page, question: QuestionView, answer: string) {
+  if (question.answerKind !== 'CHOICE') return selectWordTiles(page, answer)
+  const index = question.options.findIndex((option) => option.text === answer)
+  expect(index, answer).toBeGreaterThanOrEqual(0)
+  await page.getByTestId('option-' + index).click()
+}
+
+export interface CurriculumStop {
+  id: number
+  kind: LessonPlay['kind']
+  xp: number
+  answers: Record<number, string>
+}
+
+/** Play the questions served for this lesson, skipping after a chosen score to check the pass threshold. */
+export async function playCurriculumStop(
+  page: Page,
+  stop: CurriculumStop,
+  lesson: LessonPlay,
+  correctCount = lesson.questions.length,
+) {
+  const complete = waitForApi(page, 'POST', `/students/learn/lessons/${stop.id}/complete`)
+  for (const [position, question] of lesson.questions.entries()) {
+    const answer = stop.answers[question.id]
+    if (!answer) throw new Error('Missing fixture answer for question ' + question.id)
+    if (position >= correctCount) {
+      await expect(page.getByTestId('audio-failed')).toHaveCount(0)
+      await page.getByTestId('skip').click()
+    } else {
+      await chooseAnswer(page, question, answer)
+      if (question.answerKind !== 'CHOICE') {
+        await expect(page.getByTestId('build-answer').getByRole('button')).toHaveText(answer.split(' '))
+      }
+      await page.getByTestId('check').click()
+      await expect(page.getByRole('status').filter({ hasText: 'Nice!' })).toBeVisible()
+    }
+    await page.getByTestId('continue').click()
+  }
+  if (stop.kind !== 'CHECKPOINT') await page.getByTestId('say-done').click()
+  return resultOf<LessonResult>(complete)
+}
+
+export async function returnToMap(page: Page, result: LessonResult) {
+  await page.getByTestId('lesson-continue').click()
+  if (result.xp.rankUp) await page.getByTestId('rank-up-keep-going').click()
+  await expect(page).toHaveURL('/student/learn')
+  await expect(page.getByTestId('next-goal')).toBeVisible()
+}
+
+/** Ordinary lessons and reviews can be completed by skipping. Checkpoints require correct answers. */
+export async function finishLesson(page: Page) {
+  const say = page.getByTestId('say-done')
+  await skipUntil(page, say)
+  const saved = page.waitForResponse('**/students/learn/lessons/*/complete?*')
+  await say.click()
+  const result = await resultOf<LessonResult>(saved)
+  expect(result.passed).toBe(true)
+  await returnToMap(page, result)
+  return result
+}
+
 /** Finish a lesson by skipping every question. A lesson counts as done regardless of the score. */
 export async function skipLessonQuestions(request: APIRequestContext, headers: Record<string, string>, id: number) {
   const lesson = `${API_BASE_URL}/students/learn/lessons/${id}`
   const { questions } = await resultOf<LessonPlay>(request.get(lesson, { headers }))
   const answers = questions.map((question) => ({ questionId: question.id, answer: null }))
   await resultOf(request.post(lesson + '/complete', { headers, data: { answers } }))
+}
+
+/** Search from the current catalogue page through the last one, including checks that a draft stays hidden. */
+export async function findClass(page: Page, title: string) {
+  const results = page.locator('.class-catalogue-results')
+  await expect(results).toBeVisible()
+  const link = results.getByRole('link', { name: 'View class ' + title, exact: true })
+  const next = results.locator('.pagination-pages button').last()
+  while (!(await link.isVisible()) && (await next.isVisible()) && (await next.isEnabled())) {
+    const summary = results.locator('.pagination-summary')
+    const previous = await summary.innerText()
+    await next.click()
+    await expect(summary).not.toHaveText(previous)
+  }
+  return link
 }
 
 export async function classNamed(request: APIRequestContext, title: string): Promise<number> {
@@ -77,6 +161,47 @@ export async function drawClassStroke(page: Page): Promise<void> {
   await expect(page.getByTestId('tracing-progress')).toContainText('1 stroke')
 }
 
+/** Walk a fresh deck. The caller checks the result, which can be a withdrawal during play. */
+export async function finishClassCards(page: Page, { showMeanings = true } = {}) {
+  const count = await numberIn(page.locator('.class-flashcard-stack .class-player-count').innerText(), /(\d+)$/)
+  expect(count).toBeGreaterThan(0)
+  for (let card = 1; card <= count; card++) {
+    if (showMeanings) await page.getByRole('button', { name: /Show meaning$/ }).click()
+    await page.getByTestId(card === count ? 'activity-finish' : 'flashcard-next').click()
+  }
+}
+
+export async function traceClassWord(page: Page, word: string) {
+  for (const character of word) {
+    await expect(page.locator('.class-tracing-glyph')).toHaveText(character)
+    await drawClassStroke(page)
+    await page.getByTestId('activity-finish').click()
+  }
+}
+
+export async function pairClassItems(page: Page, word: string, meaning: string) {
+  await page
+    .locator('.class-matching-chinese')
+    .and(page.getByText(word, { exact: true }))
+    .click()
+  await page
+    .locator('.class-matching-meaning')
+    .filter({ hasText: new RegExp('^' + RegExp.escape(meaning) + '$') })
+    .click()
+}
+
+/** Complete the demo Meeting Classmates board without depending on the shuffled order of answers. */
+export async function matchClassmates(page: Page) {
+  for (const [word, meaning] of [
+    ['你叫什么名字？', '我叫 Amira。'],
+    ['你是老师吗？', '不是，我是学生。'],
+    ['你是学生吗？', '是，我是大学生。'],
+    ['谢谢！', '不客气！'],
+  ] as const) {
+    await pairClassItems(page, word, meaning)
+  }
+}
+
 /** Take a class quiz over the API, carrying the saved version forward between answers. */
 export async function submitClassQuiz(
   request: APIRequestContext,
@@ -104,6 +229,8 @@ export async function submitClassQuiz(
  * for the ones after it.
  */
 export const AMIRA = E2E_ACCOUNTS.student
+// Starts with seven Unit 1 lessons, 125 XP and all three daily review awards available.
+export const ZHANG_YI = { ...E2E_ACCOUNTS.student, name: 'Zhang Yi', email: 'zhang.yi@fyp.local' }
 export const MY_CLASS = 'Mandarin for Campus Life'
 /** One correct answer and one distractor per question in DemoClassContent.MEETING_CLASSMATES. */
 export const CLASSMATES_QUIZ = [
@@ -152,7 +279,7 @@ export async function selectPracticeSet(page: Page, title: string): Promise<void
   const sets = page.getByRole('navigation', { name: 'Practice sets' })
   await sets.getByRole('searchbox').fill(title)
   // The space after the title keeps "Numbers" from opening "Numbers and Prices".
-  await sets.getByRole('link', { name: new RegExp(`^${title} `) }).click()
+  await sets.getByRole('link', { name: new RegExp(`^${RegExp.escape(title)} `) }).click()
 }
 
 /** Only the unfinished units assigned to this milestone should appear on the live plan. */
@@ -210,6 +337,30 @@ export async function reachLevelPicker(page: Page, reason: 'TRAVEL' | 'STUDY' = 
   await next.click()
   await expect(page.getByTestId('self-level-choices')).toBeVisible()
   return next
+}
+
+export async function answerLevelCheck(page: Page, answer: string) {
+  await page.getByRole('list', { name: 'Answers' }).getByRole('button', { name: answer, exact: true }).click()
+  await page.getByRole('button', { name: 'Check', exact: true }).click()
+  await expect(page.getByTestId('check-bar')).toContainText('Nice!')
+  await page.getByTestId('continue').click()
+}
+
+/** The published question sequence shared by first-time setup and a retake from HSK 1. */
+export async function completeAdvancedCheck(page: Page, result: 'level-check-done' | 'placement-result') {
+  for (const answer of [
+    'How much is it?',
+    '你叫什么名字？',
+    '买',
+    '350',
+    'rènzhēn',
+    '懂',
+    'Continue despite a limited budget.',
+    'Fix a fence after losing a sheep to prevent more losses.',
+  ]) {
+    await answerLevelCheck(page, answer)
+  }
+  await expect(page.getByTestId(result)).toContainText('HSK 4+')
 }
 
 /** Use the default pace, no deadline, and an explicit level. Stop on the preview so callers can inspect it. */

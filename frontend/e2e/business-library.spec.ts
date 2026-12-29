@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test'
 import { PRACTICE_TYPES, type PracticeType, type PracticeResult } from '../src/types/learn'
 import { fixtureSql, readFixture, studentId } from './localDatabase'
 import { useLocalSpeech } from './localSpeech'
-import { skipUntil } from './studentSupport'
+import { finishLesson, selectWordTiles } from './studentSupport'
 import {
   CONNECTION_RESET,
   expect,
@@ -196,15 +196,8 @@ async function sentences(page: Page, id: number) {
     `SELECT HEX(JSON_OBJECT('sentence',drag_text)) FROM drag_drop_items WHERE drag_drop_activity_id=${id} ORDER BY sort_order`,
   )
   for (const { sentence } of items) {
-    const tiles = sentence.split(' ')
-    for (const tile of tiles) {
-      await page
-        .getByRole('group', { name: 'Word tiles' })
-        .getByRole('button', { name: tile, exact: true, disabled: false })
-        .first()
-        .click()
-    }
-    await expect(page.getByTestId('build-answer').getByRole('button')).toHaveText(tiles)
+    await selectWordTiles(page, sentence)
+    await expect(page.getByTestId('build-answer').getByRole('button')).toHaveText(sentence.split(' '))
     await confident(page)
   }
   return items.length
@@ -352,10 +345,7 @@ test('a 36-card revision queue crosses a page and a rank, clears in two sessions
       expect(xp()).toBe(70)
       await expect(page.getByTestId('skip')).toBeEnabled()
     }
-    await skipUntil(page, page.getByTestId('say-done'))
-    await page.getByTestId('say-done').click()
-    await page.getByTestId('lesson-continue').click()
-    await expect(page).toHaveURL('/student/learn')
+    await finishLesson(page)
   }
   expect(xp()).toBe(90)
   const pending = () =>

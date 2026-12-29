@@ -16,7 +16,7 @@
               type="radio"
               :name="`${baseId}-q${index}`"
               :value="optionIndex"
-              :disabled="checked || ruledOut[index] === optionIndex"
+              :disabled="checked || marks[index]?.[optionIndex] === 'is-ruled-out'"
             />
             <!-- One marking everywhere: the right answer has the tick, the learner's wrong pick the cross. -->
             <template v-if="marks[index]?.[optionIndex] === 'is-correct'">
@@ -40,6 +40,7 @@
 
   <AiQuizHint
     v-if="hints"
+    :settings="settings"
     :questions="questions"
     :answers="answers"
     :ruled-out="ruledOut"
@@ -63,6 +64,7 @@
 import { computed, nextTick, ref, useId, watch } from 'vue'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
+import { usePlayerHintSettings } from '@/composables/useHintSettings'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { aiGeneratorMessages } from '@/plugins/aiGeneratorMessages'
 import type { ChoiceQuestion } from '@/types/ai'
@@ -91,6 +93,7 @@ const baseId = useId()
 const answers = ref<(number | null)[]>([])
 /** Each question can have one hint, which rules out one option. */
 const ruledOut = ref<Partial<Record<number, number>>>({})
+const settings = usePlayerHintSettings(() => !!props.hints)
 const checked = ref(false)
 const footStatus = ref<HTMLElement | null>(null)
 
@@ -103,8 +106,9 @@ const marks = computed(() =>
         if (text === question.answer) return 'is-correct'
         return picked ? 'is-incorrect' : null
       }
-      if (ruledOut.value[index] === option) return 'is-ruled-out'
-      return picked ? 'is-selected' : null
+      // Keep an answer chosen while hints were off when the learner turns them back on.
+      if (picked) return 'is-selected'
+      return settings.value && ruledOut.value[index] === option ? 'is-ruled-out' : null
     }),
   ),
 )

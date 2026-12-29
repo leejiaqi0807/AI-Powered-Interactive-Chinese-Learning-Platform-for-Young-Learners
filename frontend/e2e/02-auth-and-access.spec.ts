@@ -206,6 +206,19 @@ test('saving a name in an open tab keeps the language chosen in another tab', as
   await expect(page.locator('html')).toHaveAttribute('lang', 'ms')
 })
 
+test('registration rejects ideographic spaces alone and keeps them within a password', async ({ page }) => {
+  await page.goto('/auth?tab=register')
+  const password = page.locator('#register-password')
+  const spaces = '\u3000'.repeat(8)
+  await password.fill(spaces)
+  await password.blur()
+  await expect(page.locator('#register-password-error')).toHaveText('Enter a password.')
+  await expect(page.getByTestId('register-submit')).toBeDisabled()
+  await password.fill(spaces + 'A')
+  await expect(page.locator('#register-password-error')).toHaveCount(0)
+  await expect(password).toHaveValue(spaces + 'A')
+})
+
 test('a wrong password shows an error on the sign-in page', async ({ page }) => {
   await page.goto('/auth')
   await submitSignIn(page, { email: 'chen.hao@fyp.local', password: 'Not-The-Right-Password-1' })

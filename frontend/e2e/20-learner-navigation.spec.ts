@@ -122,11 +122,13 @@ test('empty Revision leads through all flashcard sets to the next practice type 
     }
     await expect(page.getByTestId('set-done')).toContainText('Set reviewed')
     const nextType = page.getByTestId('next-type')
+    const link = page.getByTestId('next-set')
+    // The last set looks up the next available activity after the receipt appears.
+    await expect(nextType.or(link)).toBeVisible()
     if (await nextType.isVisible()) {
       await nextType.click()
       break
     }
-    const link = page.getByTestId('next-set')
     const next = await requiredAttribute(link, 'href')
     await link.click()
     await expect(page).toHaveURL(next)

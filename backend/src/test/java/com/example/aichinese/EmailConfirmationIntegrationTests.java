@@ -92,16 +92,22 @@ class EmailConfirmationIntegrationTests extends ApiIntegrationTest {
     @Test
     void anExpiredOrUnknownLinkIsRefused() throws Exception {
         String email = uniqueEmail("confirm-expired");
-        api.registerStudentAccount(email);
+        String token = api.registerStudent(email);
         User user = user(email);
         String raw = latestConfirmationToken(email);
+        ageOpenLink(user);
         expireOpenLink(user);
+        mockMvc.perform(api.authGet("/api/v1/students/home", token))
+                .andExpect(jsonPath("$.data.email.linkOpen").value(false));
         mockMvc.perform(confirm(raw))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("This confirmation link has expired."));
         mockMvc.perform(confirm("not-a-real-token"))
                 .andExpect(status().isBadRequest());
         assertThat(user(email).getEmailVerifiedAt()).isNull();
+        mockMvc.perform(api.authPost(RESEND, token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.linkOpen").value(true));
     }
 
     @Test
@@ -114,19 +120,17 @@ class EmailConfirmationIntegrationTests extends ApiIntegrationTest {
         User user = user(email);
         String older = latestConfirmationToken(email);
         ageOpenLink(user);
-        // Home sends the learner to the inbox only while a link in it works.
+        // Resending must invalidate a still-live link independently of its expiry.
         mockMvc.perform(api.authGet("/api/v1/students/home", token))
                 .andExpect(jsonPath("$.data.email.linkOpen").value(true));
-        expireOpenLink(user);
-        mockMvc.perform(api.authGet("/api/v1/students/home", token))
-                .andExpect(jsonPath("$.data.email.linkOpen").value(false));
         mockMvc.perform(api.authPost(RESEND, token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.linkOpen").value(true))
                 .andExpect(jsonPath("$.data.email").value(email))
                 .andExpect(jsonPath("$.data.confirmed").value(false));
         mockMvc.perform(confirm(older))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("This confirmation link is invalid or has already been used."));
         mockMvc.perform(confirm(latestConfirmationToken(email)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.email").value(email));

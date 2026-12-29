@@ -393,6 +393,7 @@ class AiIntegrationTests extends ApiIntegrationTest {
 
         // The report that waits has the reason and the note the learner sent last. Sending it without a note takes nothing away.
         String detail = ADMIN_REPORTS_PATH + "/" + first;
+        String initial = api.read(detail, adminToken).path("updatedAt").asString();
         assertThat(api.report(studentToken, edited)).isEqualTo(first);
         mockMvc.perform(api.authGet(detail, adminToken)).andExpect(jsonPath("$.data.reasonCategory").value("OTHER"));
         edited.put("description", "The answer should be three.");
@@ -403,10 +404,22 @@ class AiIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.description").value("The answer should be three."));
         assertThat(aiReportsNavCount(adminToken)).isEqualTo(openTasks);
         assertThat(notificationsOf(ADMIN_EMAIL)).hasSize(adminNotices);
+        assertThat(notificationsOf(ADMIN_EMAIL)).filteredOn(notification ->
+                "AI_RESPONSE_REPORT".equals(notification.getTargetType()) && first.equals(notification.getTargetId()))
+                .singleElement().satisfies(notification -> assertThat(notification.getMessage()).contains("(other)"));
+        mockMvc.perform(api.jsonPost(detail + "/review", adminToken, Map.of("status", "DISMISSED",
+                        "reviewerNote", "The first claim was incorrect.", "expectedUpdatedAt", initial)))
+                .andExpect(status().isConflict());
+        var pending = api.read(detail, adminToken);
+        assertThat(pending.path("status").asString()).isEqualTo("PENDING_REVIEW");
+        String updated = pending.path("updatedAt").asString();
+        assertThat(updated).isNotEqualTo(initial);
         assertThat(auditEntriesAbout("AI_RESPONSE_REPORT", first)).hasSize(1);
 
         // A text that comes up unchanged after the decision is news again, and the first report keeps its answer.
-        mockMvc.perform(review(adminToken, first, "RESOLVED", "Corrected: 三 is three.")).andExpect(status().isOk());
+        mockMvc.perform(api.jsonPost(detail + "/review", adminToken, Map.of("status", "RESOLVED",
+                        "reviewerNote", "Corrected: 三 is three.", "expectedUpdatedAt", updated)))
+                .andExpect(status().isOk());
         edited.put("description", "It still says four.");
         Long second = api.report(studentToken, edited);
         assertThat(second).isNotEqualTo(first);

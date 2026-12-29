@@ -55,9 +55,12 @@ describe('PublicClassesPage', () => {
     api.search.mockReturnValueOnce(first.promise).mockResolvedValueOnce(pageOf([trip], 1, 101, 100))
     const wrapper = await mountPage('/classes?theme=Travel')
     setAccessToken('student-session')
-    first.resolve(pageOf([classCard(2, 'Greetings', 'Daily life')], 0, 101, 100))
+    // A consistent 100 + 1 response keeps this test about the session change during pagination.
+    const greetings = Array.from({ length: 100 }, (_, i) => classCard(i + 2, 'Greetings ' + i, 'Daily life'))
+    first.resolve(pageOf(greetings, 0, 101, 100))
     await flushPromises()
     expect(api.search).toHaveBeenCalledTimes(2)
+    expect(chip(wrapper, 'Daily life').text()).toBe('Daily life\u00a0· 100')
     expect(cardTitles(wrapper)).toEqual([trip.title])
     expect(wrapper.vm.$route.query.theme).toBe('Travel')
   })

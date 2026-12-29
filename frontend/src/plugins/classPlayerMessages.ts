@@ -4,6 +4,7 @@ export const classPlayerMessages = {
     finishLesson: 'Finish lesson',
     activity: {
       leaveLabel: 'Leave the activity',
+      updated: 'This activity changed. Start again with the updated material.',
       next: 'Next activity',
       completed: 'Completed',
       saveError: 'Your progress could not be saved.',
@@ -82,6 +83,7 @@ export const classPlayerMessages = {
       chooseBest: 'Choose the best answer.',
       typeAnswer: 'Type your answer.',
       answerLabel: 'Your answer',
+      clear: 'Clear answer',
       playAudio: 'Play audio',
       audioError: 'The audio could not be played.',
       imageAlt: 'Picture for this question',
@@ -121,6 +123,7 @@ export const classPlayerMessages = {
     finishLesson: 'Tamatkan pelajaran',
     activity: {
       leaveLabel: 'Keluar dari aktiviti',
+      updated: 'Aktiviti ini telah berubah. Mulakan semula dengan bahan terkini.',
       next: 'Aktiviti seterusnya',
       completed: 'Selesai',
       saveError: 'Kemajuan anda tidak dapat disimpan.',
@@ -201,6 +204,7 @@ export const classPlayerMessages = {
       chooseBest: 'Pilih jawapan terbaik.',
       typeAnswer: 'Taip jawapan anda.',
       answerLabel: 'Jawapan anda',
+      clear: 'Kosongkan jawapan',
       playAudio: 'Main audio',
       audioError: 'Audio tidak dapat dimainkan.',
       imageAlt: 'Gambar untuk soalan ini',
@@ -239,6 +243,7 @@ export const classPlayerMessages = {
     finishLesson: '完成课时',
     activity: {
       leaveLabel: '离开活动',
+      updated: '活动内容已更新，请重新开始。',
       next: '下一个活动',
       completed: '已完成',
       saveError: '无法保存你的进度。',
@@ -317,6 +322,7 @@ export const classPlayerMessages = {
       chooseBest: '请选择最佳答案。',
       typeAnswer: '请输入你的答案。',
       answerLabel: '你的答案',
+      clear: '清空答案',
       playAudio: '播放音频',
       audioError: '无法播放音频。',
       imageAlt: '这道题的图片',

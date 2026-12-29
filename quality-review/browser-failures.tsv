@@ -1,0 +1,25 @@
+run	number	file	then_line	playwright_id_now	observation	credited_chromium_run
+desktop	184	25-admin-recovery.spec.ts	6	6a34b17dc6243339e216-dc242f561f1e3f96a3de	Refresh 429. Retry-After 7s	desktopFinal
+mailAccount	14	70-account-completion.spec.ts	161	5972ac38ac02d8f5d75f-a8d79d31b3cebcb2936b	Password reset 429. Retry-After 848s	mail70
+providers	2	39-operations-audit.spec.ts	176	6e3ec7607a6a28386901-00f680d5ef7c567e3a9e	Expected in-app support delivery with mail disabled. Got OPEN	offlineFinal
+providers	7	39-operations-audit.spec.ts	810	6e3ec7607a6a28386901-589cbeea6352af49d63e	Expected in-app delivery. Mail was unconfirmed	offlineFinal
+providers	11	44-provider-handoff.spec.ts	69	52afcb66c5aa007d6e93-3355b0511661ac3d542b	Provider source CUSTOM instead of DEFAULT	freshFinal
+providers	12	50-operations-paths.spec.ts	60	2c146d097880dc4935ae-7745ddd6ffe69f1606df	Copy count 4 instead of 5	opsFinal
+providers	13	50-operations-paths.spec.ts	191	2c146d097880dc4935ae-1df8f35046e57caf512f	Rule-based plan displayed instead of provider response	opsFinal
+modelMail	24	56-service-handoffs.spec.ts	325	56b1ac0dbc5194f99c99-a924097debe32d553155	Public support 429	serviceBM
+modelMail	26	56-service-handoffs.spec.ts	325	56b1ac0dbc5194f99c99-80cabcf9ed87af96f300	Public support 429	serviceBM
+modelMail	28	56-service-handoffs.spec.ts	325	56b1ac0dbc5194f99c99-b78581372b91c7a57996	Public support 429	serviceBM
+modelMail	30	56-service-handoffs.spec.ts	325	56b1ac0dbc5194f99c99-282f73682d50950a0862	Public support 429	serviceBM
+modelMail	32	56-service-handoffs.spec.ts	325	56b1ac0dbc5194f99c99-5c9c554b578ca266c8e0	Public support 429	serviceBM
+modelMail	34	56-service-handoffs.spec.ts	325	56b1ac0dbc5194f99c99-7dfd534c1a29c7834a5c	Public support 429	serviceZH
+modelMail	36	56-service-handoffs.spec.ts	325	56b1ac0dbc5194f99c99-56ab84c461bde1ed243e	Public support 429	serviceZH
+modelMail	38	56-service-handoffs.spec.ts	325	56b1ac0dbc5194f99c99-45c0dab0a73b629525c8	Public support 429	serviceZH
+modelMail	40	56-service-handoffs.spec.ts	325	56b1ac0dbc5194f99c99-9a846d52827652ad6880	Public support 429	serviceZH
+modelMail	42	56-service-handoffs.spec.ts	325	56b1ac0dbc5194f99c99-d7dc062ed2d8b8ee8426	Public support 429	serviceZH
+modelMail	44	56-service-handoffs.spec.ts	325	56b1ac0dbc5194f99c99-c64d1efdc0719b59cae3	Public support 429	serviceZH
+modelMail	50	56-service-handoffs.spec.ts	660	56b1ac0dbc5194f99c99-e3ca63e111f5722fa827	Public support 429	serviceLatest
+modelMail	54	62-editor-onboarding.spec.ts	26	b1f4635b72a9a00fb302-607cd7aa44833e994dc5	Invitation check 429	freshFinal
+modelMail	72	69-service-completion.spec.ts	240	295c84b6572a993ea4f5-db8071e88b407afd49cc	Public support 429	freshFinal
+modelMail	75	76-notification-handoffs.spec.ts	48	e53305fb2a5f8bcd74e8-30cf6e5764938b0c753f	Public support 429	notify
+modelMail	77	76-notification-handoffs.spec.ts	206	e53305fb2a5f8bcd74e8-eedd392cfbd0a560e294	Daily quota counter reset after the platform date changed	notify
+state	19	57-learning-edges.spec.ts	205	6632e10f5cefe28f1e9e-41cb84bc138b141489c8	Daily XP bonus after platform date changed. Expected 5, received 0	stateFinal

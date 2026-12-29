@@ -1,9 +1,10 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, disposePinia, setActivePinia } from 'pinia'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 const mocks = vi.hoisted(() => ({
+  me: vi.fn<typeof authApi.me>(),
   rewards: vi.fn<typeof xpApi.rewards>(),
   unreadCount: vi.fn<typeof notificationsApi.unreadCount>(),
   notificationPage: vi.fn<typeof notificationsApi.page>(),
@@ -15,6 +16,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/api/services', () => ({
+  authApi: { me: mocks.me },
   shellApi: { navCounts: mocks.navCounts },
   notificationsApi: {
     unreadCount: mocks.unreadCount,
@@ -30,7 +32,7 @@ vi.mock('@/api/learn', () => ({
 }))
 
 import type { learnApi, xpApi } from '@/api/learn'
-import type { notificationsApi, shellApi, systemApi } from '@/api/services'
+import type { authApi, notificationsApi, shellApi, systemApi } from '@/api/services'
 import AdminAiTabs from '@/components/admin/AdminAiTabs.vue'
 import { notifyProgressChanged } from '@/composables/dataChanges'
 import NotificationsPage from '@/pages/shared/NotificationsPage.vue'
@@ -70,9 +72,12 @@ async function mountSignedIn(role: UserRole = 'STUDENT', page = 'home', roles: U
     ],
   })
   const pinia = createPinia()
+  // The account watches profile and resume events for the life of its store, even after the view closes.
+  onTestFinished(() => disposePinia(pinia))
   setActivePinia(pinia)
   const auth = useAuthStore()
   auth.currentUser = accountOf('Amira Hassan', { roles })
+  mocks.me.mockResolvedValue(auth.currentUser)
 
   await router.push(`${rootPath}/${page}`)
   await router.isReady()
@@ -306,8 +311,12 @@ describe('DashboardLayout', () => {
     }
     await returnAfter(5000)
     expect(mocks.notificationPage).toHaveBeenCalledTimes(1)
+    expect(mocks.me).not.toHaveBeenCalled()
+    mocks.me.mockResolvedValueOnce(accountOf('Amira Tan'))
     await returnAfter(61000)
     expect(mocks.notificationPage).toHaveBeenCalledTimes(2)
+    expect(mocks.me).toHaveBeenCalledOnce()
+    expect(wrapper.get('[data-testid="topbar-account"] .topbar-user-name').text()).toBe('Amira Tan')
     expect(mocks.unreadCount).not.toHaveBeenCalled()
     expect(wrapper.text()).toContain('Support replied')
     expect(wrapper.get('.topbar-notification-badge').text()).toBe('1')

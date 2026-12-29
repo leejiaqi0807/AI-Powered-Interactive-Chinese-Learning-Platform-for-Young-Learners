@@ -736,6 +736,10 @@ interface ChangeReceipt {
   outcome: 'saved' | 'readBack' | 'undelivered'
 }
 
+function solvedBySupport({ status, closedBy }: SupportRequestSummary): boolean {
+  return status === 'SOLVED' && closedBy === 'SUPPORT'
+}
+
 async function submitChange(
   id: number,
   change: RequestChange,
@@ -797,8 +801,10 @@ async function changeRequest(targetId: number, change: RequestChange): Promise<b
       announce(action, receipt, Boolean(undoVersion))
     }
     void queue.reload()
-    if (action === 'reply' || action === 'solve') clearDraft(targetId)
-    if (action === 'solve') replyAttempts.reset(targetId)
+    // The server may have closed the request automatically while the admin was writing.
+    const solved = action === 'solve' && solvedBySupport(receipt.updated.request)
+    if (action === 'reply' || solved) clearDraft(targetId)
+    if (solved) replyAttempts.reset(targetId)
   } catch (failure) {
     const httpStatus = apiErrorStatus(failure)
     const stateDrift = httpStatus === 400 || httpStatus === 404 || httpStatus === 409
@@ -827,9 +833,9 @@ async function changeRequest(targetId: number, change: RequestChange): Promise<b
 
 /** Says what an action did, by the request's number: the admin may have opened another one while it was sent. */
 function announce(action: SupportAction, { updated, outcome }: ChangeReceipt, undo: boolean): void {
-  const { id, number, status, closedBy, updatedAt } = updated.request
+  const { id, number, updatedAt } = updated.request
   if (action === 'solve') {
-    if (outcome !== 'saved' || status !== 'SOLVED' || closedBy !== 'SUPPORT') return
+    if (outcome !== 'saved' || !solvedBySupport(updated.request)) return
     showToast(t('adminSupport.solvedToast', { number }), {
       label: t('common.undo'),
       run: () => void changeRequest(id, { action: 'reopen', undoVersion: updatedAt }),
@@ -862,8 +868,7 @@ async function updateStatus(
     })
     if (isStale()) throw failure
     const request = latest.request
-    const applied =
-      action === 'solve' ? request.status === 'SOLVED' && request.closedBy === 'SUPPORT' : request.status !== 'SOLVED'
+    const applied = action === 'solve' ? solvedBySupport(request) : request.status !== 'SOLVED'
     // A readback confirms the status, but another staff member may have made that change.
     if (applied) return { updated: latest, outcome: 'readBack' }
 

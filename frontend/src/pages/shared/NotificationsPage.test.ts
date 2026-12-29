@@ -885,6 +885,24 @@ describe('NotificationsPage', () => {
     expect(row(wrapper, 0).text()).toContain('Daily goal reached 23')
   })
 
+  it('keeps the first unseen row when Next is pressed before a read finishes on Unread', async () => {
+    stored = notifications(45)
+    const read = deferred<NotificationReadResult>()
+    notificationsApi.markAsRead.mockReturnValueOnce(read.promise)
+    const wrapper = await mountPage(undefined, '?status=UNREAD')
+    await row(wrapper, 0).get('[data-testid="notification-mark-read"]').trigger('click')
+    await nextPage(wrapper).trigger('click')
+    await flushPromises()
+    read.resolve(markRead(1))
+    await flushPromises()
+
+    expect(rows(wrapper).at(-1)!.text()).toContain('Daily goal reached 21')
+    expect(router.currentRoute.value.query.page).toBeUndefined()
+    await nextPage(wrapper).trigger('click')
+    await flushPromises()
+    expect(row(wrapper, 0).text()).toContain('Daily goal reached 22')
+  })
+
   it('shows a retryable error state when loading notifications fails', async () => {
     notificationsApi.page.mockRejectedValueOnce(new Error('offline'))
     const wrapper = await mountPage()

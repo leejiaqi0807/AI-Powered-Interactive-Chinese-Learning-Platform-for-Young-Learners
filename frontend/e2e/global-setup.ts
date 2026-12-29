@@ -3,6 +3,7 @@ import { expect, request } from '@playwright/test'
 import type { PageResponse } from '../src/types/api'
 import type { SupportQueueResponse } from '../src/types/ops'
 import { E2E_ACCOUNTS } from './accounts'
+import { E2E_INSTALLED } from './localDatabase'
 import { API_BASE_URL, apiAuthHeaders, resultOf } from './support'
 
 /**
@@ -25,7 +26,7 @@ export default async function waitForDemoData(): Promise<void> {
       .toBeGreaterThan(0)
 
     // The local library installs all seven courses in one transaction and has no demo tickets.
-    if (process.env.E2E_LOCAL_LIBRARY === '1') return
+    if (E2E_INSTALLED) return
 
     // DemoOpsSeeder runs last and saves everything in one transaction: once its support requests are there, so is
     // the rest of the demo data.

@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 
 import { E2E_ACCOUNTS } from './accounts'
 import { fixtureSql, studentId } from './localDatabase'
-import { CLASSMATES_QUIZ, drawClassStroke, MY_CLASS } from './studentSupport'
+import { CLASSMATES_QUIZ, finishClassCards, MY_CLASS, pairClassItems, traceClassWord } from './studentSupport'
 import {
   CONFLICT,
   CONNECTION_RESET,
@@ -210,17 +210,11 @@ test('a published quiz correction invalidates only its own answer and the learne
   const proceed = quiz.getByTestId('quiz-result-next')
   await expect(proceed).toHaveAttribute('href', /activities\/flashcards/)
   await page.getByTestId('quiz-result-next').click()
-  for (let i = 1; i <= 3; i++) {
-    await page.getByRole('button', { name: /Show meaning$/ }).click()
-    await page.getByTestId(i === 3 ? 'activity-finish' : 'flashcard-next').click()
-  }
+  await expect(page.locator('.class-flashcard-stack .class-player-count')).toHaveText('Card 1 of 3')
+  await finishClassCards(page)
   await expect(proceed).toHaveAttribute('href', /activities\/tracing/)
   await page.getByRole('link', { name: 'Next activity' }).click()
-  for (const character of ['晚', '见']) {
-    await expect(page.locator('.class-tracing-glyph')).toHaveText(character)
-    await drawClassStroke(page)
-    await page.getByTestId('activity-finish').click()
-  }
+  await traceClassWord(page, '晚见')
   await expect(proceed).toHaveAttribute('href', /activities\/matching/)
   await page.getByRole('link', { name: 'Next activity' }).click()
   for (const [word, meaning] of [
@@ -229,8 +223,7 @@ test('a published quiz correction invalidates only its own answer and the learne
     ['以后', 'after'],
     ['见', 'to see, to meet'],
   ] as const) {
-    await page.locator('.class-matching-chinese').filter({ hasText: word }).click()
-    await page.locator('.class-matching-meaning').filter({ hasText: meaning }).click()
+    await pairClassItems(page, word, meaning)
   }
   await page.getByTestId('finish-lesson').click()
   await expect(page).toHaveURL(lessonUrl)

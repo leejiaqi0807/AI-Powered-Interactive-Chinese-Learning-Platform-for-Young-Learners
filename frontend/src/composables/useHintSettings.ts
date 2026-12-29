@@ -106,12 +106,13 @@ async function saveMode(mode: HintMode): Promise<HintSettings | null> {
  * Each visit to Account or a new player checks the current preference and level rule. An administrator on
  * another device can change the rule without sending a local study event. Concurrent readers share the request
  * and an active mode save, and responses from a previous sign-in are dropped. A failed load leaves hints off
- * until the next read. Practice still works without them.
+ * until the next read. A lesson can enable hints without replacing the current exercise.
  */
-export function useHintSettings() {
+function watchSettings(enabled: () => boolean) {
   watch(
-    studyVersion,
+    () => (enabled() ? studyVersion.value : undefined),
     (version, previous) => {
+      if (version === undefined) return
       const session = getAuthSessionVersion()
       syncSession(session)
       if (saving.value) return
@@ -122,7 +123,17 @@ export function useHintSettings() {
     },
     { immediate: true },
   )
+}
 
+/** Players hide both offers and previously served hints when the exercise or the learner disallows them. */
+export function usePlayerHintSettings(enabled: () => boolean = () => true) {
+  watchSettings(enabled)
+  return computed(() => (enabled() && readonlySettings.value?.mode !== 'OFF' ? readonlySettings.value : null))
+}
+
+/** Account needs the saved mode even when it is Off. */
+export function useHintSettings() {
+  watchSettings(() => true)
   return {
     settings: readonlySettings,
     failed: readonlyFailed,

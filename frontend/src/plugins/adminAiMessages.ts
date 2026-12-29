@@ -257,6 +257,8 @@ export const adminAiMessages = {
       applyAllConfirm: 'Use for all',
       applyAllNothing: 'Nothing was copied: the other text features are off or already use these settings.',
       applyAllDone: 'Settings copied to the text features.',
+      applyAllConfirmed: 'The saved settings are confirmed for all eligible features.',
+      applyAllUnconfirmed: 'We couldn’t confirm the copy. Try again to check the saved settings and finish the copy.',
       applyAllConflict: 'Provider settings changed, so nothing was copied. Check the saved values, then try again.',
       applyAllError: 'The settings could not be copied. Please try again.',
       leaveMessage: 'Your unsaved AI provider changes will be lost.',
@@ -515,6 +517,9 @@ export const adminAiMessages = {
       applyAllConfirm: 'Guna untuk semua',
       applyAllNothing: 'Tiada apa-apa disalin: ciri teks lain dimatikan atau sudah menggunakan tetapan ini.',
       applyAllDone: 'Tetapan disalin ke ciri teks.',
+      applyAllConfirmed: 'Tetapan yang disimpan telah disahkan untuk semua ciri yang berkenaan.',
+      applyAllUnconfirmed:
+        'Kami tidak dapat mengesahkan penyalinan. Cuba lagi untuk menyemak tetapan yang disimpan dan melengkapkan penyalinan.',
       applyAllConflict:
         'Tetapan penyedia telah berubah, jadi tiada apa-apa yang disalin. Semak nilai yang disimpan, kemudian cuba lagi.',
       applyAllError: 'Tetapan tidak dapat disalin. Sila cuba lagi.',
@@ -759,6 +764,8 @@ export const adminAiMessages = {
       applyAllConfirm: '全部使用',
       applyAllNothing: '没有复制任何设置：其他文字功能已关闭，或已在使用这些设置。',
       applyAllDone: '设置已复制到文字功能。',
+      applyAllConfirmed: '已确认所有适用功能的设置。',
+      applyAllUnconfirmed: '暂时无法确认复制结果。请重试以核对已保存的设置并完成复制。',
       applyAllConflict: '服务提供方设置已更改，本次未复制任何设置。请检查已保存的值后再试。',
       applyAllError: '无法复制设置，请重试。',
       leaveMessage: '未保存的 AI 服务提供方更改将会丢失。',

@@ -18,7 +18,7 @@ vi.mock('@/api/ai', () => ({ aiHelperApi: api }))
 // Hints have their own tests (AiQuizHint.test.ts): here they are off.
 vi.mock('@/composables/useHintSettings', async () => {
   const { ref } = await import('vue')
-  return { useHintSettings: () => ({ settings: ref(null) }) }
+  return { usePlayerHintSettings: () => ref(null) }
 })
 
 import AiGeneratorTab from './AiGeneratorTab.vue'

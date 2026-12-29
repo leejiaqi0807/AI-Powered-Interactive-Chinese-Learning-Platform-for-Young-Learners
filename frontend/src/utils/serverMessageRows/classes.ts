@@ -24,7 +24,7 @@ export const CLASSES_MESSAGES: readonly MessageRow[] = [
     'Kategori pembelajaran yang dipilih tidak wujud.',
     '所选学习分类不存在。',
   ],
-  ['Class was not found.', 'Kelas tidak ditemui.', '找不到该课堂。'],
+  [SERVER_MESSAGE.CLASS_NOT_FOUND, 'Kelas tidak ditemui.', '找不到该课堂。'],
   ['Unit was not found.', 'Unit tidak ditemui.', '找不到该单元。'],
   [SERVER_MESSAGE.LESSON_NOT_FOUND, 'Pelajaran tidak ditemui.', '找不到该课时。'],
   ['Activity was not found.', 'Aktiviti tidak ditemui.', '找不到该活动。'],

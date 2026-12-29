@@ -3,13 +3,13 @@ const BCRYPT_MAX_PASSWORD_BYTES = 72
 
 const textEncoder = new TextEncoder()
 
-/**
- * True for a password the server counts as missing (@NotBlank): empty, or nothing but spaces and control characters,
- * which Java's `String.trim()` removes (every character up to U+0020).
- */
+/** Keep the stricter ASCII rule separate so it doesn't reject existing mixed passwords. */
 export function isBlankPassword(password: string): boolean {
   // eslint-disable-next-line no-control-regex
-  return !/[^\u0000-\u0020]/.test(password)
+  if (/^[\u0000-\u0020]*$/.test(password)) return true
+  // Java @NotBlank accepts non-breaking spaces and most control characters.
+  // eslint-disable-next-line no-control-regex
+  return /^(?:[\t-\r\u001c-\u001f]|(?![\u00a0\u2007\u202f])\p{Z})*$/u.test(password)
 }
 
 type EncodingIssue = 'common.passwordInvalidCharacter' | 'common.passwordLong'

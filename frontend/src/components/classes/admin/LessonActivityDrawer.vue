@@ -88,7 +88,13 @@
       <button type="button" class="btn btn-secondary" :disabled="busy" @click="requestClose">
         {{ t('common.cancel') }}
       </button>
-      <button type="submit" class="btn btn-primary" :form="formId" :disabled="busy || !activityTitle" :aria-busy="busy">
+      <button
+        type="submit"
+        class="btn btn-primary"
+        :form="formId"
+        :disabled="busy || readOnly || !activityTitle"
+        :aria-busy="busy"
+      >
         {{ t('lessonEditor.activities.save') }}
       </button>
     </template>
@@ -121,6 +127,7 @@ const props = defineProps<{
   /** The slot's activity, or null to add it. */
   activity: EditorActivity | null
   busy: boolean
+  readOnly?: boolean
   error: string | null
 }>()
 const emit = defineEmits<{ save: [payload: ActivityPayload]; close: [] }>()

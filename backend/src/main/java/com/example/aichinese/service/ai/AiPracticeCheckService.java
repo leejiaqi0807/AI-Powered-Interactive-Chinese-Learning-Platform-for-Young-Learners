@@ -90,7 +90,8 @@ public class AiPracticeCheckService {
     private record ScoreReceipt(Long checkId, AiRequestStatus status, String message) {
     }
 
-    private record Assessment(AiRequestStatus status, String message, AiPracticeCheck check) {
+    private record Assessment(AiRequestStatus status, String failureMessage, AiPracticeCheck check)
+            implements AiGateway.FeatureOutcome {
         static Assessment scored(AiPracticeCheck check) {
             return new Assessment(AiRequestStatus.SUCCESS, null, check);
         }
@@ -203,7 +204,7 @@ public class AiPracticeCheckService {
     private PracticeCheckResponses.Result save(User current, Long lessonId, Assessment assessment) {
         AiPracticeCheck check = assessment.check();
         if (check == null) {
-            return new PracticeCheckResponses.Result(assessment.status(), assessment.message(), null);
+            return new PracticeCheckResponses.Result(assessment.status(), assessment.failureMessage(), null);
         }
         checkRepository.deleteDeletedBefore(current.getId(), LocalDateTime.now().minus(UNDO_WINDOW));
         check.setStudentUser(current);

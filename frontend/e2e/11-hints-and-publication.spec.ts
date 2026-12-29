@@ -1,14 +1,19 @@
 import type { XiaomeiMemoryNote, XiaomeiSummary } from '../src/types/ai'
+import type { ActivityPlay } from '../src/types/classes'
+import type { HintStep } from '../src/types/learn'
 import { E2E_ACCOUNTS } from './accounts'
 import {
   API_BASE_URL,
   apiAuthHeaders,
   CONNECTION_RESET,
   expect,
+  postponeSetup,
+  registerStudent,
   requireFixture,
   resultOf,
   signIn,
   test,
+  vary,
 } from './support'
 
 test('on-request hints reach lesson, practice, revision, class matching and quiz players', async ({ page }) => {
@@ -38,9 +43,108 @@ test('on-request hints reach lesson, practice, revision, class matching and quiz
   await expect(report).toBeHidden()
   await expect(page.getByTestId('hint-report')).toBeDisabled()
   await requestHint('quiz/1', true)
+  const account = await page.context().newPage()
+  await account.goto('/student/account')
+  const quizHint = page.getByTestId('class-hint')
+  await account.getByTestId('hint-mode-off').click()
+  await expect(quizHint).toBeHidden()
+  await account.getByTestId('hint-mode-on-request').click()
+  await expect(quizHint).toBeVisible()
+  await account.close()
   await page.getByRole('button', { name: 'Leave the quiz' }).click()
   await page.getByRole('button', { name: 'Discard attempt', exact: true }).click()
   await expect(page).toHaveURL(/\/classes\/1\/lessons\/1$/)
+})
+
+test('a delayed hint counts once but cannot clear a listening choice while hints are off', async ({ page }) => {
+  // A new learner's listening hint includes an answer to rule out.
+  await registerStudent(page, 'Listening Learner', 'hint-switch')
+  await postponeSetup(page)
+  await page.goto('/student/account')
+  const onRequest = page.getByTestId('hint-mode-on-request')
+  await onRequest.click()
+  await expect(onRequest).toHaveAttribute('aria-pressed', 'true')
+  const player = await page.context().newPage()
+  await player.goto('/student/practice/listening?set=1')
+  const release = Promise.withResolvers<void>()
+  const hints: HintStep[] = []
+  await player.route(/\/students\/practice\/listening\/sets\/1\/hint(?:\?|$)/, async (route) => {
+    const response = await route.fetch()
+    hints.push(await resultOf<HintStep>(response))
+    await release.promise
+    await route.fulfill({ response })
+  })
+
+  const ask = player.getByTestId('hint-show')
+  const guess = player.getByTestId('answer-guess')
+  const sure = player.getByTestId('answer-sure')
+  const choice = player.getByTestId(/^option-/).filter({ hasText: '一个包子' })
+  try {
+    await choice.click()
+    await expect(sure).toBeEnabled()
+    await ask.click()
+    await expect.poll(() => hints[0]?.ruledOut).toContain('一个包子')
+    await expect(guess).toBeDisabled()
+    await page.getByTestId('hint-mode-off').click()
+    await expect(ask).toHaveCount(0)
+  } finally {
+    release.resolve()
+  }
+  const card = player.getByTestId('hint-card')
+  await expect(guess).toBeEnabled()
+  await expect(sure).toBeDisabled()
+  await expect(player.locator('.practice-confidence-label')).toHaveText('Hint used · counts as a guess')
+  await expect(card).toHaveCount(0)
+  await expect(choice).toBeEnabled()
+  await expect(choice).toHaveAttribute('aria-pressed', 'true')
+
+  await onRequest.click()
+  await expect(card).toBeVisible()
+  await expect(choice).toBeDisabled()
+  await expect(choice).toHaveAttribute('aria-pressed', 'false')
+  await expect(guess).toBeDisabled()
+  await expect(sure).toBeDisabled()
+  expect(hints).toHaveLength(1)
+})
+
+test('matching keeps the selection and forgets old hints when the lesson hint policy changes', async ({ page }) => {
+  await signIn(page, E2E_ACCOUNTS.student, '/student/account')
+  const automatic = page.getByTestId('hint-mode-automatic')
+  await automatic.click()
+  await expect(automatic).toHaveAttribute('aria-pressed', 'true')
+  const board = await page.context().newPage()
+  const activity = 'students/classes/activities/matching/6'
+  let hintsAllowed = false
+  await vary<ActivityPlay>(board, activity, () => ({ hintsAllowed }))
+  await board.goto('/student/classes/1/lessons/1/activities/matching/6')
+  const word = board.locator('[data-testid^="match-word-"]').first()
+  const ask = board.getByTestId('class-hint-show')
+  const hint = board.getByTestId('class-hint')
+  await word.click()
+  await expect(word).toHaveAttribute('aria-pressed', 'true')
+  await expect(ask).toBeHidden()
+
+  // Saving a study preference triggers a real cross-tab refresh without leaving the board.
+  async function refreshPolicy(allowed: boolean, mode: 'on-request' | 'automatic' | 'off') {
+    hintsAllowed = allowed
+    const reload = board.waitForResponse('**/' + activity)
+    await page.getByTestId('hint-mode-' + mode).click()
+    expect((await resultOf<ActivityPlay>(reload)).hintsAllowed).toBe(allowed)
+  }
+  await refreshPolicy(true, 'on-request')
+  await ask.click()
+  await expect(hint).toBeVisible()
+  // A learner preference hides the accepted hint. A lesson policy change invalidates it.
+  await refreshPolicy(true, 'off')
+  await expect(hint).toBeHidden()
+  await refreshPolicy(true, 'on-request')
+  await expect(hint).toBeVisible()
+  await refreshPolicy(false, 'automatic')
+  await expect(hint).toBeHidden()
+  await refreshPolicy(true, 'on-request')
+  await expect(ask).toBeVisible()
+  await expect(hint).toBeHidden()
+  await expect(word).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('a discarded quiz links to its lesson when the lesson page could not be downloaded', async ({

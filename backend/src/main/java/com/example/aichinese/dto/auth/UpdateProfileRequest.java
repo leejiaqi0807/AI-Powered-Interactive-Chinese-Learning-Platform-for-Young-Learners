@@ -20,7 +20,14 @@ public record UpdateProfileRequest(
         String displayName,
 
         @Pattern(regexp = LanguageCodes.SUPPORTED_PATTERN, message = "Preferred language must be en, ms or zh-CN.")
-        String preferredLanguage) {
+        String preferredLanguage,
+
+        @Size(max = 120, message = "Display name must be 120 characters or fewer.")
+        String expectedDisplayName) {
+
+    public UpdateProfileRequest(String displayName, String preferredLanguage) {
+        this(displayName, preferredLanguage, null);
+    }
 
     public UpdateProfileRequest {
         displayName = stripName(displayName);

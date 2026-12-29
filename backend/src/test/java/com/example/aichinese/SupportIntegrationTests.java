@@ -703,7 +703,7 @@ class SupportIntegrationTests extends ApiIntegrationTest {
         int number = api.data(mockMvc.perform(visitorRequest(Map.of(
                         "email", email,
                         "topic", "ACCOUNT",
-                        "message", "Can't sign in after resetting my password\nThe new one fails.")))
+                        "message", "\uFE0F\nCan't sign in after resetting my password\nThe new one fails.")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.email").value(email))
                 .andReturn()).path("number").asInt();

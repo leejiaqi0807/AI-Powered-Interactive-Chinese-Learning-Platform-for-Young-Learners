@@ -1,5 +1,6 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ref } from 'vue'
 
 import type { hintApi as learnHintApi } from '@/api/learn'
 import { receiveDataChange } from '@/composables/dataChanges'
@@ -20,7 +21,7 @@ vi.mock('@/api/http', () => ({
 }))
 vi.mock('@/api/learn', () => ({ hintApi }))
 
-import { invalidateHintSettings, useHintSettings } from './useHintSettings'
+import { invalidateHintSettings, useHintSettings, usePlayerHintSettings } from './useHintSettings'
 
 describe('useHintSettings', () => {
   // Every test is a new sign-in, which is what makes the composable forget what it loaded.
@@ -41,6 +42,38 @@ describe('useHintSettings', () => {
     hintApi.setMode.mockResolvedValueOnce(hintSettings({ mode: 'OFF' }))
     await second.saveMode('OFF')
     expect(first.settings.value?.mode).toBe('OFF')
+  })
+
+  it('only checks settings while a player allows hints, including after a policy change', async () => {
+    const enabled = ref(false)
+    const fresh = deferred<HintSettings>()
+    hintApi.settings
+      .mockResolvedValueOnce(hintSettings())
+      .mockReturnValueOnce(fresh.promise)
+      .mockResolvedValue(hintSettings())
+    const settings = withSetup(() => usePlayerHintSettings(() => enabled.value)).result
+    receiveDataChange('study')
+    await flushPromises()
+    expect(hintApi.settings).not.toHaveBeenCalled()
+    enabled.value = true
+    await flushPromises()
+    expect(settings.value?.mode).toBe('AUTOMATIC')
+
+    enabled.value = false
+    await flushPromises()
+    expect(settings.value).toBeNull()
+    receiveDataChange('study')
+    await flushPromises()
+    expect(hintApi.settings).toHaveBeenCalledOnce()
+    enabled.value = true
+    await flushPromises()
+    expect(settings.value).toBeNull()
+    fresh.resolve(hintSettings({ mode: 'OFF' }))
+    await flushPromises()
+    expect(settings.value).toBeNull()
+    receiveDataChange('study')
+    await flushPromises()
+    expect(settings.value?.mode).toBe('AUTOMATIC')
   })
 
   it('tells other tabs about a saved mode, and reads the settings again when one of them does', async () => {

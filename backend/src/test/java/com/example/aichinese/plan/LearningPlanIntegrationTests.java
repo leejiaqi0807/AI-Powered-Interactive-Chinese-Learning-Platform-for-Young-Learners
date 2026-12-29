@@ -1402,6 +1402,11 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
             assertThat(api.read(membership, token).path("plannedClassIds").valueStream().map(JsonNode::asLong))
                     .contains(joinedClass);
 
+            String other = api.registerStudent(uniqueEmail("plan-classes-other"));
+            mockMvc.perform(api.authGet(PLAN, other))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data").doesNotExist());
+            mockMvc.perform(api.authGet(PLAN, adminToken)).andExpect(status().isForbidden());
+
             JsonNode classStep = stepFor(plan, joinedClass);
             assertThat(classStep.path("status").asString()).isEqualTo("IN_MY_CLASSES");
             assertThat(classStep.path("joined").asBoolean()).isTrue();

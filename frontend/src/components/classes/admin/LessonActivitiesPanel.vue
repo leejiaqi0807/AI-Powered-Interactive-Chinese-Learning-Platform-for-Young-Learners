@@ -50,6 +50,7 @@
       :type="drawer.type"
       :activity="drawer.activity"
       :busy="busy"
+      :read-only="!editor.editable"
       :error="drawerError"
       @close="closeDrawer"
       @save="save"
@@ -73,7 +74,7 @@ import { ACTIVITY_ICONS } from '@/utils/classes'
 import { activityContent } from '@/utils/lessonEditor'
 import { retryableSubmission } from '@/utils/retryableSubmission'
 
-import { LessonOvertakenError, sendLessonChange, trackDrawerChanges } from './lessonChanges'
+import { LessonOvertakenError, lessonRemoved, sendLessonChange, trackDrawerChanges } from './lessonChanges'
 import LessonActivityDrawer from './LessonActivityDrawer.vue'
 import { useLessonPanelGuard } from './useLessonPanelGuard'
 
@@ -84,6 +85,7 @@ import { useLessonPanelGuard } from './useLessonPanelGuard'
  */
 const props = defineProps<{ editor: LessonEditor }>()
 const emit = defineEmits<{
+  removed: []
   updated: [editor: LessonEditor]
   notice: [message: string]
   /** A save starts (true) or ends (false); the editor's tabs wait for it. */
@@ -171,6 +173,7 @@ async function save(payload: ActivityPayload): Promise<void> {
     drawer.value = null
   } catch (reason) {
     if (!isCurrent()) return
+    if (lessonRemoved(reason)) emit('removed')
     // The drawer keeps the edits. The page behind it already has what it opens with next time.
     if (reason instanceof LessonOvertakenError) emit('updated', reason.latest)
     if (isWriteOutcomeUnknown(reason)) changes.unconfirmed.add(submitted)

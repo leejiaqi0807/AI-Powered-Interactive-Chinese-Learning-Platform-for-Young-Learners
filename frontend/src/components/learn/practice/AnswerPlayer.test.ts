@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { aiHelperApi as aiApi } from '@/api/ai'
 import { setAccessToken } from '@/api/http'
 import type { hintApi as learnHintApi, practiceApi } from '@/api/learn'
+import { receiveDataChange } from '@/composables/dataChanges'
 import { stubSpeech } from '@/test/fakeSpeech'
 import { acceptReport, apiStatusError, buttonElsewhere, buttonNamed, deferred, mountPlayer } from '@/test/helpers'
 import { answerCheck, flashcardSet, hintSettings, hintStep, practiceItem, practiceResult } from '@/test/learnFixtures'
@@ -933,6 +934,32 @@ describe('AnswerPlayer', () => {
       expect(wrapper.get('[data-testid="hint-failed"]').text()).toBe('There are no hints left in this set.')
       expect(wrapper.find('[data-testid="hint-offer"]').exists()).toBe(false)
       expect(api.hint).toHaveBeenCalledTimes(1)
+    })
+
+    it('preserves the selection when a hint arrives after another tab turned hints off', async () => {
+      const { wrapper, late } = await startWithPendingHint(2)
+      const cup = wrapper.get<HTMLButtonElement>('[data-testid="option-3"]')
+      await cup.trigger('click')
+      hintApi.settings.mockResolvedValue(hintSettings({ mode: 'OFF' }))
+      receiveDataChange('study')
+      await flushPromises()
+      late.resolve(hintStep())
+      await flushPromises()
+
+      expect(wrapper.find('[data-testid="hint-card"]').exists()).toBe(false)
+      expect(cup.element.disabled).toBe(false)
+      expect(cup.attributes('aria-pressed')).toBe('true')
+      // The accepted request still counts on the server.
+      expect(wrapper.get('[data-testid="answer-guess"]').attributes('disabled')).toBeUndefined()
+      expect(wrapper.get('[data-testid="answer-sure"]').attributes('disabled')).toBeDefined()
+
+      hintApi.settings.mockResolvedValue(hintSettings({ mode: 'ON_REQUEST', perSet: 2 }))
+      receiveDataChange('study')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="hint-card"]').text()).toContain('It isn’t answer 4: Cup.')
+      expect(cup.element.disabled).toBe(true)
+      expect(cup.attributes('aria-pressed')).toBe('false')
+      expect(api.hint).toHaveBeenCalledOnce()
     })
 
     it('keeps a hint that arrives after its question was left off the next question', async () => {

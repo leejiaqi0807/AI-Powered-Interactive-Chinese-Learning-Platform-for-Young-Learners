@@ -40,10 +40,11 @@
         :message="defaultSet ? undefined : t('practice.noSetsHint')"
         :data-testid="hasSetLink ? 'unavailable-set' : undefined"
       >
-        <template v-if="defaultSet" #actions>
-          <RouterLink class="btn btn-primary btn-wrap" :to="practiceSetRoute(type, defaultSet.id)">
+        <template #actions>
+          <RouterLink v-if="defaultSet" class="btn btn-primary btn-wrap" :to="practiceSetRoute(type, defaultSet.id)">
             {{ t('practice.openAlternativeSet', { title: defaultSet.title }) }}
           </RouterLink>
+          <PracticeSuggestion v-else from="empty" :after="type" class="btn btn-primary btn-wrap" />
         </template>
       </StatePanel>
 
@@ -71,7 +72,7 @@
           v-bind="receipt"
           :set="{ ...detail.data.value, done: detail.data.value.done || selected.done }"
           :busy="restarting"
-          :available="!!listed && !removedAfterCompletion"
+          :available="!!listed"
           @again="practiseAgain"
         />
         <!-- A set read again gets a new player: a run never goes on over a set replaced under it. -->
@@ -126,6 +127,7 @@ import AnswerPlayer from './AnswerPlayer.vue'
 import FlashcardsPlayer from './FlashcardsPlayer.vue'
 import MatchingPlayer from './MatchingPlayer.vue'
 import PracticeSetList from './PracticeSetList.vue'
+import PracticeSuggestion from './PracticeSuggestion.vue'
 import type { PracticeCompletion } from './practiceTypes'
 import SetDoneCard from './SetDoneCard.vue'
 import TracingPlayer from './TracingPlayer.vue'
@@ -209,17 +211,15 @@ const receipt = computed<PracticeCompletion | null>(() => {
   const latest = setList.value
   if (latest === catalogue) return saved
 
-  // PracticeSetDirectory.nextSet uses this same order. Another tab may have finished the
-  // suggestion. Wrap only to unfinished sets, then offer the immediate successor if any.
+  // Follow PracticeSetDirectory.nextSet. If this set was withdrawn, the original suggestion
+  // marks where to start looking. Another tab may already have finished that set too.
   const index = latest.findIndex((item) => item.id === selectedId.value)
-  const suggested = latest.find((item) => item.id === saved.result.nextSet?.id)
+  const successor = index < 0 ? latest.findIndex((item) => item.id === saved.result.nextSet?.id) : index + 1
   const nextSet =
-    index < 0
-      ? (suggested ?? latest.find((item) => !item.done) ?? null)
-      : (latest.find((item, i) => i > index && !item.done) ??
-        latest.find((item, i) => i < index && !item.done) ??
-        latest[index + 1] ??
-        null)
+    latest.find((item, i) => i >= successor && !item.done) ??
+    latest.find((item, i) => i !== index && !item.done) ??
+    latest[successor] ??
+    null
   return { ...saved, result: { ...saved.result, nextSet } }
 })
 const removedAfterCompletion = computed(() => !!completion.value && detail.errorStatus.value === 404)
@@ -281,6 +281,8 @@ async function practiseAgain(): Promise<void> {
   await detail.reload()
   if (completion.value !== previous) return
   if (removedAfterCompletion.value) {
+    // The 404 invalidates this listing even if the refresh fails. A later catalogue can restore replay.
+    sets.replace(setList.value.filter((item) => item.id !== selectedId.value))
     void sets.reload()
     return
   }

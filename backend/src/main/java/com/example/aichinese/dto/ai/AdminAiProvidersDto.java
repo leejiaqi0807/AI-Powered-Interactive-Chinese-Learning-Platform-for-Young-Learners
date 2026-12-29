@@ -9,6 +9,7 @@ import java.util.List;
 
 import com.example.aichinese.entity.enums.AiFeature;
 import com.example.aichinese.entity.enums.AiFeatureSource;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -21,8 +22,12 @@ public final class AdminAiProvidersDto {
     private AdminAiProvidersDto() {
     }
 
-    /** Every feature once, in {@link AiFeature} order, with the master switch and the server's defaults. */
-    public record Response(boolean masterSwitchOn, ServerDefaults serverDefaults, List<Feature> features) {
+    /**
+     * Every feature once, in {@link AiFeature} order. Only a bulk copy includes the number of recipients
+     * actually changed in this transaction, including zero when all changes were already present or skipped.
+     */
+    public record Response(boolean masterSwitchOn, ServerDefaults serverDefaults, List<Feature> features,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Integer copiedFeatureCount) {
     }
 
     public record ServerDefaults(TextDefaults text, Configured speech, Configured video) {

@@ -651,12 +651,10 @@ public class SupportService {
         return requester == null ? request.getRequesterEmail() : requester.getEmail();
     }
 
-    /**
-     * The visitor form has no subject: the first line of the message, shortened, stands in for it. It always has text,
-     * because {@code VisitorSupportRequest} strips the message and refuses a blank one.
-     */
+    /** A valid visitor message can start with a line of invisible glyph selectors. */
     private static String subjectFrom(String message) {
-        return TextUtils.truncateWithEllipsis(message.lines().findFirst().orElseThrow(), VISITOR_SUBJECT_LENGTH);
+        String firstLine = message.lines().filter(TextUtils::hasVisibleText).findFirst().orElseThrow();
+        return TextUtils.truncateWithEllipsis(firstLine, VISITOR_SUBJECT_LENGTH);
     }
 
     private static AuditTarget target(SupportRequest request) {

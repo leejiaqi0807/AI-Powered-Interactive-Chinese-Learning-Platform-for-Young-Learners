@@ -22,6 +22,7 @@
         :class-id="classId"
       />
       <template v-else-if="play">
+        <DataNotice :error="loadError" @retry="refreshActivity" />
         <DataNotice :error="actionError" :on-retry="saveUnconfirmed ? complete : undefined" />
         <ClassFlashcards
           v-if="play.type === 'FLASHCARDS'"
@@ -135,17 +136,17 @@ import StatePanel from '@/components/common/StatePanel.vue'
 import FocusFooter from '@/components/layout/FocusFooter.vue'
 import FocusTopBar from '@/components/layout/FocusTopBar.vue'
 import CjkText from '@/components/learning/CjkText.vue'
-import { notifyDataChanged } from '@/composables/dataChanges'
+import { notifyDataChanged, onDataChange } from '@/composables/dataChanges'
 import { useClassJoinRedirect } from '@/composables/useClassJoinRedirect'
 import { queueClassNoticeOnPlainClick } from '@/composables/useClassNotice'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { useRecordById, useRequestFailure } from '@/composables/useResource'
+import { useDeferredReload, useRecordById, useRequestFailure } from '@/composables/useResource'
 import { usePageNavigation, usePageRedirect } from '@/composables/usePageNavigation'
 import { classPlayerMessages } from '@/plugins/classPlayerMessages'
 import { classesMessages } from '@/plugins/classesMessages'
-import { CLASS_ACTIVITY_TYPES, type ActivityOutcome } from '@/types/classes'
+import { CLASS_ACTIVITY_TYPES, type ActivityOutcome, type ActivityPlay } from '@/types/classes'
 import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
-import { activityOutdated, classActivityRoute, classLessonRoute } from '@/utils/classes'
+import { activityOutdated, classActivityRoute, classLessonRoute, lessonAccessRefused } from '@/utils/classes'
 import { focusStayedOrDropped, restoreFocusIfDropped } from '@/utils/focus'
 import { formatList, ratioPercent } from '@/utils/format'
 import { parseRecordId } from '@/utils/recordId'
@@ -157,7 +158,7 @@ const { t, locale } = useLocalMessages({
   classes: classesMessages,
 })
 const route = useRoute()
-const { toast, openPage } = usePageNavigation()
+const { toast, showToast, openPage } = usePageNavigation()
 const matchingError = ref<string | null>(null)
 const { failure, error: saveError } = useRequestFailure((reason) =>
   isWriteOutcomeUnknown(reason)
@@ -186,7 +187,13 @@ const activity = computed(() =>
     ? { type: activityType.value, id: activityId.value }
     : null,
 )
-const resource = useRecordById(activity, ({ type, id }) => studentClassesApi.activity(type, id))
+const resource = useRecordById(activity, async ({ type, id }): Promise<ActivityPlay> => {
+  const latest = await studentClassesApi.activity(type, id)
+  if (latest.id !== id || latest.type !== type) throw new Error('The activity response did not match the request.')
+  // The server shuffles the matching board on every read. Keep the learner's existing board and selections.
+  const current = play.value
+  return current && current.revision === latest.revision ? { ...latest, meanings: current.meanings } : latest
+})
 const play = resource.data
 const classId = computed(() => play.value?.classId ?? routeClassId.value)
 const lessonId = computed(() => play.value?.lessonId ?? routeLessonId.value)
@@ -231,6 +238,22 @@ function resetRun(): void {
   failure.value = null
 }
 watch(activity, resetRun)
+// Refresh the next step and access after work in another tab. Let this run's write finish first.
+const refreshActivity = useDeferredReload(resource, saving)
+onDataChange(['study', 'resume'], () => {
+  if (activity.value && !stale.value && session === getAuthSessionVersion()) refreshActivity()
+})
+watch(resource.errorStatus, (status) => {
+  if (lessonAccessRefused(status)) {
+    play.value = null
+    resetRun()
+  }
+})
+watch(play, (latest, previous) => {
+  if (!latest || !previous || latest.revision === previous.revision) return
+  resetRun()
+  showToast({ text: t('classPlayer.activity.updated'), tone: 'info' })
+})
 
 function reloadActivity(): void {
   resetRun()

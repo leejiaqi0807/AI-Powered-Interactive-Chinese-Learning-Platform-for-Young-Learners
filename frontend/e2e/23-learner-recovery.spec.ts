@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 
 import { useLocalSpeech } from './localSpeech'
-import { CLASSMATES_QUIZ, signInAmira } from './studentSupport'
+import { CLASSMATES_QUIZ, matchClassmates, signInAmira } from './studentSupport'
 import { CONNECTION_RESET, deliverTwice, expect, numberIn, resetNextRequest, requiredAttribute, test } from './support'
 
 const lesson = '/student/classes/1/lessons/1'
@@ -92,15 +92,7 @@ test('a lost matching result retries the same operation and permits a fresh boar
   await signInAmira(page, lesson)
   await page.locator('a[href*="/activities/matching/"]').first().click()
   const checks = await deliverTwice(page, '**/classes/activities/matching/*/check?*operationId=*')
-  for (const [question, answer] of [
-    ['你叫什么名字？', '我叫 Amira。'],
-    ['你是老师吗？', '不是，我是学生。'],
-    ['你是学生吗？', '是，我是大学生。'],
-    ['谢谢！', '不客气！'],
-  ]) {
-    await page.locator('.class-matching-chinese').filter({ hasText: question }).click()
-    await page.locator('.class-matching-meaning').filter({ hasText: answer }).click()
-  }
+  await matchClassmates(page)
   await page.getByTestId('matching-check-again').click()
   await expect(page.getByTestId('activity-done')).toBeVisible()
   expect(checks).toHaveLength(2)

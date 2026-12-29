@@ -163,10 +163,11 @@ export const adminAiApi = {
   report(id: number) {
     return apiGet<AdminAiResponseReportResponse>(`/admin/ai/reports/${id}`)
   },
-  reviewReport(id: number, decision: 'RESOLVED' | 'DISMISSED', reviewerNote: string) {
+  reviewReport(id: number, decision: 'RESOLVED' | 'DISMISSED', reviewerNote: string, expectedUpdatedAt: string) {
     return apiPost<AdminAiResponseReportResponse>(`/admin/ai/reports/${id}/review`, {
       status: decision,
       reviewerNote,
+      expectedUpdatedAt,
     })
   },
   usageSummary() {

@@ -108,6 +108,15 @@ public class AiGateway {
         }
     }
 
+    /**
+     * Some valid provider replies mean the task failed (for example, a photo needs retaking). The feature
+     * supplies a fixed, content-free message for that outcome, or null for success. Check it after screening
+     * and before writing the single usage row, so the learner and the admin see the same result.
+     */
+    interface FeatureOutcome {
+        String failureMessage();
+    }
+
     /** Provider failures are returned; quota exhaustion (429) and an ended account/session (401) are rejected. */
     public <T> AiExecutionResult<T> execute(AiCall<T> call) {
         AiRoute route = availabilityService.resolve(AiFeature.of(call.feature(), call.image() != null));
@@ -172,6 +181,10 @@ public class AiGateway {
                 : safetyGuard.blocksAiReply(sanitizedReply);
         if (blocked) {
             return failed(usage, result.tokenCount(), BLOCKED_OUTPUT_MESSAGE, BLOCKED_OUTPUT_LOG);
+        }
+        if (answer instanceof FeatureOutcome outcome && outcome.failureMessage() != null) {
+            String failure = outcome.failureMessage();
+            return failed(usage, result.tokenCount(), failure, failure);
         }
 
         logUsage(usage.entry(AiRequestStatus.SUCCESS, result.tokenCount(), sanitizedReply, null));

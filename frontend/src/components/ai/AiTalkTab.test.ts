@@ -143,6 +143,45 @@ describe('AiTalkTab (Talk with Xiaomei)', () => {
     expect(wrapper.emitted('used')).toHaveLength(1)
   })
 
+  it('offers Support for a missing live reply and reports only completed Xiaomei text after hanging up', async () => {
+    api.xiaomeiLiveCall.mockResolvedValue(null)
+    api.report.mockImplementation(acceptReport)
+    const wrapper = await mountLiveCall()
+    const embed = wrapper.get('tavus-embed').element
+    embed.dispatchEvent(new CustomEvent('tavus:conversation-started'))
+    for (const properties of [
+      { role: 'replica', speech: 'preview only', final: false },
+      { role: 'unknown', speech: 'unknown speaker' },
+    ]) {
+      embed.dispatchEvent(
+        new CustomEvent('tavus:protocol-message', {
+          detail: { event_type: 'conversation.utterance', properties },
+        }),
+      )
+    }
+    await speakInCall(wrapper, 'user', '你好。')
+    await speakInCall(wrapper, 'replica', '我很好。')
+    await speakInCall(wrapper, 'replica', '你呢？')
+    const flag = '[data-testid="ai-transcript-report"]'
+    expect(wrapper.findAll(flag)).toHaveLength(1)
+    expect(wrapper.get<HTMLButtonElement>(flag).element.disabled).toBe(true)
+    await buttonNamed(wrapper, 'Hang up').trigger('click')
+    expect(wrapper.get('a[href="/student/support"]').text()).toContain('Support')
+    expect(wrapper.get('a[href="/student/support"]').attributes('target')).toBe('_blank')
+    await wrapper.get(flag).trigger('click')
+    await wrapper.get('[data-testid="ai-report-form"]').trigger('submit')
+    await flushPromises()
+    expect(api.report.mock.lastCall?.[0]).toEqual({
+      featureKey: 'XIAOMEI_CONVERSATION',
+      reasonCategory: 'INCORRECT_CONTENT',
+      promptSnapshot: `小美: ${OPENER}\nYou: 你好。`,
+      aiResponseSnapshot: '我很好。',
+    })
+    expect(wrapper.findAll(flag)).toHaveLength(0)
+    expect(wrapper.get('.ai-transcript .ai-reported').text()).toBe('Reported')
+    expect(wrapper.get('.ai-talk-tools').text()).toContain('Report')
+  })
+
   it('leads to the notes without asking for a summary once the text replies it needs are blocked', async () => {
     api.xiaomeiReply.mockResolvedValue(replyWith('很好！'))
     const wrapper = mountTalk()

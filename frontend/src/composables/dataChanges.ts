@@ -9,6 +9,9 @@ import { safeSetItem, storageKeys } from '@/utils/storage'
 
 const version = ref(0)
 const shared = {
+  profile: ref(0),
+  confirmation: ref(0),
+  preferences: ref(0),
   progress: ref(0),
   answers: ref(0),
   study: ref(0),

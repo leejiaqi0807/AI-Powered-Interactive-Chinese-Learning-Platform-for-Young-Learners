@@ -255,9 +255,9 @@ watch([answer, () => props.question, () => props.locked], ([value, nextQuestion]
 
 // A hint that rules out the chosen answer, or a placed tile, takes it back: what it greys out is never the answer sent.
 watch(
-  () => props.ruledOut,
+  () => (props.locked || props.check ? null : props.ruledOut),
   (ruledOut) => {
-    if (props.locked || props.check) return
+    if (!ruledOut) return
     if (props.question.answerKind === 'CHOICE') {
       if (answer.value !== null && ruledOut.includes(answer.value)) answer.value = null
       return

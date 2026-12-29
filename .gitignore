@@ -9,6 +9,8 @@
 /frontend/test-results/
 /frontend/playwright-report/
 /frontend/coverage/
+/audit/current/
+/audit/results/
 /audit/verification/
 /.idea/
 *.baiduyun.uploading.cfg

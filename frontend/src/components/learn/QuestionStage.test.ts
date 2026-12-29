@@ -90,6 +90,16 @@ describe('QuestionStage', () => {
     expect(wrapper.get('[data-testid="tile-3"]').classes()).toContain('is-ruled-out')
   })
 
+  it('applies a restored hint to an answer only after a failed check unlocks editing', async () => {
+    const wrapper = mountStage(choice, 'teacher')
+    await wrapper.setProps({ locked: true })
+    await wrapper.setProps({ ruledOut: ['teacher'] })
+    expect(wrapper.props('modelValue')).toBe('teacher')
+    await wrapper.setProps({ locked: false })
+    expect(wrapper.props('modelValue')).toBeNull()
+    expect(wrapper.get('[data-testid="option-1"]').attributes('disabled')).toBeDefined()
+  })
+
   it('marks only a Chinese tile as Chinese: a name, an English word or pinyin keeps the page’s language', async () => {
     const wrapper = mountStage(sentence, null)
     await wrapper.get('[data-testid="tile-2"]').trigger('click')

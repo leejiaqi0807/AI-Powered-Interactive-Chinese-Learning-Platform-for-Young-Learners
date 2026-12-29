@@ -1,8 +1,9 @@
 import type { Page } from '@playwright/test'
 
+import type { EmailChangeResponse } from '../src/types/ops'
 import { E2E_ACCOUNTS, NEW_STUDENT_PASSWORD } from './accounts'
 import { fixtureSql, userId } from './localDatabase'
-import { inbox, localLink, mailbox, nextLink, nextMail, startMailbox } from './localMailbox'
+import { inbox, localLink, mailbox, nextLink, nextMail, startMailbox, whileMailboxOffline } from './localMailbox'
 import {
   CONNECTION_RESET,
   expect,
@@ -11,6 +12,7 @@ import {
   numberIn,
   postponeSetup,
   registerStudent,
+  resetNextRequest,
   resultOf,
   saveLanguage,
   signIn,
@@ -317,8 +319,7 @@ test('all six visitor topics reach the right queue and replies use the requester
     const reply = 'Follow these steps for ' + reference + '.'
     await input.fill(reply)
     if (!index) {
-      mailbox.close()
-      try {
+      await whileMailboxOffline(async () => {
         await answer.click()
         await expect(detail).toContainText('Email delivery could not be confirmed.')
         await expect(detail.getByRole('button', { name: 'Publish in Support' })).toHaveCount(0)
@@ -327,9 +328,7 @@ test('all six visitor topics reach the right queue and replies use the requester
         await detail.getByRole('button', { name: 'Use this reply again' }).click()
         await expect(input).toHaveValue(reply)
         expect(inbox.some((item) => item.to === visitor)).toBe(false)
-      } finally {
-        await startMailbox()
-      }
+      })
     }
     await answer.click()
     const body = await nextMail(visitor)
@@ -624,21 +623,44 @@ test('a stale change form cannot retire a newer email link, and a reviewed repla
     .click()
   const second = otherDevice.page
   await signIn(second, learner, '/student/account')
-  await second.getByTestId('account-change-email').click()
+  const staleTab = await page.context().newPage()
+  await staleTab.goto('/student/account')
   const desired = 'reviewed.' + learner.email
-  await second.locator('#account-new-email').fill(desired)
-  await second.locator('#account-email-password').fill(learner.password)
-
   const first = 'first.' + learner.email
-  await page.getByTestId('account-change-email').click()
-  await page.locator('#account-new-email').fill(first)
-  await page.locator('#account-email-password').fill(learner.password)
+  for (const tab of [second, staleTab, page]) {
+    await tab.getByTestId('account-change-email').click()
+    await tab.locator('#account-new-email').fill(tab === page ? first : desired)
+    await tab.locator('#account-email-password').fill(learner.password)
+  }
+  const change = '**/users/me/email-change'
+  const issued = page.waitForResponse(change)
   await page.getByTestId('account-email-send').click()
+  const { pendingChangeId } = await resultOf<EmailChangeResponse>(issued)
   const initial = await nextLink(first, 'confirm-email')
   await expect(page.getByTestId('account-email-pending')).toContainText(first)
+
+  // An interrupted request must reconcile the competing link before a retry, even without a 409.
+  expectedConsoleErrors.push(CONNECTION_RESET)
+  await resetNextRequest(staleTab, change)
+  const retry = staleTab.getByTestId('account-email-send')
+  await retry.click()
+  await expect(staleTab.locator('#account-email-error')).toHaveText(
+    `We couldn’t confirm the request. Check ${desired} for a link before sending another request. Waiting for confirmation: ${first}`,
+  )
+  await expect(staleTab.locator('#account-new-email')).toHaveValue(desired)
+  await expect(staleTab.getByTestId('account-email-pending')).toContainText(first)
+  // Observe the retried version without issuing another link or using another rate-limit slot.
+  const retriedChange = /\/users\/me\/email-change(?:\?|$)/
+  await resetNextRequest(staleTab, retriedChange)
+  const attempted = staleTab.waitForRequest(retriedChange)
+  await retry.click()
+  expect(new URL((await attempted).url()).searchParams.get('expectedChangeId')).toBe(String(pendingChangeId))
+  await expect(retry).toBeEnabled()
+  await staleTab.close()
+
   otherDevice.expectedConsoleErrors.push(failedWith(409))
   const send = second.getByTestId('account-email-send')
-  const conflict = second.waitForResponse('**/users/me/email-change')
+  const conflict = second.waitForResponse(change)
   await send.click()
   expect((await conflict).status()).toBe(409)
   await expect(second.locator('#account-email-error')).toContainText(first)

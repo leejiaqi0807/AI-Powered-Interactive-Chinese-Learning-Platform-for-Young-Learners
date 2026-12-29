@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 
 import type { AiResponseReportReason } from '../src/types/api'
+import type { SupportRequestDetail } from '../src/types/ops'
 import { E2E_ACCOUNTS, type E2eAccount } from './accounts'
 import { fixtureSql, userId } from './localDatabase'
 import {
@@ -67,18 +68,25 @@ for (const [role, targets] of [
 
 // Dual-role users exist in the data model but there is no public role-grant endpoint. This fixture is
 // limited to a newly registered disposable user and the loopback Playwright database.
+async function asDualRole(page: Page, learner: E2eAccount, run: (id: number) => Promise<void>) {
+  await signOut(page, learner)
+  const id = userId(learner.email)
+  fixtureSql(`INSERT INTO user_roles (user_id, role_id) SELECT ${id}, id FROM roles WHERE name='ADMIN'`)
+  try {
+    await run(id)
+    await signOut(page, learner)
+  } finally {
+    fixtureSql(`DELETE ur FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=${id} AND r.name='ADMIN'`)
+  }
+}
+
 test('an account with both roles can reach either workspace from Account without signing out', async ({ page }) => {
   const account = await registerStudent(page, 'Workspace Learner', 'workspaces')
-  const { email } = account
   await page.goto('/student/account')
   const link = page.getByTestId('account-switch-workspace')
   await expect(page.getByTestId('account-delete')).toBeVisible()
   await expect(link).toHaveCount(0)
-  await signOut(page, account)
-  try {
-    fixtureSql(
-      `INSERT INTO user_roles (user_id,role_id) SELECT u.id,r.id FROM users u CROSS JOIN roles r WHERE u.email='${email}' AND r.name='ADMIN';`,
-    )
+  await asDualRole(page, account, async () => {
     await signIn(page, account)
     await expect(page).toHaveURL(/\/admin\/dashboard$/)
     for (const [from, to, label] of [
@@ -102,12 +110,7 @@ test('an account with both roles can reach either workspace from Account without
       await page.reload()
       await expect(page.getByTestId('sidebar-role')).toHaveText(label)
     }
-    await signOut(page, account)
-  } finally {
-    fixtureSql(
-      `DELETE ur FROM user_roles ur JOIN users u ON u.id=ur.user_id JOIN roles r ON r.id=ur.role_id WHERE u.email='${email}' AND r.name='ADMIN';`,
-    )
-  }
+  })
 })
 
 test('a missing lesson download after joining can be reopened without enrolling twice', async ({
@@ -271,14 +274,14 @@ test('an expired reply window preserves the refused draft, then a staff reopen g
   await expect(thread).toHaveCount(2)
   const draft = 'What if I change computers?'
   await page.locator('#ticket-body').fill(draft)
-  // Move only this reply window into the past while the learner still has the original conversation open.
-  const deadline = fixtureSql(
-    'UPDATE support_requests SET last_support_reply_at=last_support_reply_at - INTERVAL 8 DAY, ' +
-      "closes_at=closes_at - INTERVAL 8 DAY WHERE request_status='ANSWERED' AND request_number=" +
-      number +
-      '; SELECT closes_at' +
-      row,
-  ).trim()
+  // Advance only this reply deadline, preserving the version still open in the browser.
+  const expire = () =>
+    fixtureSql(
+      `UPDATE support_requests SET last_support_reply_at=last_support_reply_at - INTERVAL 8 DAY,
+        closes_at=closes_at - INTERVAL 8 DAY WHERE request_status='ANSWERED' AND request_number=${number};
+        SELECT closes_at${row}`,
+    ).trim()
+  const deadline = expire()
   expect(deadline).toMatch(/^\d{4}-\d\d-\d\d /)
   expectedConsoleErrors.push(failedWith(409))
   const refused = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/support/' + number + '/replies'))
@@ -300,10 +303,29 @@ test('an expired reply window preserves the refused draft, then a staff reopen g
     .click()
   await expect(detail).toContainText(subject)
   expect(fixtureSql('SELECT request_status, closed_by, solved_at' + row).trim()).toEqual('SOLVED\tAUTO\t' + deadline)
+  const refreshed = page.waitForResponse('**/admin/support?*')
   await detail.getByTestId('admin-support-reopen').click()
   await expect(detail.getByTestId('admin-support-solve')).toBeVisible()
+  expect((await refreshed).status()).toBe(200)
   expect(status()).toEqual('ANSWERED')
   expect(fixtureSql('SELECT closes_at > last_support_reply_at + INTERVAL 7 DAY' + row).trim()).toEqual('1')
+
+  // A successful solve response can report an automatic closure instead of the admin's decision.
+  const reply = detail.getByTestId('admin-support-reply')
+  const unsent = 'You can continue the lesson on another computer.'
+  await reply.fill(unsent)
+  const secondDeadline = expire()
+  const solved = page.waitForResponse('**/admin/support/*/solve?*')
+  await detail.getByTestId('admin-support-solve').click()
+  expect((await resultOf<SupportRequestDetail>(solved)).request).toMatchObject({ status: 'SOLVED', closedBy: 'AUTO' })
+  expect(fixtureSql('SELECT solved_at' + row).trim()).toBe(secondDeadline)
+  await expect(detail).toContainText('Closed by itself on')
+  await expect(page.getByTestId('toast').getByRole('button', { name: 'Undo' })).toHaveCount(0)
+  await expect(detail.locator('#admin-support-draft')).toHaveValue(unsent)
+  await expect(detail.locator('#admin-support-draft')).toHaveAttribute('readonly', '')
+  await detail.getByTestId('admin-support-reopen').click()
+  await expect(reply).toHaveValue(unsent)
+  await reply.clear()
   await signOut(page, admin)
   await signIn(page, account, path)
   await expect(page.locator('#ticket-body')).toHaveValue('')
@@ -432,26 +454,13 @@ test('classmates using the same computer keep score and support bookmarks separa
   await expect(page.locator('.quiz-review-item')).toHaveCount(1)
 })
 
-async function asDualRole(page: Page, run: (learner: E2eAccount, id: number) => Promise<void>) {
-  const learner = await registerStudent(page, 'Support Workspaces', 'support-workspaces')
-  await postponeSetup(page)
-  await signOut(page, learner)
-  const id = userId(learner.email)
-  // As in the workspace switch test, only the new disposable account has this extra role.
-  fixtureSql(`INSERT INTO user_roles (user_id, role_id) SELECT ${id}, id FROM roles WHERE name='ADMIN'`)
-  try {
-    await run(learner, id)
-    await signOut(page, learner)
-  } finally {
-    fixtureSql(`DELETE ur FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=${id} AND r.name='ADMIN'`)
-  }
-}
-
 test('a dual-role requester keeps the learner reply but no finished admin task in the shared inbox', async ({
   page,
   otherDevice,
 }) => {
-  await asDualRole(page, async (learner, id) => {
+  const learner = await registerStudent(page, 'Support Workspaces', 'support-workspaces')
+  await postponeSetup(page)
+  await asDualRole(page, learner, async (id) => {
     await signIn(page, learner, '/student/support')
     const subject = 'Which keyboard can I use?'
     await page.locator('#ticket-subject').fill(subject)
@@ -511,7 +520,9 @@ test('a dual-role reporter keeps the review decision after the task leaves the a
   page,
   otherDevice,
 }) => {
-  await asDualRole(page, async (learner, id) => {
+  const learner = await registerStudent(page, 'Report Workspaces', 'report-workspaces')
+  await postponeSetup(page)
+  await asDualRole(page, learner, async (id) => {
     await signIn(page, learner, '/student/account')
     const note = 'Please add a tone example to this hint.'
     await sendHintReport(page, note)

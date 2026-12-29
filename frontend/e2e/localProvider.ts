@@ -9,7 +9,6 @@ const failedQuestion = 'Please explain the first tone.'
 const answer = '早上好 means good morning.'
 const requests: string[] = []
 const cancelledQuestion = 'Is this answer still wanted?'
-const lateAnswer = Promise.withResolvers<void>()
 export const cafeOrders = ['红茶', '绿茶', '奶茶', '白茶', '花茶', '凉茶']
 export const planSummary = 'You want to ask for directions and order a drink on your next trip.'
 export const firstMilestone = 'Start by ordering tea and asking the price in Mandarin.'
@@ -18,7 +17,7 @@ export const model = {
   failProbe: false,
   omitReplyField: null as 'pinyin' | 'translation' | null,
   requests,
-  lateAnswer,
+  lateAnswer: Promise.withResolvers<void>(),
   slowQuestion,
   failedQuestion,
   cancelledQuestion,
@@ -52,7 +51,7 @@ const provider = createServer((req, res) => {
     }
     // The cancellation test releases this answer after the server records that the learner left.
     if (body.includes(cancelledQuestion)) {
-      await lateAnswer.promise
+      await model.lateAnswer.promise
       if (res.destroyed) return
     }
     res.writeHead(200, { 'Content-Type': 'application/json' })
@@ -206,6 +205,11 @@ function completed(text: string): string {
 }
 
 export async function startProvider() {
+  // Playwright can run several spec files in the same worker. Each opens its own provider.
+  requests.length = 0
+  model.lateAnswer = Promise.withResolvers<void>()
+  model.failProbe = false
+  model.omitReplyField = null
   provider.listen(E2E_PROVIDER_PORT, '127.0.0.1')
   await once(provider, 'listening')
 }
@@ -213,4 +217,5 @@ export async function startProvider() {
 export function stopProvider() {
   provider.close()
   provider.closeAllConnections()
+  model.lateAnswer.resolve()
 }

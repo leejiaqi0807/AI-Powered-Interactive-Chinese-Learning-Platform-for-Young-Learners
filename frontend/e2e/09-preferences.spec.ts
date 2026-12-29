@@ -23,11 +23,19 @@ test('learner preferences persist, daily XP is shared with Practice and unit gui
   await expect(goal).toHaveAttribute('aria-pressed', 'true')
   await expect(hints.locator('[aria-pressed=true]')).toHaveText(next)
   // Windows high contrast replaces the page's own colours. The chosen option must still stand out by its fill.
-  await page.emulateMedia({ forcedColors: 'active' })
-  const fill = (option: Locator) =>
-    option.evaluate((node) => node.ownerDocument.defaultView!.getComputedStyle(node).backgroundColor)
-  expect(await fill(goal)).not.toBe(await fill(page.getByTestId('account-goal-20')))
-  await page.emulateMedia({ forcedColors: 'none' })
+  await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' })
+  const colours = (option: Locator) =>
+    option.evaluate(async (node) => {
+      for (const animation of node.getAnimations()) await animation.finished
+      const { color, backgroundColor } = node.ownerDocument.defaultView!.getComputedStyle(node)
+      return { color, backgroundColor }
+    })
+  const selected = await colours(goal)
+  expect(selected.backgroundColor).not.toBe((await colours(page.getByTestId('account-goal-20'))).backgroundColor)
+  const language = page.locator('.pill-switch button[aria-pressed=true]')
+  await language.hover()
+  expect(await colours(language)).toEqual(selected)
+  await page.emulateMedia({ forcedColors: 'none', reducedMotion: null })
   await page.goto('/student/practice/revision')
   await expect(page.getByTestId('daily-goal')).toContainText(/\/\s*10 XP/)
   await page.goto('/student/learn')

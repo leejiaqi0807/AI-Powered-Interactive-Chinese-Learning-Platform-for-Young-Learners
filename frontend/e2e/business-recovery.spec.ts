@@ -1,5 +1,5 @@
 import { E2E_ACCOUNTS } from './accounts'
-import { CONNECTION_RESET, expect, resetNextRequest, signIn, test } from './support'
+import { CONNECTION_RESET, expect, resetNextRequest, signIn, test, waitForApi } from './support'
 
 // Fail only the first download. The user resumes the same page with the original role and server data.
 const entries = [
@@ -40,9 +40,7 @@ for (const [role, entry, path, selector] of entries) {
     const retry = page.getByRole('button', { name: 'Try again', exact: true })
     await expect(retry).toBeVisible()
     await expect(content).toBeHidden()
-    const loaded = page.waitForResponse(
-      (response) => new URL(response.url()).pathname === endpoint && response.request().method() === 'GET',
-    )
+    const loaded = waitForApi(page, 'GET', '/' + path)
     await retry.click()
     expect((await loaded).status()).toBe(200)
     await expect(retry).toBeHidden()

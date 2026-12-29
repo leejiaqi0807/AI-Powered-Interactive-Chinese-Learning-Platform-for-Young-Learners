@@ -411,7 +411,35 @@ class LessonEditorServiceTests {
     void assemblerAllowsPublishingACompleteLesson() {
         Lesson draft = stubCompleteDraftLesson().draft();
 
-        assertThat(realAssembler.requireComplete(content.steps(draft)).checklist().missing()).isEmpty();
+        var parts = realAssembler.requireComplete(content.steps(draft));
+
+        assertThat(parts.checklist().missing()).isEmpty();
+        assertThat(parts.quiz().questionsLocked()).isFalse();
+        assertThat(parts.quiz().questions()).extracting(AdminClassResponses.Question::correctAnswerText)
+                .containsExactly("你", "好", "再", "见", "谢");
+    }
+
+    @Test
+    void firstPublicationRequiresFiveAnsweredAndReviewedQuestions() {
+        CompleteLesson complete = stubCompleteDraftLesson();
+        var steps = content.steps(complete.draft());
+        long quizId = complete.quiz().getId();
+        var questions = content.questions(quizId);
+
+        when(content.questions(quizId)).thenReturn(questions.subList(0, 4));
+        assertHttpErrorContaining(() -> realAssembler.requireComplete(steps), 400, "5-question quiz");
+
+        when(content.questions(quizId)).thenReturn(questions);
+        QuizQuestion last = questions.getLast();
+        last.setCorrectAnswerText(" ");
+        assertHttpErrorContaining(() -> realAssembler.requireComplete(steps), 400, "5-question quiz");
+
+        last.setCorrectAnswerText("谢");
+        last.setAiDraft(true);
+        assertHttpErrorContaining(() -> realAssembler.requireComplete(steps), 400, "AI-drafted quiz questions");
+
+        last.setAiDraft(false);
+        assertThat(realAssembler.requireComplete(steps).checklist().missing()).isEmpty();
     }
 
     @Test
@@ -426,6 +454,8 @@ class LessonEditorServiceTests {
 
         assertThat(published.status()).isEqualTo(ContentStatus.PUBLISHED);
         assertThat(published.checklist().missing()).isEmpty();
+        assertThat(published.quiz().questionsLocked()).isFalse();
+        assertThat(published.quiz().questions()).hasSize(5).noneMatch(AdminClassResponses.Question::aiDraft);
         assertThat(complete.flashcard().getContentStatus()).isEqualTo(ContentStatus.PUBLISHED);
         assertThat(complete.tracing().getContentStatus()).isEqualTo(ContentStatus.PUBLISHED);
         assertThat(complete.matching().getContentStatus()).isEqualTo(ContentStatus.PUBLISHED);
@@ -530,7 +560,13 @@ class LessonEditorServiceTests {
         when(content.activities(LESSON_ID)).thenReturn(List.of(flashcard, tracing, matching));
         Quiz quiz = quizFor(draft, 10L);
         when(content.quiz(LESSON_ID)).thenReturn(Optional.of(quiz));
-        when(revisionDiff.questionsLocked(quiz)).thenReturn(true);
+        when(revisionDiff.questionsLocked(quiz)).thenReturn(false);
+        when(content.questions(quiz.getId())).thenReturn(List.of(
+                fillBlank(quiz, 1, "___好 (hello)", "你"),
+                fillBlank(quiz, 2, "你___ (hello)", "好"),
+                fillBlank(quiz, 3, "___见 (goodbye)", "再"),
+                fillBlank(quiz, 4, "再___ (goodbye)", "见"),
+                fillBlank(quiz, 5, "谢___ (thanks)", "谢")));
 
         var validPhrase = new LessonResponses.KeyPhrase("你好", "nǐ hǎo", "hello");
         when(content.keyPhraseViews(LESSON_ID)).thenReturn(List.of(validPhrase));
@@ -538,6 +574,18 @@ class LessonEditorServiceTests {
         when(content.matchPairs(matching.getId())).thenReturn(List.of(validPhrase,
                 new LessonResponses.KeyPhrase("再见", "zàijiàn", "goodbye")));
         return new CompleteLesson(draft, flashcard, tracing, matching, quiz);
+    }
+
+    private static QuizQuestion fillBlank(Quiz quiz, int position, String prompt, String answer) {
+        QuizQuestion question = new QuizQuestion();
+        question.setQuiz(quiz);
+        question.setId(QUESTION_ID + position - 1);
+        question.setSortOrder(position);
+        question.setQuestionType(QuizQuestionType.FILL_BLANK);
+        question.setQuestionText(prompt);
+        question.setCorrectAnswerText(answer);
+        question.setPoints(1);
+        return question;
     }
 
     private Lesson stubPublishedLesson() {

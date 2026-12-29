@@ -94,7 +94,8 @@ export const aiVoiceMessages = {
     practiceOnly: 'Practice only',
     sparkbotScore: 'SparkBot score',
     reportScore: 'Report this score',
-    reportScoreAttached: 'What you checked and its score are attached to the report.',
+    reportScoreAttached:
+      'The report includes your target text, results and any linked lesson title. Recordings and photos are excluded.',
     recentChecks: 'Recent checks',
     checksLoading: 'Loading your checks…',
     checksLoadingHint: 'Your recent scores appear here.',
@@ -208,7 +209,8 @@ export const aiVoiceMessages = {
     practiceOnly: 'Latihan sahaja',
     sparkbotScore: 'Markah SparkBot',
     reportScore: 'Laporkan markah ini',
-    reportScoreAttached: 'Apa yang anda semak dan markahnya dilampirkan pada laporan.',
+    reportScoreAttached:
+      'Laporan ini menyertakan teks sasaran, keputusan penilaian dan tajuk pelajaran yang dipautkan, jika ada. Rakaman dan foto tidak disertakan.',
     recentChecks: 'Semakan terkini',
     checksLoading: 'Memuatkan semakan anda…',
     checksLoadingHint: 'Markah terkini anda dipaparkan di sini.',
@@ -315,7 +317,7 @@ export const aiVoiceMessages = {
     practiceOnly: '仅供练习',
     sparkbotScore: 'SparkBot 分数',
     reportScore: '举报这个分数',
-    reportScoreAttached: '你检查的内容和分数会附在举报中。',
+    reportScoreAttached: '举报会附带目标文字、评测结果和关联的课时标题（如有），不包含录音或照片。',
     recentChecks: '最近的检查',
     checksLoading: '正在加载你的检查…',
     checksLoadingHint: '你最近的分数会显示在这里。',

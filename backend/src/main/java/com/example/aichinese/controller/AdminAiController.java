@@ -194,8 +194,11 @@ public class AdminAiController {
             @RequestParam String from,
             @RequestParam(required = false) Long expectedRevision,
             @RequestBody Map<AiFeature, Long> targetRevisions) {
-        return ApiResponse.success("AI provider settings copied to the text features.", providerSettingsService
-                .applyToAll(currentUser, AiProviderSettingsService.feature(from), expectedRevision, targetRevisions));
+        var result = providerSettingsService.applyToAll(currentUser, AiProviderSettingsService.feature(from),
+                expectedRevision, targetRevisions);
+        return ApiResponse.success(Integer.valueOf(0).equals(result.copiedFeatureCount())
+                ? "No AI provider settings needed to be copied."
+                : "AI provider settings copied to the text features.", result);
     }
 
     /** "Test connection": a tiny prompt with the feature's saved settings, outside the learner quota and usage log. */

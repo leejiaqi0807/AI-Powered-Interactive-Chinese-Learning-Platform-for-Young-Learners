@@ -121,19 +121,32 @@ watch(form, () => {
   failure.value = null
 })
 
-/** A request with no response is confirmed only by a new link for the submitted address. */
-async function reconcileRequest(requestedEmail: string, sessionEnded: () => boolean): Promise<void> {
+/** Show the current link before a retry. Only a new link for the submitted address confirms a lost reply. */
+async function reconcileRequest(reason: unknown, requestedEmail: string, sessionEnded: () => boolean): Promise<void> {
   const latest = await accountOpsApi.settings().catch(() => null)
   if (sessionEnded()) return
   if (isUnmounted()) {
     if (latest?.pendingEmail) auth.setEmailChangePending(true)
     return
   }
+  const unknown = isWriteOutcomeUnknown(reason)
   const id = latest?.pendingChangeId
-  if (id && id !== props.pendingChangeId && latest.pendingEmail === requestedEmail) {
+  if (unknown && id && id !== props.pendingChangeId && latest.pendingEmail === requestedEmail) {
     emit('requested', { pendingEmail: requestedEmail, pendingChangeId: id })
-  } else {
-    failure.value = { message: () => t('account.emailRequestUnconfirmed', { email: requestedEmail }) }
+    return
+  }
+  if (latest) emit('refreshed', latest)
+  failure.value = {
+    message: () => {
+      const message = unknown
+        ? t('account.emailRequestUnconfirmed', { email: requestedEmail })
+        : resolveApiError(reason, t('account.emailError'))
+      if (!latest) return message
+      const current = latest.pendingEmail
+        ? t('account.emailPending', { email: latest.pendingEmail })
+        : t('account.noPendingEmailChange')
+      return message + ' ' + current
+    },
   }
 }
 
@@ -164,22 +177,8 @@ async function submit(): Promise<void> {
     else emit('requested', result)
   } catch (reason) {
     if (sessionEnded()) return
-    if (apiErrorStatus(reason) === 409) {
-      const latest = await accountOpsApi.settings().catch(() => null)
-      if (sessionEnded() || isUnmounted()) return
-      if (latest) emit('refreshed', latest)
-      failure.value = {
-        message: () => {
-          const conflict = resolveApiError(reason, t('account.emailError'))
-          if (!latest) return conflict
-          const current = latest.pendingEmail
-            ? t('account.emailPending', { email: latest.pendingEmail })
-            : t('account.noPendingEmailChange')
-          return conflict + ' ' + current
-        },
-      }
-    } else if (isWriteOutcomeUnknown(reason)) {
-      await reconcileRequest(requestedEmail, sessionEnded)
+    if (apiErrorStatus(reason) === 409 || isWriteOutcomeUnknown(reason)) {
+      await reconcileRequest(reason, requestedEmail, sessionEnded)
     } else if (!isUnmounted()) {
       failure.value = { message: () => resolveApiError(reason, t('account.emailError')), target: rejectedField(reason) }
     }

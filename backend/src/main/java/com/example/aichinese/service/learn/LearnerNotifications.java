@@ -187,7 +187,7 @@ public class LearnerNotifications {
                 type.referenceType() + ":" + setId);
     }
 
-    /** The set is archived, or a draft again because it went live by mistake: learners who have not read of it yet need not. */
+    /** A draft or archived set cannot be opened. Withdraw unread notices and keep reads as history without Undo. */
     public void practiceSetWithdrawn(PracticeType type, Long setId) {
         notificationService.withdrawUnread(type.referenceType(), setId);
     }

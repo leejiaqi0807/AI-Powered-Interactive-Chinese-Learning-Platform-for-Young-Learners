@@ -20,9 +20,7 @@
       :message="t('learn.nothingToReviewHint')"
     >
       <template #actions>
-        <RouterLink class="btn btn-primary" :to="{ name: 'student-practice', params: { type: 'flashcards' } }">
-          {{ t('practice.startWithFlashcards') }}
-        </RouterLink>
+        <PracticeSuggestion from="revision" class="btn btn-primary" />
       </template>
     </StatePanel>
 
@@ -123,6 +121,8 @@ import { learnSharedMessages } from '@/plugins/learnSharedMessages'
 import { practiceMessages } from '@/plugins/practiceMessages'
 import type { RevisionItem, RevisionSource } from '@/types/learn'
 import { pageFromQuery, pageQuery } from '@/utils/routeQuery'
+
+import PracticeSuggestion from './PracticeSuggestion.vue'
 
 /**
  * The Revision tab: saved items filtered by where they came from (All · Learn · Practice, each with its

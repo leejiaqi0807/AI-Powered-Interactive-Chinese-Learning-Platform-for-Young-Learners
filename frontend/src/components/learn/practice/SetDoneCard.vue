@@ -39,14 +39,13 @@
         >
           <span><CjkText :text="t('practice.nextSet', { title: result.nextSet.title })" /></span>
         </RouterLink>
-        <RouterLink
+        <PracticeSuggestion
           v-else
           class="btn btn-primary"
-          :to="{ name: 'student-practice', params: { type: PRACTICE_ACTIVITIES[nextType].slug } }"
+          from="receipt"
+          :after="result.type"
           data-testid="next-type"
-        >
-          {{ t('practice.tryType', { type: t(`practiceType.${nextType}`) }) }}
-        </RouterLink>
+        />
       </div>
     </div>
   </div>
@@ -60,13 +59,14 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import NewBadges from '@/components/learn/NewBadges.vue'
 import CjkText from '@/components/learning/CjkText.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { nextPracticeType, PRACTICE_ACTIVITIES, practiceSetRoute } from '@/config/practiceActivities'
+import { practiceSetRoute } from '@/config/practiceActivities'
 import { learnBadgeMessages } from '@/plugins/learnBadgeMessages'
 import { practiceMessages } from '@/plugins/practiceMessages'
 import type { PracticeResult, PracticeSet } from '@/types/learn'
 import { useStepHeading } from '@/utils/focus'
 import { tracingGlyphs } from '@/utils/tracing'
 
+import PracticeSuggestion from './PracticeSuggestion.vue'
 import type { PracticeCompletion } from './practiceTypes'
 
 /**
@@ -97,7 +97,6 @@ useStepHeading(useTemplateRef('heading'))
 /** Every item right; a reviewed flashcard set is complete whatever the ratings (cards still learned go to Revision). */
 const complete = computed(() => props.result.allCorrect || props.result.type === 'FLASHCARDS')
 const earned = computed(() => props.result.xp.xpEarned + props.result.xp.bonusXp)
-const nextType = computed(() => nextPracticeType(props.result.type))
 /** What the run put on the Revision list: the player's count, else every item not right. */
 const revisionItemsAdded = computed(
   () => props.tally?.revisionItems ?? props.result.itemCount - props.result.correctCount,

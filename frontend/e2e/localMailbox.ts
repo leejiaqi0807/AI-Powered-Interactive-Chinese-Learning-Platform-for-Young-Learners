@@ -1,5 +1,5 @@
 import { once } from 'node:events'
-import { createServer } from 'node:net'
+import { createServer, type Socket } from 'node:net'
 import { createInterface } from 'node:readline'
 
 import { E2E_FRONTEND_URL, E2E_SMTP_PORT } from './accounts'
@@ -49,9 +49,37 @@ export const mailbox = createServer((socket) => {
   })
 })
 
-export async function startMailbox() {
+async function listen() {
   mailbox.listen(E2E_SMTP_PORT, '127.0.0.1')
   await once(mailbox, 'listening')
+}
+
+/** Start a fresh suite even when this Playwright worker previously hosted another mailbox. */
+export function startMailbox() {
+  inbox.length = 0
+  return listen()
+}
+
+/** Interrupt delivery within a suite without dropping messages that are already in its inbox. */
+export async function whileMailboxOffline(run: () => Promise<void>) {
+  await new Promise<void>((resolve) => {
+    mailbox.close(() => resolve())
+  })
+  try {
+    await run()
+  } finally {
+    await listen()
+  }
+}
+
+/** The caller resumes or closes the connection once another screen has seen the pending attempt. */
+export function pauseNextDelivery() {
+  return new Promise<Socket>((resolve) => {
+    mailbox.once('connection', (socket) => {
+      socket.pause()
+      resolve(socket)
+    })
+  })
 }
 
 export async function nextMail(to: string) {

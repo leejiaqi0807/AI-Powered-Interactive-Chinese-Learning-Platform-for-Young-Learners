@@ -54,7 +54,7 @@ const emit = defineEmits<{ reported: [] }>()
 const { t } = useLocalMessages({ answer: practiceAnswerMessages, hintChrome: hintChromeMessages })
 
 const visible = computed(() => props.active && props.hint.mode.value !== 'OFF')
-const step = computed(() => props.hint.hint.value)
+const step = computed(() => props.hint.visibleStep.value)
 const errorMessage = computed(() =>
   props.hint.failed.value ? (props.hint.refusal.value ?? t('answer.hintFailed')) : null,
 )

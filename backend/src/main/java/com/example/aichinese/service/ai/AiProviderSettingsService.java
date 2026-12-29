@@ -12,7 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.springframework.data.util.Lazy;
@@ -94,17 +94,18 @@ public class AiProviderSettingsService {
     }
 
     public AdminAiProvidersDto.Response overview() {
-        return overview(configs.findAllWithEditor());
+        return overview(configs.findAllWithEditor(), null);
     }
 
-    private AdminAiProvidersDto.Response overview(List<AiFeatureConfig> snapshot) {
+    private AdminAiProvidersDto.Response overview(List<AiFeatureConfig> snapshot, Integer copiedFeatureCount) {
         var rows = AiAvailabilityService.byFeature(snapshot);
         var defaults = availability.serverText();
         List<AdminAiProvidersDto.Feature> features = Arrays.stream(AiFeature.values())
                 .map(feature -> rows.computeIfAbsent(feature, AiProviderSettingsService::newRow))
                 .map(row -> featureResponse(row, defaults))
                 .toList();
-        return new AdminAiProvidersDto.Response(availability.masterSwitchOn(), availability.serverDefaults(defaults), features);
+        return new AdminAiProvidersDto.Response(availability.masterSwitchOn(), availability.serverDefaults(defaults),
+                features, copiedFeatureCount);
     }
 
     private AdminAiProvidersDto.Feature featureResponse(AiFeatureConfig row, Lazy<AiTextTarget> defaults) {
@@ -149,7 +150,10 @@ public class AiProviderSettingsService {
         currentAccount.require(admin);
         Errors errors = new Errors();
         Wanted wanted = validate(feature, request, errors);
-        return save(admin, editor -> updateFeature(editor, feature, wanted, expectedRevision, errors));
+        return save(admin, editor -> {
+            updateFeature(editor, feature, wanted, expectedRevision, errors);
+            return null;
+        });
     }
 
     private void updateFeature(User editor, AiFeature feature, Wanted wanted, Long expectedRevision, Errors errors) {
@@ -191,7 +195,7 @@ public class AiProviderSettingsService {
         return save(admin, editor -> copySettings(editor, from, expectedRevision, targetRevisions));
     }
 
-    private void copySettings(User editor, AiFeature from, Long expectedRevision, Map<AiFeature, Long> targetRevisions) {
+    private int copySettings(User editor, AiFeature from, Long expectedRevision, Map<AiFeature, Long> targetRevisions) {
         var rows = AiAvailabilityService.byFeature(configs.findLockedIn(TEXT_FEATURES));
         AiFeatureConfig source = rows.get(from);
         if (!isCurrent(expectedRevision, source)) {
@@ -235,6 +239,7 @@ public class AiProviderSettingsService {
                     "Admin used the " + from.name() + " AI provider settings (" + source.getProvider() + ") for "
                             + names + ".");
         }
+        return changed.size();
     }
 
     /**
@@ -282,15 +287,16 @@ public class AiProviderSettingsService {
         return expectedRevision != null && expectedRevision == revision(row);
     }
 
-    /** Snapshot this edit before releasing the lock. Resolve hosts and read the server key file after commit. */
-    private AdminAiProvidersDto.Response save(SecurityUserDetails admin, Consumer<User> edit) {
+    /** Keep the copy count and settings from the same edit. Resolve hosts and read the server key file after commit. */
+    private AdminAiProvidersDto.Response save(SecurityUserDetails admin, Function<User, Integer> edit) {
+        record Snapshot(List<AiFeatureConfig> rows, Integer copiedFeatureCount) {}
         var snapshot = transactions.writeReadCommitted(() -> {
             User editor = currentAccount.lock(admin);
             systemSettings.lockOrCreateEmpty(WRITE_LOCK_KEY, LocalDateTime.now());
-            edit.accept(editor);
-            return configs.findAllWithEditor();
+            Integer copiedFeatureCount = edit.apply(editor);
+            return new Snapshot(configs.findAllWithEditor(), copiedFeatureCount);
         });
-        return overview(snapshot);
+        return overview(snapshot.rows(), snapshot.copiedFeatureCount());
     }
 
     private static AiFeatureConfig newRow(AiFeature feature) {

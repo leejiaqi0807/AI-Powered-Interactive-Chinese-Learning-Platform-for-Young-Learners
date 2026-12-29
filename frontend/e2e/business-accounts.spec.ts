@@ -1,7 +1,7 @@
 import { chromium, type Page } from '@playwright/test'
 
 import { E2E_ACCOUNTS, E2E_FRONTEND_URL } from './accounts'
-import { fixtureSql, userId } from './localDatabase'
+import { activeSessions, fixtureSql, savedProfile, userId } from './localDatabase'
 import {
   CONNECTION_RESET,
   expect,
@@ -347,13 +347,9 @@ test('partial profile saves keep the rejected field editable without repeating a
   test.setTimeout(150_000)
   const learner = await accountHome(page, 'partial')
   const id = userId(learner.email)
-  const stored = () =>
-    fixtureSql(
-      `SELECT u.display_name,p.daily_goal_xp FROM users u JOIN student_profiles p ON p.user_id=u.id WHERE u.id=${id}`,
-    ).trim()
   const goalPath = '**/api/v1/students/daily-goal'
   const namePath = '**/api/v1/users/me/profile'
-  const start = Number(stored().split('\t')[1])
+  const start = savedProfile(id).goal
   const a = start === 10 ? 20 : 10
   const b = 30
   const homeGoal = page.getByTestId('daily-goal-' + a)
@@ -362,11 +358,11 @@ test('partial profile saves keep the rejected field editable without repeating a
   await resetNextRequest(page, goalPath)
   await homeGoal.click()
   await expect(page.getByTestId('home-week').getByRole('alert')).toBeVisible({ timeout: 30_000 })
-  expect(stored()).toBe(learner.name + '\t' + start)
+  expect(savedProfile(id)).toEqual({ name: learner.name, goal: start })
   await expect(homeGoal).toHaveAttribute('aria-pressed', 'false')
   await homeGoal.click()
   await expect(homeGoal).toHaveAttribute('aria-pressed', 'true')
-  expect(stored()).toBe(learner.name + '\t' + a)
+  expect(savedProfile(id)).toEqual({ name: learner.name, goal: a })
 
   await page.goto('/student/account')
   const name = page.locator('#account-name')
@@ -389,11 +385,11 @@ test('partial profile saves keep the rejected field editable without repeating a
   await save.click()
   await expect(message.locator('p')).toHaveCount(2, { timeout: 30_000 })
   await expect(choice(b)).toHaveAttribute('aria-pressed', 'true')
-  expect(stored()).toBe('First Save\t' + a)
+  expect(savedProfile(id)).toEqual({ name: 'First Save', goal: a })
   await save.click()
   await expect(message).toHaveCount(0)
   await expect(save).toBeDisabled()
-  expect(stored()).toBe('First Save\t' + b)
+  expect(savedProfile(id)).toEqual({ name: 'First Save', goal: b })
   expect(writes.filter((field) => field === 'profile')).toHaveLength(1)
   expect(writes.filter((field) => field === 'daily-goal')).toHaveLength(2)
 
@@ -402,14 +398,14 @@ test('partial profile saves keep the rejected field editable without repeating a
   await resetNextRequest(page, namePath)
   await save.click()
   await expect(message.locator('p')).toHaveCount(2, { timeout: 30_000 })
-  expect(stored()).toBe('First Save\t' + a)
+  expect(savedProfile(id)).toEqual({ name: 'First Save', goal: a })
   await expect(name).toHaveValue('Second Save')
   await save.click()
   await expect(message).toHaveCount(0)
   await expect(save).toBeDisabled()
   expect(writes.filter((field) => field === 'profile')).toHaveLength(3)
   expect(writes.filter((field) => field === 'daily-goal')).toHaveLength(3)
-  expect(stored()).toBe('Second Save\t' + a)
+  expect(savedProfile(id)).toEqual({ name: 'Second Save', goal: a })
   await page.reload()
   await expect(name).toHaveValue('Second Save')
   await expect(choice(a)).toHaveAttribute('aria-pressed', 'true')
@@ -461,18 +457,14 @@ test('a disconnected sign out closes local access across tabs until an explicit 
   expectedConsoleErrors,
 }) => {
   const learner = await accountHome(page, 'offline-exit')
-  const liveSessions = () =>
-    Number(
-      fixtureSql(`SELECT COUNT(DISTINCT r.family_id) FROM refresh_tokens r JOIN users u ON u.id=r.user_id
-    WHERE u.email='${learner.email}' AND r.revoked_at IS NULL AND r.rotated_at IS NULL AND r.expires_at>NOW()`),
-    )
+  const id = userId(learner.email)
   const peer = await page.context().newPage()
   const path = '/student/account'
   await peer.goto('/student/progress')
   await expect(sidebar(peer)).toBeVisible()
   await page.goto(path)
   await expect(page.locator('#account-email')).toHaveValue(learner.email)
-  expect(liveSessions()).toBe(1)
+  expect(activeSessions(id)).toBe(1)
   expectedConsoleErrors.push(CONNECTION_RESET)
   let lost = 0
   await page.route('**/auth/logout', async (route) => {
@@ -485,7 +477,7 @@ test('a disconnected sign out closes local access across tabs until an explicit 
   expect(lost).toBe(1)
   await page.unroute('**/auth/logout')
   // The offline request never reached the server, so this local check must work even with an unexpired cookie.
-  expect(liveSessions()).toBe(1)
+  expect(activeSessions(id)).toBe(1)
   let refreshes = 0
   page.context().on('request', (request) => {
     if (new URL(request.url()).pathname.endsWith('/auth/refresh')) refreshes++
@@ -507,9 +499,9 @@ test('a disconnected sign out closes local access across tabs until an explicit 
   await page.locator('#account-confirmPassword').fill(replacement)
   await page.getByTestId('account-change-password').click()
   await expect(page.getByText('Password changed.', { exact: true })).toBeVisible()
-  expect(liveSessions()).toBe(1)
+  expect(activeSessions(id)).toBe(1)
   await signOut(page, learner)
-  expect(liveSessions()).toBe(0)
+  expect(activeSessions(id)).toBe(0)
   await page.goto(path)
   await expect(page.getByTestId('login-submit')).toBeVisible()
 })

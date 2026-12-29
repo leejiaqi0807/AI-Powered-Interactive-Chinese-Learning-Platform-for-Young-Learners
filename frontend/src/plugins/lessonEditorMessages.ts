@@ -95,6 +95,7 @@ export const lessonEditorMessages = {
     savedUnitMoved: 'Lesson moved to the new unit.',
     savedWithUnitMove: 'Draft saved. The lesson’s unit updated live.',
     saveFailedTitle: 'Your draft didn’t save.',
+    removed: 'This lesson is no longer available. Copy any edits you want to keep before returning to Classes.',
     saveUnconfirmedTitle: 'We couldn’t confirm whether your draft was saved.',
     saveFailed: 'Check your connection, then try again. Your edits are still on this page.',
     activities: {
@@ -365,6 +366,7 @@ export const lessonEditorMessages = {
     savedUnitMoved: 'Pelajaran dipindahkan ke unit baharu.',
     savedWithUnitMove: 'Draf disimpan. Unit pelajaran dikemas kini serta-merta.',
     saveFailedTitle: 'Draf anda tidak disimpan.',
+    removed: 'Pelajaran ini tidak tersedia lagi. Salin suntingan yang ingin disimpan sebelum kembali ke Kelas.',
     saveUnconfirmedTitle: 'Kami belum dapat mengesahkan sama ada draf anda telah disimpan.',
     saveFailed: 'Semak sambungan anda, kemudian cuba lagi. Suntingan anda masih ada di halaman ini.',
     activities: {
@@ -630,6 +632,7 @@ export const lessonEditorMessages = {
     savedUnitMoved: '课时已移动到新单元。',
     savedWithUnitMove: '草稿已保存，所属单元已立即更新。',
     saveFailedTitle: '草稿没有保存。',
+    removed: '此课时已不存在。请先复制要保留的修改，再返回课堂列表。',
     saveUnconfirmedTitle: '暂时无法确认草稿是否已保存。',
     saveFailed: '请检查网络连接后重试。你的修改仍保留在此页面上。',
     activities: {

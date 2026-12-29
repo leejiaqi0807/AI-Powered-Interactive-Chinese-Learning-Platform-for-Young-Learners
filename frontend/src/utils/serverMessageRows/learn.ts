@@ -44,7 +44,7 @@ export const LEARN_MESSAGES: readonly MessageRow[] = [
     'Pelajaran ini masih dikunci. Selesaikan pelajaran sebelumnya dahulu.',
     '这节课仍未解锁。请先完成前面的课时。',
   ],
-  ['This question is not part of the lesson.', 'Soalan ini bukan sebahagian daripada pelajaran.', '这道题不属于本课。'],
+  [SERVER_MESSAGE.QUESTION_NOT_IN_LESSON, 'Soalan ini bukan sebahagian daripada pelajaran.', '这道题不属于本课。'],
 
   // Revision (MistakeService)
   [

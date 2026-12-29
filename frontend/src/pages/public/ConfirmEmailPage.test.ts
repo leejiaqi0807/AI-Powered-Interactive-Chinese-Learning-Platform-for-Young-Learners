@@ -205,6 +205,7 @@ describe('ConfirmEmailPage (FRAUTH08)', () => {
 
   it('confirms a new account’s address without signing anyone out', async () => {
     mocks.route.query = { token: 'signup-token', kind: 'signup' }
+    authStore.currentUser = { email: 'new@example.com' }
     authStore.isAuthenticated = true
     authStore.activeRole = 'STUDENT'
     mocks.hasLiveSession.mockResolvedValue(false)
@@ -218,8 +219,38 @@ describe('ConfirmEmailPage (FRAUTH08)', () => {
     expect(wrapper.get('h1').text()).toBe('Email confirmed')
     expect(wrapper.get('[data-testid="confirm-email-done"]').text()).toContain('new@example.com is confirmed')
     expect(wrapper.get('a').attributes('href')).toBe('/student/home')
+    expect(wrapper.find('[data-testid="confirm-email-switch-account"]').exists()).toBe(false)
     expect(mocks.hasLiveSession).not.toHaveBeenCalled()
     expect(mocks.clearSessionInAllTabs).not.toHaveBeenCalled()
+  })
+
+  it('keeps both choices clear when a signup link belongs to a different learner', async () => {
+    mocks.route.query = { token: 'signup-token', kind: 'signup' }
+    authStore.currentUser = { email: 'current@example.com' }
+    authStore.isAuthenticated = true
+    authStore.activeRole = 'STUDENT'
+    mocks.confirmSignup.mockResolvedValue({ email: 'new@example.com' })
+    const wrapper = await mountPage()
+    const message = wrapper.get('[data-testid="confirm-email-done"]')
+    expect(message.text()).toContain('signed in to another account')
+    expect(message.text()).toContain('new@example.com')
+    expect(wrapper.get('a').text()).toBe('Open my home')
+    expect(wrapper.get('a').attributes('href')).toBe('/student/home')
+    expect(mocks.clearSessionInAllTabs).not.toHaveBeenCalled()
+    expect(mocks.logout).not.toHaveBeenCalled()
+    const change = wrapper.get('[data-testid="confirm-email-switch-account"]')
+    expect(change.text()).toBe('Sign out and go to sign in')
+    i18n.global.locale.value = 'ms'
+    await flushPromises()
+    expect(message.text()).toContain('akaun lain')
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    expect(message.text()).toContain('另一个账号')
+    expect(change.text()).toBe('退出当前账号并前往登录')
+    await change.trigger('click')
+    await flushPromises()
+    expect(mocks.logout).toHaveBeenCalledOnce()
+    expect(mocks.push).toHaveBeenCalledWith('/auth')
   })
 
   it('sends a signed-out student whose sign-up link failed to sign in', async () => {
@@ -404,6 +435,7 @@ describe('ConfirmEmailPage (FRAUTH08)', () => {
 
     expect(wrapper.text()).toContain('Sign in and open Home.')
     expect(wrapper.find('a').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="confirm-email-switch-account"]').text()).toBe('Sign out and go to sign in')
     await wrapper.get('[data-testid="confirm-email-switch-account"]').trigger('click')
     await flushPromises()
     expect(mocks.logout).toHaveBeenCalledOnce()

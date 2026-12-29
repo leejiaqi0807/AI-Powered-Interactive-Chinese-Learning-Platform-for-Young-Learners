@@ -205,10 +205,12 @@ class PlanViewAssembler {
         return optional.size() > 1 && optional.stream().anyMatch(step -> picked.equals(step.refId())) ? picked : null;
     }
 
-    /** SparkBot's title, or the learner's own words for "Something else", which names no goal. Null: the page names the reason. */
+    /** The goal editor accepts either text field for "Something else". Named reasons are translated by the page. */
     private static String goalTitle(LearningPlan plan) {
-        return plan.getGoalTitle() == null && plan.getReason() == PlanReason.OTHER
-                ? plan.getReasonText() : plan.getGoalTitle();
+        if (plan.getGoalTitle() != null || plan.getReason() != PlanReason.OTHER) {
+            return plan.getGoalTitle();
+        }
+        return plan.getReasonText() != null ? plan.getReasonText() : plan.getGoalText();
     }
 
     // At a glance

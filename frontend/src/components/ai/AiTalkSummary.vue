@@ -104,11 +104,12 @@
         <section class="ai-summary-section" :aria-labelledby="`${baseId}-conversation`">
           <h3 :id="`${baseId}-conversation`" class="card-title">{{ t('aiHelper.conversation') }}</h3>
           <ol class="ai-transcript">
-            <li v-for="entry in entries" :key="entry.id">
-              <span v-if="entry.speaker === 'XIAOMEI'" class="ai-transcript-who" lang="zh-CN">小美</span>
-              <span v-else class="ai-transcript-who is-you">{{ t('aiHelper.you') }}</span>
-              <span class="ai-transcript-line" lang="zh-CN">{{ entry.chinese }}</span>
-            </li>
+            <AiTranscriptLine
+              v-for="entry in entries"
+              :key="entry.id"
+              :entry="entry"
+              @report="emit('reportLine', $event)"
+            />
           </ol>
         </section>
       </aside>
@@ -149,6 +150,7 @@ import { restoreFocusIfDropped, useStepHeading } from '@/utils/focus'
 import AiMemoryNotes from './AiMemoryNotes.vue'
 import AiNotice from './AiNotice.vue'
 import AiResultLabel from './AiResultLabel.vue'
+import AiTranscriptLine from './AiTranscriptLine.vue'
 import XiaomeiAvatar from './XiaomeiAvatar.vue'
 import { revealResult } from './aiHelper'
 import { summaryNaturalTips, type TalkEntry } from './xiaomeiTalk'
@@ -175,7 +177,13 @@ const props = defineProps<{
   /** Why the last "Forget" or its Undo did not work. */
   memoryError: string | null
 }>()
-const emit = defineEmits<{ talkAgain: []; retry: []; report: []; forget: [note: XiaomeiMemoryNote] }>()
+const emit = defineEmits<{
+  talkAgain: []
+  retry: []
+  report: []
+  reportLine: [id: number]
+  forget: [note: XiaomeiMemoryNote]
+}>()
 
 const { t } = useLocalMessages({ aiHelper: aiTalkBundle })
 const baseId = useId()

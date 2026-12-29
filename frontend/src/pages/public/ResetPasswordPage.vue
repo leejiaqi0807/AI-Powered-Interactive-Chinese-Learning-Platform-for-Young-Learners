@@ -113,6 +113,11 @@
         </p>
       </RecoveryHeading>
 
+      <p v-if="auth.currentUser" id="link-signout-notice" class="callout is-warning" role="status">
+        <IconGlyph name="alert" :size="18" />
+        <span>{{ t(resetsCurrentAccount ? 'recovery.resetSignsOutEverywhere' : 'recovery.otherAccountSignOut') }}</span>
+      </p>
+
       <p v-if="submitError" id="reset-submit-error" class="callout is-danger" role="alert">
         <IconGlyph name="alert" :size="18" />
         <span>{{ submitError }}</span>
@@ -251,6 +256,9 @@ const headingIcon = isInvite ? 'userPlus' : 'lock'
 const formTitle = computed(() => t(isInvite ? 'recovery.inviteTitle' : 'recovery.resetTitle'))
 const state = ref<'checking' | 'ready' | 'invalid' | 'unchecked' | 'unconfirmed' | 'completed'>()
 const linkEmail = ref('')
+const resetsCurrentAccount = computed(
+  () => !isInvite && auth.currentUser?.email.toLowerCase() === linkEmail.value.toLowerCase(),
+)
 // Once a write is unconfirmed, a failed status check cannot establish whether it was applied.
 const showUnconfirmed = computed(
   () =>
@@ -323,6 +331,7 @@ const submitError = computed(() => {
 })
 const submitDescribedBy = computed(() => {
   const ids = [
+    auth.currentUser ? 'link-signout-notice' : null,
     nameError.value ? 'invite-name-error' : null,
     encodingIssue.value ? 'reset-password-error' : null,
     submitError.value ? 'reset-submit-error' : null,
@@ -434,7 +443,7 @@ async function submit(): Promise<void> {
   try {
     if (writePassword && !(await submitPassword(sessionVersion))) return
     if (sessionVersion !== getAuthSessionVersion()) return
-    if (writePassword && !isInvite && auth.currentUser?.email.toLowerCase() === linkEmail.value.toLowerCase()) {
+    if (writePassword && resetsCurrentAccount.value) {
       // The server revoked this account's sessions with the password reset.
       auth.clearSessionInAllTabs()
     } else if (isUnmounted()) {

@@ -13,7 +13,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -162,13 +165,13 @@ public class PracticeLibraryService {
      */
     private void correctWaitingMistakes(
             PracticeType type, PracticeActivityContent set, Map<String, GradableItem> before, Map<String, GradableItem> after) {
-        List<GradableItem> added = after.keySet().stream().filter(key -> !before.containsKey(key)).map(after::get).toList();
+        var wasCorrected = correctionTest(type, before, after);
         List<String> corrected = new ArrayList<>();
         before.forEach((key, old) -> {
             String itemRef = PracticeService.mistakeRef(type, set, key);
             GradableItem now = after.get(key);
             if (now == null) {
-                if (added.stream().anyMatch(item -> corrects(type, item, old))) {
+                if (wasCorrected.test(old)) {
                     corrected.add(itemRef);
                 }
             } else if (!now.equals(old)) {
@@ -186,16 +189,37 @@ public class PracticeLibraryService {
 
     /**
      * Another answer to the same question, or another question with the same answer (a misspelt word on a card). In a
-     * listening question the word can be in the audio, the wording and the answers at once: one part that stayed is enough.
+     * listening question the word can be in the audio, the wording and the answers at once.
      */
-    private static boolean corrects(PracticeType type, GradableItem item, GradableItem old) {
-        boolean sameAnswer = item.isCorrect(old.answer());
+    private static Predicate<GradableItem> correctionTest(
+            PracticeType type, Map<String, GradableItem> before, Map<String, GradableItem> after) {
+        List<GradableItem> added = after.keySet().stream().filter(key -> !before.containsKey(key)).map(after::get).toList();
         return switch (type) {
-            case LISTENING -> sameAnswer || LearnAnswers.matches(item.audioText(), old.audioText())
-                    || LearnAnswers.matches(item.prompt(), old.prompt()) || wrongAnswers(item).equals(wrongAnswers(old));
-            case DRAG_DROP, TYPING -> LearnAnswers.matches(item.meaning(), old.meaning()) != sameAnswer;
-            case FLASHCARDS, MATCHING, TRACING -> LearnAnswers.matches(item.hanzi(), old.hanzi()) != sameAnswer;
+            case LISTENING -> {
+                var all = Stream.concat(before.values().stream(), after.values().stream()).toList();
+                var prompts = uniqueMatches(all, added, item -> LearnAnswers.normalize(item.prompt()));
+                var distractors = uniqueMatches(all, added, PracticeLibraryService::wrongAnswers);
+                yield old -> {
+                    String prompt = LearnAnswers.normalize(old.prompt());
+                    return (!prompt.isEmpty() && prompts.contains(prompt)) || distractors.contains(wrongAnswers(old))
+                            || added.stream().anyMatch(item -> item.isCorrect(old.answer())
+                                    || LearnAnswers.matches(item.audioText(), old.audioText()));
+                };
+            }
+            case DRAG_DROP, TYPING -> old -> added.stream().anyMatch(item ->
+                    LearnAnswers.matches(item.meaning(), old.meaning()) != item.isCorrect(old.answer()));
+            case FLASHCARDS, MATCHING, TRACING -> old -> added.stream().anyMatch(item ->
+                    LearnAnswers.matches(item.hanzi(), old.hanzi()) != item.isCorrect(old.answer()));
         };
+    }
+
+    /**
+     * An entire set can ask "Which number?" or offer the same wrong options. If an old item matches an added one,
+     * two occurrences in both snapshots combined means exactly one before and one after, including unchanged items.
+     */
+    private static <T> Set<T> uniqueMatches(List<GradableItem> all, List<GradableItem> added, Function<GradableItem, T> part) {
+        var counts = all.stream().collect(Collectors.groupingBy(part, Collectors.counting()));
+        return added.stream().map(part).filter(value -> counts.get(value) == 2).collect(Collectors.toSet());
     }
 
     private static Set<String> wrongAnswers(GradableItem question) {
@@ -216,8 +240,8 @@ public class PracticeLibraryService {
     }
 
     /**
-     * Back to draft: hidden from students until it is published again. When that takes a first publication back at once
-     * (the Undo of Publish), its announcement is taken back too, and the next publication announces the set.
+     * Back to draft hides the set and withdraws unread announcements together. Publication history only decides
+     * whether publishing it again counts as new. A read announcement stays in the learner's history.
      */
     public AdminPracticeSetDetailResponse unpublish(SecurityUserDetails admin, PracticeType type, Long id,
             Instant expectedUpdatedAt) {
@@ -227,9 +251,7 @@ public class PracticeLibraryService {
         }
         AdminPracticeSetDetailResponse draft =
                 changeStatus(admin, type, set, ContentStatus.DRAFT, UNPUBLISH_ACTION, "unpublished");
-        if (!hasBeenLive(type, id)) {
-            learnerNotifications.practiceSetWithdrawn(type, id);
-        }
+        learnerNotifications.practiceSetWithdrawn(type, id);
         return draft;
     }
 

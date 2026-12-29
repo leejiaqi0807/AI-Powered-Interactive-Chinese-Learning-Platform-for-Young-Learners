@@ -18,7 +18,10 @@ describe('ops API', () => {
       [() => accountOpsApi.settings(), 'GET /users/me/account'],
       [() => accountOpsApi.session(), 'GET /users/me/session'],
       [() => accountOpsApi.resendEmailConfirmation(), 'POST /users/me/email-confirmation'],
-      [() => accountOpsApi.updateProfile({ displayName: 'A', preferredLanguage: 'en' }), 'PUT /users/me/profile'],
+      [
+        () => accountOpsApi.updateProfile({ displayName: 'A', expectedDisplayName: 'B', preferredLanguage: 'en' }),
+        'PUT /users/me/profile',
+      ],
       [() => accountOpsApi.updatePreferences({ reviewQueues: false }), 'PUT /users/me/notification-preferences'],
       [
         () => accountOpsApi.requestEmailChange({ newEmail: 'n@b.co', currentPassword: 'p' }, null),

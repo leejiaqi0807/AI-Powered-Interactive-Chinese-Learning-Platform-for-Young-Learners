@@ -29,7 +29,7 @@
           :disabled="signingOut"
           :aria-busy="signingOut"
           data-testid="confirm-email-switch-account"
-          @click="signOutTo(EMAIL_CHANGED_AUTH_ROUTE)"
+          @click="signOutTo(signup ? '/auth' : EMAIL_CHANGED_AUTH_ROUTE)"
         >
           {{ t('recovery.signOutToSignIn') }}
         </button>
@@ -108,7 +108,7 @@
           data-testid="confirm-email-switch-account"
           @click="signOutTo('/auth')"
         >
-          {{ t(outcomeUnknown ? 'recovery.signOutToSignIn' : 'common.signIn') }}
+          {{ t('recovery.signOutToSignIn') }}
         </button>
         <RouterLink v-else class="btn btn-primary btn-lg" to="/auth">{{ t('common.signIn') }}</RouterLink>
       </template>
@@ -134,6 +134,7 @@ import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-rout
 import { accountOpsApi } from '@/api/ops'
 import { authApi } from '@/api/services'
 import IconGlyph from '@/components/common/IconGlyph.vue'
+import { notifyOtherTabs } from '@/composables/dataChanges'
 import { useEmailLinkState } from '@/composables/useEmailLinkState'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { clearLinkTokens, finishSessionEndNavigation } from '@/composables/usePageNavigation'
@@ -203,15 +204,19 @@ const accountPath = computed(() => accountPathForRole(auth.activeRole))
 const homePath = computed(() =>
   auth.activeRole && !unconfirmedSession.value ? defaultRouteForRole(auth.activeRole) : null,
 )
-/** The account may already have signed in again with its new address in another tab. */
-const otherAccountSignedIn = computed(() => !signup && !!homePath.value && auth.currentUser?.email !== newEmail.value)
+/** Either link may be opened while another account is using this browser. */
+const otherAccountSignedIn = computed(() => !!homePath.value && auth.currentUser?.email !== newEmail.value)
 const confirmationKey = computed(() => {
-  if (signup) return 'recovery.signupConfirmedCopy'
+  if (signup)
+    return otherAccountSignedIn.value ? 'recovery.signupConfirmedOtherAccountCopy' : 'recovery.signupConfirmedCopy'
   if (!homePath.value) return 'recovery.confirmedCopy'
   return otherAccountSignedIn.value ? 'recovery.confirmedOtherAccountCopy' : 'recovery.confirmedSignedInCopy'
 })
 const studentHomePath = computed(() => (auth.activeRole === 'STUDENT' ? homePath.value : null))
-const homeCtaLabel = computed(() => (auth.activeRole === 'ADMIN' ? t('nav.dashboard') : t('recovery.continueLearning')))
+const homeCtaLabel = computed(() => {
+  if (auth.activeRole === 'ADMIN') return t('nav.dashboard')
+  return state.value === 'done' && otherAccountSignedIn.value ? t('shell.openMyHome') : t('recovery.continueLearning')
+})
 const failedHint = computed(() => {
   if (!signup) return t('recovery.confirmFailedHint')
   return studentHomePath.value ? t('recovery.signupFailedHintSignedIn') : t('recovery.signupFailedHint')
@@ -243,11 +248,14 @@ async function confirmLink(): Promise<void> {
   state.value = 'checking'
   try {
     const confirmed = await (signup ? authApi.confirmSignupEmail(token) : authApi.confirmEmail(token))
+    if (signup) notifyOtherTabs('confirmation')
     if (!signup) await checkChangedSession(sessionEnded)
     if (isUnmounted()) return
     newEmail.value = confirmed.email
     state.value = 'done'
   } catch (reason) {
+    // The link may have been consumed before the connection dropped. Home checks with the server.
+    if (signup && isWriteOutcomeUnknown(reason)) notifyOtherTabs('confirmation')
     if (isUnmounted()) return
     failure.value = reason
     // Once a response is missing, a later refusal may mean that our first request consumed the link.

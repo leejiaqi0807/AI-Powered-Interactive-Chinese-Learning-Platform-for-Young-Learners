@@ -41,12 +41,12 @@ import com.example.aichinese.entity.AiChatMessage;
 import com.example.aichinese.entity.value.PronunciationFeedback;
 import com.example.aichinese.repository.AiChatMessageRepository;
 import com.example.aichinese.repository.AiPracticeCheckRepository;
+import com.example.aichinese.service.ai.AiTestSupport;
 import com.example.aichinese.service.ai.TencentPronunciationClient;
 import com.example.aichinese.support.ApiIntegrationTest;
 import com.example.aichinese.support.StubHttpServer;
 import com.example.aichinese.support.TestUploadFixtures;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.node.StringNode;
 import com.sun.net.httpserver.HttpExchange;
 
 /**
@@ -603,7 +603,7 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
         }
         String body = StubHttpServer.requestBody(exchange);
         REQUESTS.add(body);
-        StubHttpServer.respondJson(exchange, responsesReply(replyFor(body)));
+        StubHttpServer.respondJson(exchange, AiTestSupport.completedOpenAiResponse(replyFor(body), 42));
     }
 
     private static String replyFor(String body) {
@@ -694,13 +694,5 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
                     {"question":"Apa yang diminum?","options":["Air","Susu","Teh"],"answer":"Teh"}]}""";
         }
         return "你好 (nǐ hǎo) means hello.";
-    }
-
-    /** A completed Responses API answer whose output text is {@code text} (escaped as a JSON string). */
-    private static String responsesReply(String text) {
-        return """
-                {"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":%s}]}],
-                 "usage":{"total_tokens":42}}
-                """.formatted(StringNode.valueOf(text));
     }
 }

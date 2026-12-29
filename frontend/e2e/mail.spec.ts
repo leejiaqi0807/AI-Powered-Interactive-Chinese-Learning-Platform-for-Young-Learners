@@ -5,7 +5,7 @@ import type { Page } from '@playwright/test'
 import type { AdminInvite, AdminInviteStatus } from '../src/types/ops'
 import { E2E_ACCOUNTS, NEW_STUDENT_PASSWORD, type E2eAccount } from './accounts'
 import { fixtureSql } from './localDatabase'
-import { inbox, localLink, mailbox, nextLink, nextMail, startMailbox } from './localMailbox'
+import { inbox, localLink, mailbox, nextLink, nextMail, startMailbox, whileMailboxOffline } from './localMailbox'
 import {
   API_BASE_URL,
   apiAuthHeaders,
@@ -653,8 +653,7 @@ test('an answer whose email cannot be sent still reaches the learner in Support'
   await signOut(page, learner)
 
   // The relay stops answering, then comes back for the tests after this one.
-  mailbox.close()
-  try {
+  await whileMailboxOffline(async () => {
     await signIn(page, E2E_ACCOUNTS.admin, '/admin/support')
     const search = page.getByTestId('admin-support-search')
     await search.fill(learner.email)
@@ -668,9 +667,7 @@ test('an answer whose email cannot be sent still reaches the learner in Support'
     await expect(detail).toContainText('Delivered in Support, without a confirmed email.')
     await expect(detail.locator('header')).toContainText('Answered')
     await signOut(page, E2E_ACCOUNTS.admin)
-  } finally {
-    await startMailbox()
-  }
+  })
 
   await signIn(page, learner, '/student/notifications')
   await page

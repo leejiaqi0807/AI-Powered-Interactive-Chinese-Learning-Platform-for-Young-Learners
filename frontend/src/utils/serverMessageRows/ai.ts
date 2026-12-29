@@ -79,6 +79,11 @@ export const AI_MESSAGES: readonly MessageRow[] = [
   ['AI response report was not found.', 'Laporan jawapan AI tidak ditemui.', '找不到该 AI 回答举报。'],
   ['This AI report is already closed.', 'Laporan AI ini sudah ditutup.', '该 AI 举报已关闭。'],
   [
+    'This AI report changed. Check the latest details before deciding.',
+    'Laporan AI ini telah berubah. Semak butiran terkini sebelum membuat keputusan.',
+    '该 AI 举报已更新，请核对最新内容后再作决定。',
+  ],
+  [
     "You already reported this, and an admin has decided. Read the admin's note in AI Helper › Ask SparkBot › My reports.",
     'Anda sudah melaporkan perkara ini dan pentadbir telah membuat keputusan. Baca nota pentadbir dalam Pembantu AI › Tanya SparkBot › Laporan saya.',
     '你已经举报过这项内容，管理员也已作出决定。请在“AI 助手 › 问 SparkBot › 我的举报”中查看管理员的备注。',

@@ -24,6 +24,7 @@ export const aiTalkMessages = {
     liveVideoWaiting: 'Not connected yet',
     liveVideoConnected: 'Live with Xiaomei',
     liveVideoEnded: 'The live call has ended. Your conversation is kept.',
+    liveReportMissing: 'Report a missing live reply to Support (opens in a new tab)',
     liveVideoLoadError: 'Couldn’t connect to Xiaomei’s live call.',
     liveVideoDropped: 'The live call was cut off. Your conversation is kept, and you can call again.',
     liveVideoMicBlocked:
@@ -120,6 +121,7 @@ export const aiTalkMessages = {
     liveVideoWaiting: 'Belum bersambung',
     liveVideoConnected: 'Panggilan langsung bersama Xiaomei',
     liveVideoEnded: 'Panggilan langsung telah tamat. Perbualan anda disimpan.',
+    liveReportMissing: 'Laporkan balasan panggilan yang tiada dalam transkrip kepada Sokongan (tab baharu)',
     liveVideoLoadError: 'Gagal menyambung ke panggilan langsung dengan Xiaomei.',
     liveVideoDropped: 'Panggilan langsung terputus. Perbualan anda disimpan, dan anda boleh memanggil semula.',
     liveVideoMicBlocked:
@@ -224,6 +226,7 @@ export const aiTalkMessages = {
     liveVideoWaiting: '尚未接通',
     liveVideoConnected: '正在和小美通话',
     liveVideoEnded: '实时通话已结束。聊天内容已保留。',
+    liveReportMissing: '向支持团队反馈未显示在对话中的通话回复（在新标签页中打开）',
     liveVideoLoadError: '暂时无法连接小美的实时通话。',
     liveVideoDropped: '实时通话中断了。聊天内容已保留，你可以重新拨打。',
     liveVideoMicBlocked: '当前窗口无法使用麦克风。请用 Chrome 或 Edge 打开此页面，并允许访问麦克风。',

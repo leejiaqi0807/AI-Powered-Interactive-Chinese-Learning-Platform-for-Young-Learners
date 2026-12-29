@@ -17,9 +17,21 @@
 
     <!-- Keyed with its answers, so the next question rises in instead of changing its words in place. -->
     <div :key="`q-${question.id}`" class="class-quiz-question">
-      <p class="page-eyebrow" data-testid="quiz-position">
-        {{ t('classPlayer.quiz.position', { number: index + 1, total: session.questions.length }) }}
-      </p>
+      <div class="class-player-row">
+        <p class="page-eyebrow" data-testid="quiz-position">
+          {{ t('classPlayer.quiz.position', { number: index + 1, total: session.questions.length }) }}
+        </p>
+        <button
+          v-if="!isTypedQuestion(question.type)"
+          type="button"
+          class="btn btn-link btn-sm"
+          data-testid="quiz-clear"
+          :disabled="busy || (!answered && unconfirmedClear === null)"
+          @click="choose(question.id, null)"
+        >
+          {{ t('classPlayer.quiz.clear') }}
+        </button>
+      </div>
       <h2 ref="questionHeading" class="focus-title" tabindex="-1"><CjkText :text="questionParts.title" /></h2>
       <div v-if="questionParts.aside || instruction || question.audioUrl" class="class-player-row">
         <p v-if="questionParts.aside || instruction" class="class-focus-sub">
@@ -95,7 +107,12 @@
 
     <FocusFooter>
       <template #start>
-        <button type="button" class="btn btn-secondary btn-lg" :disabled="index === 0 || busy" @click="goTo(index - 1)">
+        <button
+          type="button"
+          class="btn btn-secondary btn-lg"
+          :disabled="index === 0 || busy || unconfirmedClear !== null"
+          @click="goTo(index - 1)"
+        >
           {{ t('classPlayer.quiz.previous') }}
         </button>
       </template>
@@ -103,7 +120,7 @@
       <template v-if="submitError && !submitConflict" #default>
         <span class="focus-footer-error" role="alert" data-testid="quiz-submit-error">{{ submitError }}</span>
       </template>
-      <template v-else-if="question.hasHint && (offer.offered.value || hints[question.id])" #middle>
+      <template v-else-if="settings && question.hasHint && (offer.offered.value || hints[question.id])" #middle>
         <HintPanel
           variant="class"
           :hint-key="question.id"
@@ -164,7 +181,7 @@ import CjkText from '@/components/learning/CjkText.vue'
 import HintPanel from '@/components/learning/HintPanel.vue'
 import { notifyDataChanged } from '@/composables/dataChanges'
 import { useHintOffer } from '@/composables/useHintOffer'
-import { useHintSettings } from '@/composables/useHintSettings'
+import { usePlayerHintSettings } from '@/composables/useHintSettings'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRequestFailure, type RequestFailure } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
@@ -264,6 +281,7 @@ const {
   chosen,
   typed,
   savingOption,
+  unconfirmedClear,
   hasUnsaved,
   saveForLater,
   isAnswered,
@@ -350,8 +368,9 @@ const optionDisplay = computed(() =>
   }),
 )
 
+const settings = usePlayerHintSettings(() => props.session.questions.some((item) => item.hasHint))
 const offer = useHintOffer({
-  settings: props.session.questions.some((item) => item.hasHint) ? useHintSettings().settings : ref(null),
+  settings,
   itemKey: computed(() => question.value.id),
   open: computed(() => {
     const { id, hasHint } = question.value

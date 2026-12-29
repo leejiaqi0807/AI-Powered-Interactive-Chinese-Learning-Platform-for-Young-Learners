@@ -213,6 +213,7 @@
       v-if="drawer"
       :question="drawer.question"
       :busy="busy"
+      :read-only="!canEdit"
       :error="drawerError"
       @close="closeQuestion"
       @save="saveQuestion"
@@ -249,7 +250,7 @@ import {
 import { retryableSubmission } from '@/utils/retryableSubmission'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
 
-import { LessonOvertakenError, sendLessonChange, trackDrawerChanges } from './lessonChanges'
+import { LessonOvertakenError, lessonRemoved, sendLessonChange, trackDrawerChanges } from './lessonChanges'
 import LessonQuestionDrawer from './LessonQuestionDrawer.vue'
 import { useLessonPanelGuard } from './useLessonPanelGuard'
 
@@ -259,6 +260,7 @@ import { useLessonPanelGuard } from './useLessonPanelGuard'
  */
 const props = defineProps<{ editor: LessonEditor }>()
 const emit = defineEmits<{
+  removed: []
   updated: [editor: LessonEditor]
   notice: [message: string]
   error: [reason: unknown]
@@ -381,8 +383,7 @@ async function runBusyAction(
     await work()
   } catch (reason) {
     if (!isCurrent()) return
-    // The page shows what overtook this change. Questions that are locked now close at once, with the note that says how
-    // to correct them.
+    // Refresh the lock without closing a drawer whose edits the admin may still need to copy.
     if (reason instanceof LessonOvertakenError) emit('updated', reason.latest)
     else if (questionsLocked(reason)) {
       await readAgain()
@@ -390,7 +391,8 @@ async function runBusyAction(
     }
     if (isWriteOutcomeUnknown(reason)) options.unanswered?.()
     if (options.failure) options.failure.value = { reason }
-    else emit('error', reason)
+    if (lessonRemoved(reason)) emit('removed')
+    else if (!options.failure) emit('error', reason)
     return
   } finally {
     if (!signal.aborted) {

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setAccessToken } from '@/api/http'
 import type { hintApi as learnHintApi, practiceApi } from '@/api/learn'
-import { onDataChange } from '@/composables/dataChanges'
+import { onDataChange, receiveDataChange } from '@/composables/dataChanges'
 import { setLocale } from '@/plugins/i18n'
 import { buttonNamed, deferred, mountPlayer, withSetup } from '@/test/helpers'
 import { flashcardSet, hintSettings, hintStep, practiceItem, practiceResult } from '@/test/learnFixtures'
@@ -165,6 +165,18 @@ describe('TracingPlayer', () => {
     await flushPromises()
     expect(api.hint).toHaveBeenCalledWith('TRACING', independentSet.id, independentSet.items[0]!.key, independentSet)
     expect(pad.props('showModel')).toBe(true)
+
+    await draw(wrapper, [stroke])
+    hintApi.settings.mockResolvedValue(hintSettings({ mode: 'OFF' }))
+    receiveDataChange('study')
+    await flushPromises()
+    expect(pad.props('showModel')).toBe(false)
+    expect(pad.props('strokes')).toEqual([stroke])
+    hintApi.settings.mockResolvedValue(hintSettings({ mode: 'ON_REQUEST' }))
+    receiveDataChange('study')
+    await flushPromises()
+    expect(pad.props('showModel')).toBe(true)
+    expect(api.hint).toHaveBeenCalledOnce()
   })
 
   it('locks the strokes of a save that was not confirmed, and sends the same ones again', async () => {

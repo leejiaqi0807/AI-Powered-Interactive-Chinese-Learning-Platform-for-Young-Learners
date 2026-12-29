@@ -156,10 +156,11 @@ test('an admin can apply the same saved text setting while the server switch pre
     await expect(page.getByTestId('confirm-dialog')).toHaveCount(0)
     return updated
   }
-  const result = await apply()
+  const { copiedFeatureCount, ...result } = await apply()
   await expect(page.getByTestId('toast')).toContainText('Settings copied')
   const applied = result.features.filter((row) => row.kind === 'TEXT' && row.source === 'CUSTOM')
   expect(applied.length).toBeGreaterThan(1)
+  expect(copiedFeatureCount).toBe(applied.length - 1)
   expect(JSON.stringify(result)).not.toContain('local-test-only')
   expect(result.masterSwitchOn).toBe(false)
   await page.reload()
@@ -172,7 +173,9 @@ test('an admin can apply the same saved text setting while the server switch pre
       await expect(card.getByTestId('ai-provider-key-hint')).toContainText('…only')
     } else await expect(card.getByTestId('ai-provider-source-' + row.source)).toBeChecked()
   }
-  expect((await apply()).features.map((item) => item.revision)).toEqual(result.features.map((item) => item.revision))
+  const repeated = await apply()
+  expect(repeated.copiedFeatureCount).toBe(0)
+  expect(repeated.features.map((item) => item.revision)).toEqual(result.features.map((item) => item.revision))
   await expect(page.getByTestId('toast')).toContainText('Nothing was copied')
   const persisted = await resultOf<AdminAiProviders>(request.get(url, { headers }))
   expect(persisted).toEqual(result)

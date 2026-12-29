@@ -1,0 +1,57 @@
+run	E2E_LOCAL_flags	filters	exit	started_utc	duration_s	passed	failed_or_timeout	skipped	interrupted_or_unrun	global_errors	source_differences	browser	credited_cases
+lifecycle	MAIL_LIFECYCLE		0	2026-12-29T15:21:21.080Z	137.1	11	0	0	0	0	34	Chromium	0
+desktop			1	2026-12-29T15:23:46.986Z	1586.8	268	1	0	0	0	34	Chromium	0
+catalogue	AI,COURSES	55-large-catalogue	0	2026-12-29T15:50:16.414Z	1557.1	29	0	0	0	0	16	Chromium	0
+mailAccount	MAIL	40-account 70-account 75-class	1	2026-12-29T16:16:19.436Z	192.0	16	1	0	0	0	0	Chromium	0
+mailIdentity	MAIL	58-identity 74-visitor	0	2026-12-29T16:19:32.551Z	156.6	18	0	0	0	0	0	Chromium	18
+mail	MAIL	mail.spec.ts	0	2026-12-29T16:22:10.885Z	232.4	14	0	0	0	0	0	Chromium	14
+curriculum	CURRICULUM		0	2026-12-29T16:26:04.577Z	582.0	6	0	0	0	0	0	Chromium	6
+jobs	JOBS		0	2026-12-29T16:35:48.408Z	125.8	1	0	0	0	0		Chromium	0
+library	LIBRARY		0	2026-12-29T16:37:56.934Z	252.8	8	0	0	0	0	0	Chromium	8
+digest	DIGEST		0	2026-12-29T16:42:11.233Z	195.0	1	0	0	0	0	0	Chromium	1
+catalogueFinal	AI,COURSES	55-large-catalogue	0	2026-12-29T16:45:35.513Z	1392.6	29	0	0	0	0	0	Chromium	29
+providers	AI,MAIL	39-operations 43-continuity 44-provider 50-operations 53-admin 56-service 62-editor 63-retention 64-learning 65-class 66-account 68-learning 69-service 76-notification provider.spec	stopped			9	5		102			Chromium	0
+modelMail	AI,MAIL	43-continuity 44-provider 50-operations 53-admin 56-service 62-editor 63-retention 64-learning 65-class 66-account 68-learning 69-service 76-notification provider.spec	1	2026-12-29T15:35:47.080Z	1774.0	93	16	0	0	0	29	Chromium	0
+freshOps	AI,MAIL	43-continuity 44-provider 53-admin 62-editor 69-service	0	2026-12-29T16:05:26.247Z	269.8	11	0	0	0	0	9	Chromium	0
+notify	AI,MAIL	76-notification	0	2026-12-29T16:09:59.126Z	684.6	3	0	0	0	0	0	Chromium	3
+providerFinal	AI,MAIL	provider.spec.ts	0	2026-12-29T16:21:25.956Z	320.3	32	0	0	0	0	0	Chromium	32
+retention	AI,MAIL	63-retention 64-learning 65-class 66-account 68-learning	0	2026-12-29T16:26:48.792Z	481.3	16	0	0	0	0	0	Chromium	16
+serviceLatest	AI,MAIL	"56-service --grep ""service EN"""	0	2026-12-29T16:34:53.829Z	182.7	14	0	0	0	0	0	Chromium	14
+serviceBM	AI,MAIL	"56-service --grep ""service BM"""	0	2026-12-29T16:38:31.818Z	177.8	14	0	0	0	0	0	Chromium	14
+lifecycleFinal	MAIL_LIFECYCLE		0	2026-12-29T16:41:33.019Z	172.4	11	0	0	0	0	0	Chromium	11
+voiceFinal	VOICE		0	2026-12-29T16:44:32.863Z	998.7	5	0	0	0	0	0	Chromium	5
+volume	VOLUME		0	2026-12-29T15:33:11.039Z	1442.3	1	0	0	0	0	29	Chromium	0
+opsAI	AI	39-operations	0	2026-12-29T15:57:20.258Z	181.6	7	0	0	0	0	10	Chromium	0
+voice	VOICE		0	2026-12-29T16:00:24.446Z	1015.3	5	0	0	0	0	10	Chromium	0
+course	COURSES		0	2026-12-29T16:17:22.458Z	267.4	5	0	0	0	0	0	Chromium	5
+desktopFinal			0	2026-12-29T16:21:52.457Z	1718.8	272	0	0	0	0	0	Chromium	272
+stateFinal	EDGES,CONDITIONS,TRANSITIONS,REENTRY		0	2026-12-29T16:50:39.445Z	733.5	24	0	0	0	0	0	Chromium	24
+revisionFinal	REVISION		0	2026-12-29T17:02:55.150Z	96.9	3	0	0	0	0	0	Chromium	3
+revision	REVISION		0	2026-12-29T15:41:50.371Z	101.7	3	0	0	0	0	25	Chromium	0
+support-EN	AI,MAIL	"56-service-handoffs --grep ""service EN"""	0	2026-12-29T15:43:48.099Z	163.9	14	0	0	0	0	24	Chromium	0
+support-BM	AI,MAIL	"56-service-handoffs --grep ""service BM"""	0	2026-12-29T15:46:34.729Z	156.2	14	0	0	0	0	22	Chromium	0
+support-ZH	AI,MAIL	"56-service-handoffs --grep ""service ZH"""	0	2026-12-29T15:49:13.792Z	190.3	16	0	0	0	0	17	Chromium	0
+opsLatest	AI,MAIL	50-operations-paths	0	2026-12-29T15:52:27.091Z	157.2	3	0	0	0	0	15	Chromium	0
+state	EDGES,CONDITIONS,TRANSITIONS,REENTRY		1	2026-12-29T15:55:14.104Z	758.1	22	1	0	0	0	13	Chromium	0
+roles	ROLES,CONCURRENCY		0	2026-12-29T16:07:55.387Z	269.0	19	0	0	0	0	7	Chromium	0
+completion	NOTICES,VISIBILITY,CLASS_COMPLETION,RENEWAL		0	2026-12-29T16:12:27.253Z	1113.3	12	0	0	0	0	0	Chromium	12
+business	BUSINESS		0	2026-12-29T16:31:03.407Z	1267.9	74	0	0	0	0	0	Chromium	74
+expiry	MAIL	48-link-expiry	0	2026-12-29T15:56:22.092Z	3676.1	1	0	0	0	0	13	Chromium	1
+midnight	MIDNIGHT		0	2026-12-29T16:06:24.968Z	973.4	1	0	0	0	0	8	Chromium	0
+aiNight	AI,MIDNIGHT		0	2026-12-29T16:22:48.792Z	801.1	1	0	0	0	0	0	Chromium	1
+batch	BATCH		0	2026-12-29T16:36:13.618Z	371.2	1	0	0	0	0	0	Chromium	1
+timers	TIMERS		0	2026-12-29T16:42:28.281Z	365.3	1	0	0	0	0	0	Chromium	1
+longWindows	MAIL	longWindows.diagnostic.ts	0	2026-12-29T16:48:45.267Z	78.2	1	0	0	0	0	0	Chromium	1
+planWindows		planWindows.diagnostic.ts	0	2026-12-29T16:50:05.935Z	93.3	4	0	0	0	0	0	Chromium	4
+edge		02-auth-and-access 04d-student-ai-and-progress 09-preferences 10-desktop 11-hints-and-publication 28-continuity	0	2026-12-29T16:15:36.035Z	526.5	64	0	0	0	0	0	Edge	64
+opsFinal	AI,MAIL	50-operations-paths	0	2026-12-29T16:24:25.508Z	139.4	3	0	0	0	0	0	Chromium	3
+offlineFinal	AI	39-operations	0	2026-12-29T16:26:47.471Z	197.0	7	0	0	0	0	0	Chromium	7
+freshFinal	AI,MAIL	43-continuity 44-provider 53-admin 62-editor 69-service	0	2026-12-29T16:30:07.208Z	286.5	11	0	0	0	0	0	Chromium	11
+serviceZH	AI,MAIL	"56-service --grep ""service ZH"""	0	2026-12-29T16:34:56.373Z	211.8	16	0	0	0	0	0	Chromium	16
+rolesFinal	ROLES,CONCURRENCY		0	2026-12-29T16:38:31.722Z	292.7	19	0	0	0	0	0	Chromium	19
+midnightFinal	MIDNIGHT		0	2026-12-29T16:43:28.795Z	974.3	1	0	0	0	0	0	Chromium	1
+mail40	MAIL	40-account-audit	0	2026-12-29T16:19:47.184Z	110.1	10	0	0	0	0	0	Chromium	10
+mail70	MAIL	70-account-completion	0	2026-12-29T16:21:40.010Z	114.3	5	0	0	0	0	0	Chromium	5
+mail75	MAIL	75-class-conflicts	0	2026-12-29T16:26:52.803Z	93.4	2	0	0	0	0	0	Chromium	2
+volumeFinal	VOLUME		0	2026-12-29T16:28:32.182Z	1749.3	1	0	0	0	0	0	Chromium	1
+scheduledFinal	JOBS		0	2026-12-29T16:57:48.444Z	114.2	1	0	0	0	0	0	Chromium	1

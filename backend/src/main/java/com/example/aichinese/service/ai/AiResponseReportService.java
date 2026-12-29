@@ -2,6 +2,7 @@ package com.example.aichinese.service.ai;
 
 import static com.example.aichinese.util.PersonalDataRedactor.sanitizeAndRedact;
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
+import static org.springframework.http.HttpStatus.CONFLICT;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
 import java.time.LocalDateTime;
@@ -9,6 +10,7 @@ import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -136,9 +138,13 @@ public class AiResponseReportService {
         if (earlier != null && earlier.getStatus() == AiResponseReportStatus.PENDING_REVIEW) {
             // After a lost reply the learner may have changed the reason or the note, so the newer ones count.
             // Without a note, a second report leaves the first one's words alone.
-            if (report.getDescription() != null || earlier.getDescription() == null) {
+            if ((report.getDescription() != null || earlier.getDescription() == null)
+                    && (earlier.getReasonCategory() != reason
+                    || !Objects.equals(earlier.getDescription(), report.getDescription()))) {
                 earlier.setReasonCategory(reason);
                 earlier.setDescription(report.getDescription());
+                // One pending task, with the latest reason. An unchanged retry must not revive a read notice.
+                notifyAdmins(earlier, student);
             }
             return earlier;
         }
@@ -213,6 +219,9 @@ public class AiResponseReportService {
         if (report.getStatus() != AiResponseReportStatus.PENDING_REVIEW) {
             throw new ResponseStatusException(BAD_REQUEST, "This AI report is already closed.");
         }
+        if (!report.isUnchangedSince(request.expectedUpdatedAt())) {
+            throw new ResponseStatusException(CONFLICT, "This AI report changed. Check the latest details before deciding.");
+        }
         String reviewerNote = AiInputSanitizer.requireText(
                 request.reviewerNote(), MAX_REVIEWER_NOTE_LENGTH, "Reviewer note is required.");
 
@@ -220,6 +229,7 @@ public class AiResponseReportService {
         report.setReviewerUser(reviewer);
         report.setReviewerNote(reviewerNote);
         report.setReviewedAt(LocalDateTime.now());
+        aiResponseReportRepository.flush();
 
         // The log names the decision ("AI report resolved" / "dismissed").
         boolean resolved = decision == AiResponseReportStatus.RESOLVED;
@@ -269,8 +279,10 @@ public class AiResponseReportService {
                 () -> needsReviewDraft(report, studentName),
                 TARGET_TYPE + ":" + reportId,
                 student.getId(),
-                () -> aiResponseReportRepository.findStatusWithReadLock(reportId).orElse(null)
-                        == AiResponseReportStatus.PENDING_REVIEW);
+                () -> aiResponseReportRepository.findWithReadLockById(reportId)
+                        .filter(current -> current.getStatus() == AiResponseReportStatus.PENDING_REVIEW)
+                        .filter(current -> current.getUpdatedAt().equals(report.getUpdatedAt()))
+                        .isPresent());
     }
 
     private static String snapshot(String value) {
@@ -300,7 +312,8 @@ public class AiResponseReportService {
                 reviewer != null ? reviewer.getDisplayName() : null,
                 report.getReviewerNote(),
                 report.getReviewedAt(),
-                report.getCreatedAt());
+                report.getCreatedAt(),
+                report.getUpdatedAt());
     }
 
     private static StudentAiResponseReportResponse toStudentResponse(AiResponseReport report) {

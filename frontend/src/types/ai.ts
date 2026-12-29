@@ -78,6 +78,7 @@ export interface StudentAiResponseReportResponse {
 }
 
 export interface AdminAiResponseReportResponse extends StudentAiResponseReportResponse {
+  updatedAt: string
   studentName: string
   /** The learner deleted their account: what they wrote is gone, and nobody receives the note. */
   studentDeleted: boolean
@@ -347,6 +348,8 @@ export interface AdminAiFeatureConfig extends AiProviderFields {
 
 /** `GET /admin/ai/providers`: the master switch, what the server configuration offers, and every feature. */
 export interface AdminAiProviders {
+  /** Only apply-to-all returns the number of recipients changed by this request. */
+  copiedFeatureCount?: number
   /** `AI_ENABLE_REAL_PROVIDER`: when off, no feature can reach a provider whatever is saved. */
   masterSwitchOn: boolean
   serverDefaults: {

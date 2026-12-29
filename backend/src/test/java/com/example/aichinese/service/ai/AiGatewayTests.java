@@ -277,6 +277,26 @@ class AiGatewayTests {
     }
 
     @Test
+    void aProviderThatCannotReadTheHandwritingConsumesQuotaButDoesNotLogASuccess() {
+        record PhotoOutcome(String failureMessage) implements AiGateway.FeatureOutcome {}
+        when(client.generateText(any(), any())).thenReturn(AiProviderResult.success("{\"status\":\"UNREADABLE\"}", 8));
+        var call = AiGateway.AiCall.json(student, "session-1", AiFeatureKey.PRACTICE_CHECK, "en", "Check",
+                json -> new PhotoOutcome("UNREADABLE".equals(AiJson.text(json, "status")) ? "Retake the photo." : null))
+                .withImage(new AiProviderPrompt.AiImageInput(new byte[] { 1, 2, 3 }, "image/png"));
+
+        var result = gateway.execute(call);
+
+        verify(limiter).checkProviderCallAllowed(student, "session-1");
+        assertThat(result.status()).isEqualTo(AiRequestStatus.FAILED);
+        assertThat(result.userMessage()).isEqualTo("Retake the photo.");
+        var entry = loggedEntry();
+        assertThat(entry.status()).isEqualTo(AiRequestStatus.FAILED);
+        assertThat(entry.tokenCount()).isEqualTo(8);
+        assertThat(entry.errorSummary()).isEqualTo(result.userMessage());
+        assertThat(entry.outputLength()).isZero();
+    }
+
+    @Test
     void pronunciationSafetyBlockAndProviderExceptionReturnLoggedFailures() {
         when(safetyGuard.blocksAiRequest("谢谢")).thenReturn(true);
         var blocked = gateway.assessPronunciation(student, "session-1", "en", "谢谢", RECORDING);

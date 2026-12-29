@@ -80,15 +80,20 @@ describe('useClassCatalogue', () => {
 
   it('keeps server order across batches even when later requests finish first', async () => {
     const delayed = deferred<PageResponse<ClassCard>>()
-    const loader = vi.fn(async ({ page }: CatalogueQuery) =>
-      page === 1 ? delayed.promise : pageOf([card(page + 1)], page, 600, 100),
-    )
+    const batch = (page: number) =>
+      pageOf(
+        Array.from({ length: 100 }, (_, offset) => card(page * 100 + offset + 1)),
+        page,
+        600,
+        100,
+      )
+    const loader = vi.fn(async ({ page }: CatalogueQuery) => (page === 1 ? delayed.promise : batch(page)))
     const { result } = mountCatalogue(loader)
     await flushPromises()
     expect(result.allCards.value).toEqual([])
-    delayed.resolve(pageOf([card(2)], 1, 600, 100))
+    delayed.resolve(batch(1))
     await flushPromises()
-    expect(result.allCards.value.map(({ id }) => id)).toEqual([1, 2, 3, 4, 5, 6])
+    expect(result.allCards.value.map(({ id }) => id)).toEqual(Array.from({ length: 600 }, (_, i) => i + 1))
   })
 
   it('keeps filtering available while a shared topic request is pending across a catalogue retry', async () => {
@@ -120,13 +125,45 @@ describe('useClassCatalogue', () => {
       .fn<typeof publicClassesApi.search>()
       .mockResolvedValueOnce(pageOf(first, 0, 101, 100))
       .mockResolvedValueOnce(pageOf([card(2), card(1, 'Travel')], 1, 102, 100))
+      .mockResolvedValueOnce(pageOf([card(102), ...first.slice(0, 99)], 0, 102, 100))
+      .mockResolvedValueOnce(pageOf([card(2), card(1, 'Travel')], 1, 102, 100))
     const { result } = mountCatalogue(loader)
     await flushPromises()
 
-    expect(result.totalItems.value).toBe(101)
-    expect(result.themes.value).toContainEqual({ name: 'Daily life', count: 100 })
+    expect(result.totalItems.value).toBe(102)
+    expect(result.themes.value).toContainEqual({ name: 'Daily life', count: 101 })
     result.page.value = 8
-    expect(result.items.value.map(({ id }) => id)).toEqual([5, 4, 3, 2, 1])
+    expect(result.items.value.map(({ id }) => id)).toEqual([6, 5, 4, 3, 2, 1])
+    expect(result.allCards.value.filter(({ id }) => id === 2)).toHaveLength(1)
+  })
+
+  it('keeps the final live class when an earlier class is archived between requests', async () => {
+    const cards = Array.from({ length: 101 }, (_, index) => card(101 - index))
+    const loader = vi
+      .fn<typeof publicClassesApi.search>()
+      .mockResolvedValueOnce(pageOf(cards.slice(0, 100), 0, 101, 100))
+      .mockResolvedValueOnce(pageOf([], 1, 100, 100))
+      .mockResolvedValueOnce(pageOf(cards.slice(1), 0, 100, 100))
+    const { result } = mountCatalogue(loader)
+    await flushPromises()
+    expect(result.allCards.value.map((c) => c.id)).toEqual(cards.slice(1).map((c) => c.id))
+    expect(loader.mock.calls.map(([q]) => q.page)).toEqual([0, 1, 0])
+  })
+
+  it('stops after one restart if classes still overlap and lets the visitor retry', async () => {
+    const cards = Array.from({ length: 101 }, (_, index) => card(index + 1))
+    const loader = vi.fn(async ({ page }: CatalogueQuery) =>
+      pageOf(page ? [card(100)] : cards.slice(0, 100), page, 101, 100),
+    )
+    const { result } = mountCatalogue(loader)
+    await flushPromises()
+    expect(loader).toHaveBeenCalledTimes(4)
+    expect(result.resource.error.value).toBeTruthy()
+    expect(result.allCards.value).toEqual([])
+    loader.mockImplementation(async ({ page }) => pageOf(cards.slice(page * 100, page * 100 + 100), page, 101, 100))
+    await result.resource.reload()
+    expect(result.resource.error.value).toBeNull()
+    expect(result.allCards.value).toEqual(cards)
   })
 
   it('reports a later page failure without presenting an incomplete catalogue, and can retry', async () => {

@@ -3,6 +3,14 @@ import { computed, shallowReactive, shallowRef } from 'vue'
 import { getAuthSessionVersion } from '@/api/http'
 import { apiErrorStatus, isWriteOutcomeUnknown } from '@/utils/apiError'
 
+/** Date.parse drops the sub-millisecond part of the server's version timestamps. */
+export function isNewerVersion(candidate: string, loaded: string): boolean {
+  const difference = Date.parse(candidate) - Date.parse(loaded)
+  if (difference !== 0) return difference > 0
+  const fraction = (time: string) => Number(time.match(/\.\d+/)?.[0] ?? 0)
+  return fraction(candidate) > fraction(loaded)
+}
+
 /**
  * A lost response can hide a committed save. On conflict, retry once against the latest version only
  * when it matches an unconfirmed edit of this record in the same session.

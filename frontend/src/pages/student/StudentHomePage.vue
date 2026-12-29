@@ -217,7 +217,7 @@ const MOVE_DATE_DAYS = 7
 
 const { t, locale } = useLocalMessages({ studentHome: studentHomeMessages, plan: planSummaryMessages })
 const resource = useResource(loadHome)
-onDataChange(['progress', 'study', 'ai', 'day', 'resume'], resource.reload)
+onDataChange(['progress', 'study', 'ai', 'day', 'resume', 'confirmation', 'profile'], resource.reload)
 const isStale = useStaleGuard().guardRequest()
 const { toast, showToast } = useToast()
 const withRewards = useGoalRewardText()

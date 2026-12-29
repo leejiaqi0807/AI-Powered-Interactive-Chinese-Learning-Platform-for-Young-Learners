@@ -70,6 +70,27 @@ class AccountIntegrationTests extends ApiIntegrationTest {
     private LessonRepository lessonRepository;
 
     @Test
+    void aStaleNameCannotOverwriteANewerNameAndAnIdenticalRetryDoesNotChangeOtherFields() throws Exception {
+        String email = uniqueEmail("profile-version");
+        String token = api.registerStudent(email);
+        String profile = "/api/v1/users/me/profile";
+        String original = user(email).getDisplayName();
+        var update = Map.of("displayName", "Alicia", "expectedDisplayName", original);
+        mockMvc.perform(api.jsonPut(profile, token, Map.of("preferredLanguage", "ms")))
+                .andExpect(status().isOk());
+        mockMvc.perform(api.jsonPut(profile, token, update))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.preferredLanguage").value("ms"));
+        mockMvc.perform(api.jsonPut(profile, token, Map.of(
+                        "displayName", "Alicia Tan", "expectedDisplayName", original, "preferredLanguage", "en")))
+                .andExpect(status().isConflict());
+        mockMvc.perform(api.jsonPut(profile, token, update))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.fullName").value("Alicia"))
+                .andExpect(jsonPath("$.data.preferredLanguage").value("ms"));
+    }
+
+    @Test
     void anAccountReferenceRetainsItsIdentityOutsideThePersistenceContext() {
         User account = user(ADMIN_EMAIL);
         User reference = userRepository.getReferenceById(account.getId());
@@ -632,7 +653,7 @@ class AccountIntegrationTests extends ApiIntegrationTest {
         assertThat(supportRequestRepository.findById(visitorTicketId)).isPresent();
     }
 
-    /** A request sent through the public Help page; its subject is the message's first line. */
+    /** A request sent through the public Help page, with its subject taken from the first visible line. */
     private Long visitorRequest(String email, String message) throws Exception {
         return supportRequestId(api.sendVisitorRequest(Map.of("email", email, "topic", "ACCOUNT", "message", message)));
     }

@@ -1046,13 +1046,15 @@ describe('AdminSupportPage', () => {
   })
 
   it.each(['REQUESTER', 'AUTO'] as const)(
-    'does not offer Undo if the server already closed the request (%s)',
+    'keeps the draft and skips Undo if the server already closed the request (%s)',
     async (closedBy) => {
       supportApi.solve.mockResolvedValue(detailOf(summary({ status: 'SOLVED', solvedAt: now, closedBy })))
       const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
+      await replyInput(wrapper).setValue('Unsent explanation')
       await wrapper.get('[data-testid="admin-support-solve"]').trigger('click')
       await flushPromises()
       expect(wrapper.find('[data-testid="admin-support-reopen"]').exists()).toBe(true)
+      expect(wrapper.get<HTMLTextAreaElement>('#admin-support-draft').element.value).toBe('Unsent explanation')
       expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
       expect(supportApi.solve).toHaveBeenCalledOnce()
       expect(supportApi.reopen).not.toHaveBeenCalled()

@@ -73,9 +73,12 @@
         :error-title="failure?.titleKey ? t(failure.titleKey) : undefined"
       >
         <!-- A failed save can be repeated from here; a load error has its own retry in the page's error state. -->
-        <template v-if="failure?.review || failure?.retry" #actions>
+        <template v-if="failure?.removed || failure?.review || failure?.retry" #actions>
+          <RouterLink v-if="failure.removed" class="btn btn-secondary btn-sm" :to="{ name: 'admin-classes' }">
+            {{ t('nav.classes') }}
+          </RouterLink>
           <button
-            v-if="failure.review"
+            v-else-if="failure.review"
             ref="reviewButton"
             type="button"
             class="btn btn-secondary btn-sm"
@@ -106,28 +109,32 @@
         v-model:title="content.title"
         v-model:unit-id="content.unitId"
         v-model:key-phrases="content.keyPhrases"
-        :editor="editor"
+        :editor="panelEditor!"
+        :removed="failure?.removed"
         :unit-names="unitNames"
         :title-error="titleError"
         :write-pending="writePending"
         :inert="pendingAction === 'copy'"
         @blur-title="validateTitle"
+        @removed="markRemoved"
         @updated="applyPanelUpdate"
         @notice="showToast"
         @saving="panelSaving = $event"
       />
       <LessonActivitiesPanel
         v-else-if="tab === 'activities'"
-        :editor="editor"
+        :editor="panelEditor!"
         :inert="saving"
+        @removed="markRemoved"
         @updated="applyPanelUpdate"
         @notice="showToast"
         @saving="panelSaving = $event"
       />
       <LessonQuizPanel
         v-else-if="tab === 'quiz'"
-        :editor="editor"
+        :editor="panelEditor!"
         :inert="saving"
+        @removed="markRemoved"
         @updated="applyPanelUpdate"
         @notice="showToast"
         @error="onQuizError"
@@ -151,7 +158,7 @@
             </span>
             <!-- Saved edits of a published lesson can be dropped: learners keep the published version anyway. -->
             <button
-              v-if="editor.status === 'PUBLISHED' && (editor.hasUnpublishedChanges || quiz?.correctionsWaiting)"
+              v-if="canDiscard"
               type="button"
               class="btn btn-ghost btn-sm"
               :disabled="writePending"
@@ -293,7 +300,7 @@ import LessonActivitiesPanel from '@/components/classes/admin/LessonActivitiesPa
 import LessonContentPanel from '@/components/classes/admin/LessonContentPanel.vue'
 import LessonPreviewPanel from '@/components/classes/admin/LessonPreviewPanel.vue'
 import LessonQuizPanel from '@/components/classes/admin/LessonQuizPanel.vue'
-import { LessonOvertakenError, sendLessonChange } from '@/components/classes/admin/lessonChanges'
+import { LessonOvertakenError, lessonRemoved, sendLessonChange } from '@/components/classes/admin/lessonChanges'
 import { lessonDrawerKey } from '@/components/classes/admin/useLessonPanelGuard'
 import AppBreadcrumb from '@/components/common/AppBreadcrumb.vue'
 import AppOverlay from '@/components/common/AppOverlay.vue'
@@ -572,7 +579,16 @@ const failure = shallowRef<{
   retry?: () => void
   /** Another version is waiting to be shown over the edits here. */
   review?: boolean
+  removed?: boolean
 } | null>(null)
+// Leave local text available for copying. The original editor still owns the unsaved-change guard.
+const panelEditor = computed(() =>
+  failure.value?.removed && editor.value ? { ...editor.value, editable: false } : editor.value,
+)
+function markRemoved(): void {
+  dialog.value = null
+  failure.value = { message: () => t('lessonEditor.removed'), removed: true }
+}
 const noticeRef = ref<{ $el: HTMLElement } | null>(null)
 // Save and Publish are at the end of a long page, the notice at its top: bring it into view.
 watch(
@@ -676,7 +692,10 @@ async function runPageAction(
     await work(isCurrent)
     return isCurrent()
   } catch (reason) {
-    if (isCurrent()) onError(reason)
+    if (isCurrent()) {
+      if (lessonRemoved(reason)) markRemoved()
+      else onError(reason)
+    }
     return false
   } finally {
     if (isCurrent()) pendingAction.value = null
@@ -769,7 +788,7 @@ async function saveContent(restoreFocus = false): Promise<void> {
 const dialog = ref<'publish' | 'discard' | 'archive' | null>(null)
 const { failure: dialogFailure, error: dialogError } = useRequestFailure()
 
-const writePending = computed(() => saving.value || panelSaving.value)
+const writePending = computed(() => saving.value || panelSaving.value || failure.value?.removed === true)
 watch(
   writePending,
   (pending) => {
@@ -824,6 +843,9 @@ const publishBlocker = computed(() => {
   const blocker = lessonPublishBlocker(editor.value, draft.value, publishableContentDirty.value)
   return blocker && publishBlockerText(blocker)
 })
+const canDiscard = computed(
+  () => editor.value?.status === 'PUBLISHED' && (editor.value.hasUnpublishedChanges || quiz.value?.correctionsWaiting),
+)
 
 const publishChecklist = computed(() => [
   t('lessonEditor.publish.content'),
@@ -931,8 +953,13 @@ async function confirmAction(): Promise<void> {
       if (reason instanceof LessonOvertakenError) {
         errorKey = 'lessonEditor.changedElsewhere'
         applyEditor(reason.latest)
-        // Archived elsewhere, the lesson leaves nothing to confirm; edits that collide with it are reviewed on the page.
-        if (!reason.latest.editable || failure.value) {
+        // A refreshed lesson can lose its draft or fail the publish checklist. Only offer a retry the page still allows.
+        if (
+          !reason.latest.editable ||
+          failure.value ||
+          (action === 'publish' && publishBlocker.value) ||
+          (action === 'discard' && !canDiscard.value)
+        ) {
           dialog.value = null
           failure.value ??= { message: () => t(errorKey) }
           return

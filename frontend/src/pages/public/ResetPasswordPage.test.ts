@@ -84,6 +84,7 @@ describe('ResetPasswordPage password reset (FRAUTH05)', () => {
     expect(authApi.checkResetLink).toHaveBeenCalledWith('reset-token')
     expect(router.replace).toHaveBeenCalledWith({ name: 'reset-password', query: {} })
     expect(wrapper.get('[data-testid="link-email"]').text()).toBe('For mei@example.com')
+    expect(wrapper.find('#link-signout-notice').exists()).toBe(false)
   })
 
   it.each(['aborted', 'failed'])('removes secrets if the route replacement is %s', async (outcome) => {
@@ -206,6 +207,8 @@ describe('ResetPasswordPage password reset (FRAUTH05)', () => {
     validResetLink()
     authApi.resetPassword.mockResolvedValue(undefined)
     const wrapper = await mountPage()
+    expect(wrapper.get('#link-signout-notice').text()).toContain('signs you out on all devices')
+    expect(wrapper.get('button[type=submit]').attributes('aria-describedby')).toBe('link-signout-notice')
 
     await choosePassword(wrapper)
     await submitForm(wrapper)
@@ -223,6 +226,8 @@ describe('ResetPasswordPage password reset (FRAUTH05)', () => {
     authApi.resetPassword.mockResolvedValue(undefined)
     auth.logout.mockResolvedValue(true)
     const wrapper = await mountPage()
+    expect(wrapper.get('#link-signout-notice').text()).toContain('signs it out of this browser')
+    expect(auth.logout).not.toHaveBeenCalled()
 
     await choosePassword(wrapper)
     await submitForm(wrapper)
@@ -621,6 +626,14 @@ describe('ResetPasswordPage admin invite (FRADM01)', () => {
     auth.currentUser = { email: 'student@example.com' }
     auth.logout.mockResolvedValue(true)
     const wrapper = await mountPage()
+    expect(wrapper.get('#link-signout-notice').text()).toContain('signs it out of this browser')
+    i18n.global.locale.value = 'ms'
+    await flushPromises()
+    expect(wrapper.get('#link-signout-notice').text()).toContain('akaun lain')
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    expect(wrapper.get('#link-signout-notice').text()).toContain('此浏览器将退出该账号')
+    expect(auth.logout).not.toHaveBeenCalled()
 
     await wrapper.get('#invite-full-name').setValue('Aisyah Rahman')
     await choosePassword(wrapper)

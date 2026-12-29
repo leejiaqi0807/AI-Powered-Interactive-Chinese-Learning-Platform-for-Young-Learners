@@ -38,30 +38,35 @@
         </template>
       </StatePanel>
       <LessonDone v-else-if="result" :result="result" />
-      <SayStep v-else-if="saying && sayPhrase" v-bind="sayPhrase" :paused="savingResult || leaving" />
+      <SayStep v-else-if="saying && sayPhrase" v-bind="sayPhrase" :paused="savingResult || leaving || runBlocked" />
       <QuestionStage
         v-else-if="question"
         v-model="answer"
         v-model:audio-failed="audioFailed"
         :question="question"
-        :locked="checking || check !== null"
+        :locked="checking || check !== null || runBlocked"
         :check="check"
         :ruled-out="hint.ruledOut.value"
       />
 
-      <!-- A unit that came back meanwhile adds its questions: only a new run can answer them. -->
-      <div v-if="questionsAdded" class="callout is-danger" role="alert">
+      <div v-if="runBlocked" ref="recovery" class="callout is-danger" role="alert">
         <IconGlyph name="alert" :size="18" />
-        <span>{{ t('learn.checkpointChanged') }}</span>
-        <button class="btn btn-secondary btn-sm" type="button" data-testid="lesson-restart" @click="tryAgain">
+        <span>{{ restartMessage || closedMessage }}</span>
+        <button
+          v-if="restartMessage"
+          class="btn btn-secondary btn-sm"
+          type="button"
+          data-testid="lesson-restart"
+          @click="tryAgain"
+        >
           {{ t('learn.tryAgain') }}
         </button>
-      </div>
-      <!-- A unit joined or left the path meanwhile, so this stop is locked or gone: nothing more can be answered. -->
-      <div v-else-if="closedMeanwhile" class="callout is-danger" role="alert">
-        <IconGlyph name="alert" :size="18" />
-        <span>{{ actionError }}</span>
-        <RouterLink class="btn btn-secondary btn-sm" :to="{ name: 'student-learn' }" data-testid="lesson-closed-back">
+        <RouterLink
+          v-else
+          class="btn btn-secondary btn-sm"
+          :to="{ name: 'student-learn' }"
+          data-testid="lesson-closed-back"
+        >
           {{ t('learn.backToPath') }}
         </RouterLink>
       </div>
@@ -109,7 +114,7 @@
       </template>
     </FocusFooter>
     <!-- Saying it is not graded: Continue moves on whether or not anything was recorded. -->
-    <FocusFooter v-else-if="saying">
+    <FocusFooter v-else-if="saying && !runBlocked">
       <template #end>
         <button
           ref="sayDoneButton"
@@ -125,7 +130,7 @@
       </template>
     </FocusFooter>
     <CheckBar
-      v-else-if="question"
+      v-else-if="question && !runBlocked"
       :check="check"
       :can-check="answer !== null"
       :checking="checking"
@@ -284,17 +289,34 @@ const {
     if (sayPhrase.value) saying.value = true
     else await complete()
   },
-  keysBlocked: (): boolean => leaving.value || saying.value,
+  keysBlocked: (): boolean => leaving.value || saying.value || runBlocked.value,
   hintsAllowed: () => !isCheckpoint.value,
   loadHint: (id) => learnApi.hint(lessonId.value!, id, lesson.data.value),
 })
 
-const closedMeanwhile = computed(() =>
-  [SERVER_MESSAGE.LESSON_LOCKED, SERVER_MESSAGE.LESSON_OFF_PATH].some((message) =>
-    hasServerMessage(actionErrorReason.value, message),
-  ),
-)
-const unsaved = computed(() => !result.value && hasProgress() && !closedMeanwhile.value)
+// Both hints and grades check that the lesson is still on the path and unlocked.
+function lessonClosed(reason: unknown): boolean {
+  return (
+    hasServerMessage(reason, SERVER_MESSAGE.LESSON_LOCKED) || hasServerMessage(reason, SERVER_MESSAGE.LESSON_OFF_PATH)
+  )
+}
+const closedMessage = computed(() => {
+  if (lessonClosed(hint.errorReason.value)) return hint.refusal.value
+  return lessonClosed(actionErrorReason.value) ? actionError.value : null
+})
+const restartMessage = computed(() => {
+  if (hasServerMessage(actionErrorReason.value, SERVER_MESSAGE.LESSON_INCOMPLETE)) return t('learn.checkpointChanged')
+  if (isCheckpoint.value && hasServerMessage(actionErrorReason.value, SERVER_MESSAGE.QUESTION_NOT_IN_LESSON)) {
+    return t('learn.checkpointQuestionRemoved')
+  }
+  return null
+})
+const recovery = ref<HTMLElement | null>(null)
+watch(recovery, (panel) => {
+  if (panel) void restoreFocusIfDropped(() => recovery.value?.querySelector<HTMLElement>('button, a'))
+})
+const runBlocked = computed(() => !!(closedMessage.value || restartMessage.value))
+const unsaved = computed(() => !result.value && hasProgress() && !runBlocked.value)
 const { leaveDialog, askToLeave } = useEditorLeaveGuard(
   (target) => target.name === 'student-learn-lesson' && parseRecordId(target.params.lessonId) === lessonId.value,
   unsaved,
@@ -358,8 +380,6 @@ function leaveResult(): void {
   rankingUp.value = false
   openPage(toRevision.value ? REVISION : { name: 'student-learn', state: finishedLessonState(result.value) })
 }
-
-const questionsAdded = computed(() => hasServerMessage(actionErrorReason.value, SERVER_MESSAGE.LESSON_INCOMPLETE))
 
 /** The stop as it is now: a checkpoint's questions follow the units on the path. */
 function tryAgain(): void {

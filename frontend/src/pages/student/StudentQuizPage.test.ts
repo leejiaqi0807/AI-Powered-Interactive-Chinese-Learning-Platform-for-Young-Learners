@@ -404,6 +404,17 @@ describe('StudentQuizPage', () => {
     expect(wrapper.text()).not.toContain('Finish 1 more activity')
   })
 
+  it('stops showing a result if the learner has left the class on another device before retaking', async () => {
+    api.quizResult.mockResolvedValue(result)
+    api.startQuiz.mockRejectedValueOnce(apiStatusError(409, 'Join this class to open its lessons.'))
+    const { wrapper } = await mountQuiz('/student/quiz/9?attempt=40')
+    await buttonNamed(wrapper, 'Retake quiz').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="quiz-result"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Find classes')
+    expect(api.startQuiz).toHaveBeenCalledOnce()
+  })
+
   it('keeps a retake and its answers when a background score update finishes late', async () => {
     const refresh = deferred<QuizResult>()
     api.quizResult.mockResolvedValueOnce(result).mockReturnValueOnce(refresh.promise)
@@ -469,6 +480,59 @@ describe('StudentQuizPage', () => {
       expect(api.startQuiz).not.toHaveBeenCalled()
     },
   )
+
+  it('keeps an unconfirmed clear pending until saving and leaving has confirmed the removal', async () => {
+    api.startQuiz.mockResolvedValueOnce(answeredSession())
+    api.clearAnswer.mockRejectedValueOnce(new Error('offline'))
+    const { wrapper, router } = await mountQuiz()
+    const clear = wrapper.get<HTMLButtonElement>('[data-testid="quiz-clear"]')
+    await clear.trigger('click')
+    await flushPromises()
+    expect(api.clearAnswer).toHaveBeenCalledExactlyOnceWith(40, 1, 'v1')
+    expect(canUnload()).toBe(false)
+    expect(clear.element.disabled).toBe(false)
+    expect(wrapper.get<HTMLButtonElement>('[data-testid="quiz-submit"]').element.disabled).toBe(true)
+    await wrapper.get('[data-testid="focus-close"]').trigger('click')
+    await wrapper.get('[data-testid="quiz-pause"]').trigger('click')
+    await flushPromises()
+    expect(api.clearAnswer).toHaveBeenCalledTimes(2)
+    expect(router.currentRoute.value.name).toBe('student-class-lesson')
+    expect(api.discardAttempt).not.toHaveBeenCalled()
+    expect(canUnload()).toBe(true)
+  })
+
+  it('allows a new choice after a failed clear without erasing it when leaving', async () => {
+    api.startQuiz.mockResolvedValueOnce(answeredSession())
+    api.clearAnswer.mockRejectedValueOnce(new Error('offline'))
+    const { wrapper, router } = await mountQuiz()
+    await wrapper.get('[data-testid="quiz-clear"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="quiz-option-102"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get<HTMLButtonElement>('[data-testid="quiz-submit"]').element.disabled).toBe(false)
+    await router.push({ name: 'student-classes' })
+    expect(api.clearAnswer).toHaveBeenCalledOnce()
+    expect(api.saveAnswer).toHaveBeenCalledExactlyOnceWith(40, { questionId: 1, optionId: 102 }, 'v1')
+  })
+
+  it('keeps a local answer through a failed background read but closes work after the class is archived', async () => {
+    api.startQuiz.mockResolvedValueOnce(typedSession())
+    const { wrapper } = await mountQuiz()
+    expect(wrapper.find('[data-testid="quiz-clear"]').exists()).toBe(false)
+    const box = wrapper.get<HTMLInputElement>('#answer-1')
+    await box.setValue('早')
+    api.lesson.mockRejectedValueOnce(new Error('offline'))
+    receiveDataChange('study')
+    await flushPromises()
+    expect(box.element.value).toBe('早')
+    api.lesson.mockResolvedValueOnce(lesson({ archived: true }))
+    receiveDataChange('study')
+    await flushPromises()
+    expect(wrapper.find('#answer-1').exists()).toBe(false)
+    expect(wrapper.text()).toContain('This class is archived')
+    expect(api.startQuiz).toHaveBeenCalledOnce()
+    expect(api.discardAttempt).not.toHaveBeenCalled()
+  })
 
   it('saves an unblurred draft before navigating and keeps the attempt when offline', async () => {
     api.startQuiz.mockResolvedValue(typedSession())
@@ -640,6 +704,25 @@ describe('StudentQuizPage', () => {
     await buttonNamed(wrapper, 'Previous').trigger('click')
     expect(wrapper.get('[data-testid="class-hint-report"]').text()).toBe('Reported')
     expect(wrapper.get<HTMLButtonElement>('[data-testid="class-hint-report"]').element.disabled).toBe(true)
+  })
+
+  it('hides a late hint while hints are off and restores it without another request', async () => {
+    useMode('ON_REQUEST')
+    const pending = deferred<{ hint: string }>()
+    api.hint.mockReturnValueOnce(pending.promise)
+    const { wrapper } = await mountQuiz()
+    await wrapper.get('[data-testid="class-hint-show"]').trigger('click')
+    useMode('OFF')
+    receiveDataChange('study')
+    await flushPromises()
+    pending.resolve({ hint: 'A greeting.' })
+    await flushPromises()
+    expect(wrapper.find('.hint-panel').exists()).toBe(false)
+    useMode('ON_REQUEST')
+    receiveDataChange('study')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="class-hint"]').text()).toContain('A greeting.')
+    expect(api.hint).toHaveBeenCalledOnce()
   })
 
   it('offers the hint only once the learner is stuck, and never once they picked an answer', async () => {

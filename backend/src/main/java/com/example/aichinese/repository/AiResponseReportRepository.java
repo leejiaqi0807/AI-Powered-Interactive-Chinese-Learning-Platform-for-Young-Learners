@@ -18,7 +18,6 @@ import org.jspecify.annotations.NonNull;
 import com.example.aichinese.dto.admin.AdminDashboardResponse;
 import com.example.aichinese.entity.AiResponseReport;
 import com.example.aichinese.entity.enums.AiFeatureKey;
-import com.example.aichinese.entity.enums.AiResponseReportStatus;
 
 import jakarta.persistence.LockModeType;
 
@@ -77,8 +76,7 @@ public interface AiResponseReportRepository extends JpaRepository<AiResponseRepo
     Optional<AiResponseReport> findLockedById(Long id);
 
     @Lock(LockModeType.PESSIMISTIC_READ)
-    @Query("select report.status from AiResponseReport report where report.id = :id")
-    Optional<AiResponseReportStatus> findStatusWithReadLock(@Param("id") Long id);
+    Optional<AiResponseReport> findWithReadLockById(Long id);
 
     /** Account deletion: plan reports carry the learner's own goal words and SparkBot's personal plan copy. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
@@ -95,6 +93,7 @@ public interface AiResponseReportRepository extends JpaRepository<AiResponseRepo
     @Query(value = """
             update ai_response_reports
             set description = null, prompt_snapshot = null, item_ref = null,
+                updated_at = greatest(updated_at + interval 1 microsecond, current_timestamp(6)),
                 ai_response_snapshot = regexp_replace(ai_response_snapshot, :identifiers, '…', 1, 0, 'i'),
                 reviewer_note = regexp_replace(reviewer_note, :identifiers, '…', 1, 0, 'i')
             where student_user_id = :studentUserId

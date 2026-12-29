@@ -201,7 +201,7 @@ describe('admin AI wrappers', () => {
 
     await adminAiApi.reports({ page: 1, size: 8 })
     await adminAiApi.report(3)
-    await adminAiApi.reviewReport(3, 'DISMISSED', 'The answer was correct.')
+    await adminAiApi.reviewReport(3, 'DISMISSED', 'The answer was correct.', '2026-10-26T12:00:00Z')
     await adminAiApi.usageSummary()
     await adminAiApi.usageLogs({ featureType: 'CHAT_TUTOR', status: '', userRole: 'STUDENT' }, 2, 10)
     await adminAiApi.settings()
@@ -225,7 +225,11 @@ describe('admin AI wrappers', () => {
       {
         method: 'POST',
         url: '/admin/ai/reports/3/review',
-        data: { status: 'DISMISSED', reviewerNote: 'The answer was correct.' },
+        data: {
+          status: 'DISMISSED',
+          reviewerNote: 'The answer was correct.',
+          expectedUpdatedAt: '2026-10-26T12:00:00Z',
+        },
       },
       { method: 'GET', url: '/admin/ai/usage/summary' },
       {

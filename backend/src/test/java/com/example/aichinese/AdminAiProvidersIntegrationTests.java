@@ -37,7 +37,6 @@ import com.example.aichinese.service.ai.AiTestSupport;
 import com.example.aichinese.support.ApiIntegrationTest;
 import com.example.aichinese.support.StubHttpServer;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.node.StringNode;
 import com.sun.net.httpserver.HttpExchange;
 
 /**
@@ -85,7 +84,7 @@ class AdminAiProvidersIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
-    void everyFeatureIsListedInOrderWithTheServerDefaultsAndOnlyAdminsSeeIt() throws Exception {
+    void everyFeatureIsListedInOrderWithTheServerDefaults() throws Exception {
         String admin = api.adminToken();
         mockMvc.perform(api.authGet(PROVIDERS, admin))
                 .andExpect(status().isOk())
@@ -338,9 +337,16 @@ class AdminAiProvidersIntegrationTests extends ApiIntegrationTest {
         revisions.put("HANDWRITING_CHECK", 1L);
         mockMvc.perform(api.jsonPost(path, admin, revisions))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.copiedFeatureCount").value(6))
                 .andExpect(jsonPath("$.data.features[6].revision").value(2));
         // A retry after a lost response has nothing left to overwrite.
-        mockMvc.perform(api.jsonPost(path, admin, revisions)).andExpect(status().isOk());
+        mockMvc.perform(api.jsonPost(path, admin, revisions))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.copiedFeatureCount").value(0))
+                .andExpect(jsonPath("$.message").value("No AI provider settings needed to be copied."));
+        mockMvc.perform(api.authGet(PROVIDERS, admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.copiedFeatureCount").doesNotHaveJsonPath());
         assertThat(auditDescriptions(AiProviderSettingsService.APPLY_ALL_ACTION)).hasSize(1);
     }
 
@@ -368,6 +374,7 @@ class AdminAiProvidersIntegrationTests extends ApiIntegrationTest {
         MvcResult applied = mockMvc.perform(api.jsonPost(applyAll("CHAT_TUTOR", 1), admin,
                         targetVersions(AiFeature.CHAT_TUTOR, 0L)))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.copiedFeatureCount").value(5))
                 .andReturn();
         JsonNode features = api.data(applied).path("features");
         for (JsonNode feature : features) {
@@ -395,6 +402,7 @@ class AdminAiProvidersIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.jsonPost(applyAll("QUIZ_DRAFT", 2), admin,
                         targetVersions(AiFeature.QUIZ_DRAFT, 1L)))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.copiedFeatureCount").value(4))
                 .andExpect(jsonPath("$.data.features[0].provider").value("deepseek"))
                 .andExpect(jsonPath("$.data.features[0].apiKeyHint").value("…5678"))
                 .andExpect(jsonPath("$.data.features[3].source").value("OFF"))
@@ -557,9 +565,6 @@ class AdminAiProvidersIntegrationTests extends ApiIntegrationTest {
             StubHttpServer.respond(exchange, 401, "{}");
             return;
         }
-        StubHttpServer.respondJson(exchange, """
-                {"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":%s}]}],
-                 "usage":{"total_tokens":7}}
-                """.formatted(StringNode.valueOf("OK. 你好 (nǐ hǎo) means hello.")));
+        StubHttpServer.respondJson(exchange, AiTestSupport.completedOpenAiResponse("OK. 你好 (nǐ hǎo) means hello.", 7));
     }
 }

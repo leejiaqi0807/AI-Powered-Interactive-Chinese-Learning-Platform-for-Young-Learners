@@ -18,9 +18,13 @@ export function attemptOutdated(status: number | null): boolean {
   return status === 400 || status === 404 || status === 409
 }
 
-/** Nothing more can be answered or submitted: the attempt was discarded elsewhere, or its lesson was archived. */
+/** A discarded attempt, a closed lesson or a cancelled membership can no longer accept answers. */
 export function attemptOver(reason: unknown): boolean {
-  return hasServerMessage(reason, SERVER_MESSAGE.QUIZ_ATTEMPT_GONE) || lessonClosed(reason)
+  return (
+    hasServerMessage(reason, SERVER_MESSAGE.QUIZ_ATTEMPT_GONE) ||
+    hasServerMessage(reason, SERVER_MESSAGE.JOIN_CLASS_TO_OPEN_LESSONS) ||
+    lessonClosed(reason)
+  )
 }
 
 type TypedSaveResult = { ok: true } | { ok: false; failure: RequestFailure | null }
@@ -48,6 +52,8 @@ export function useQuizAttempt(options: UseQuizAttemptOptions) {
   const typed = ref<Record<number, string>>({})
   const pendingOption = shallowRef<Promise<boolean> | null>(null)
   const savingOption = computed(() => pendingOption.value !== null)
+  // A failed DELETE can have succeeded. Keep the clear action available until a reply confirms it.
+  const unconfirmedClear = ref<number | null>(null)
   // Only one text box is mounted. Changing questions waits for its save.
   let typingTimer: ReturnType<typeof setTimeout> | undefined
   const pendingTyped = shallowReactive(new Map<number, { text: string; promise: Promise<TypedSaveResult> }>())
@@ -99,7 +105,10 @@ export function useQuizAttempt(options: UseQuizAttemptOptions) {
   for (const id of typedQuestionIds) savedTyped[id] = typed.value[id] ?? ''
   const hasUnsaved = computed(
     () =>
-      savingOption.value || pendingTyped.size > 0 || [...typedQuestionIds].some((id) => textOf(id) !== savedTyped[id]),
+      savingOption.value ||
+      unconfirmedClear.value !== null ||
+      pendingTyped.size > 0 ||
+      [...typedQuestionIds].some((id) => textOf(id) !== savedTyped[id]),
   )
 
   /** A typed answer counts while its box holds text; Submit flushes any unsaved draft before grading. */
@@ -116,12 +125,18 @@ export function useQuizAttempt(options: UseQuizAttemptOptions) {
 
   const canPersist = (): boolean => options.ownsAttempt() && !options.leaving.value
 
-  async function choose(questionId: number, optionId: number): Promise<void> {
+  async function choose(questionId: number, optionId: number | null): Promise<void> {
     if (savingOption.value || options.locked.value || !canPersist()) return
-    if (chosen.value[questionId] === optionId) return
+    if (
+      chosen.value[questionId] === optionId ||
+      (optionId === null && chosen.value[questionId] === undefined && unconfirmedClear.value !== questionId)
+    )
+      return
     options.onActionError(null)
     options.onClearSubmitError()
-    chosen.value[questionId] = optionId
+    unconfirmedClear.value = optionId === null ? questionId : null
+    if (optionId === null) delete chosen.value[questionId]
+    else chosen.value[questionId] = optionId
     pendingOption.value = persistOption(questionId, optionId)
     try {
       await pendingOption.value
@@ -130,9 +145,12 @@ export function useQuizAttempt(options: UseQuizAttemptOptions) {
     }
   }
 
-  async function persistOption(questionId: number, optionId: number): Promise<boolean> {
+  async function persistOption(questionId: number, optionId: number | null): Promise<boolean> {
     try {
-      await saveAnswer({ questionId, optionId })
+      if (optionId === null) {
+        acknowledge(await studentClassesApi.clearAnswer(session.attemptId, questionId, version), questionId, null)
+        unconfirmedClear.value = null
+      } else await saveAnswer({ questionId, optionId })
       return canPersist()
     } catch (reason) {
       if (!options.ownsAttempt()) return false
@@ -207,6 +225,7 @@ export function useQuizAttempt(options: UseQuizAttemptOptions) {
 
   async function saveForLater(): Promise<boolean> {
     if (pendingOption.value && !(await pendingOption.value)) return false
+    if (unconfirmedClear.value !== null && !(await persistOption(unconfirmedClear.value, null))) return false
     return (await flushTypedAnswers()).ok && !hasUnsaved.value && canPersist()
   }
 
@@ -226,6 +245,7 @@ export function useQuizAttempt(options: UseQuizAttemptOptions) {
     expectedAnswers,
     typed,
     savingOption,
+    unconfirmedClear,
     isAnswered,
     answeredCount,
     remaining,

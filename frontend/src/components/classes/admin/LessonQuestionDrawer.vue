@@ -202,7 +202,7 @@
         type="submit"
         class="btn btn-primary"
         :form="formId"
-        :disabled="busy || missingRequired"
+        :disabled="busy || readOnly || missingRequired"
         :aria-busy="busy"
         data-testid="question-save"
       >
@@ -238,7 +238,12 @@ import { useLessonDrawerClose } from './useLessonPanelGuard'
  * offers a stuck learner while the quiz allows hints. The parent mounts it for one opening, so the draft starts from
  * the question it is given.
  */
-const props = defineProps<{ question: EditorQuestion | null; busy: boolean; error: string | null }>()
+const props = defineProps<{
+  question: EditorQuestion | null
+  busy: boolean
+  readOnly?: boolean
+  error: string | null
+}>()
 const emit = defineEmits<{ save: [payload: QuestionPayload]; close: [] }>()
 
 const { t, locale } = useLocalMessages({ lessonEditor: lessonEditorMessages, classes: classesMessages })

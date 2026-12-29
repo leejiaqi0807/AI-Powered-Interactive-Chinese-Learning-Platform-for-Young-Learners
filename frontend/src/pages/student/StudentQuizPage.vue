@@ -120,10 +120,11 @@ import { useRequestFailure, type RequestFailure } from '@/composables/useResourc
 import { classPlayerMessages } from '@/plugins/classPlayerMessages'
 import { classesMessages } from '@/plugins/classesMessages'
 import type { QuizIntro, QuizResult, QuizSession, StudentLesson } from '@/types/classes'
-import { apiErrorStatus, isWriteOutcomeUnknown } from '@/utils/apiError'
+import { ApiEnvelopeError, apiErrorStatus, hasServerMessage, isWriteOutcomeUnknown } from '@/utils/apiError'
 import { classLessonRoute, lessonAccessRefused, lessonClosed, verifyQuizAttempt } from '@/utils/classes'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { parseRecordId } from '@/utils/recordId'
+import { SERVER_MESSAGE } from '@/utils/serverMessages'
 import '@/styles/classes.css'
 
 const { t } = useLocalMessages({
@@ -217,11 +218,23 @@ async function readLesson(lessonId: number, keep = false): Promise<void> {
   try {
     const loaded = await studentClassesApi.lesson(lessonId)
     if (!stillCurrent()) return
+    if (activeSession.value && (!loaded.available || loaded.archived)) {
+      const message = loaded.available ? SERVER_MESSAGE.CLASS_ARCHIVED : SERVER_MESSAGE.LESSON_UNAVAILABLE
+      closeIfOver(new ApiEnvelopeError(message, 409))
+      return
+    }
     lesson.value = loaded
     lessonFailure.value = null
   } catch (reason) {
     if (!stillCurrent()) return
-    if (lessonAccessRefused(apiErrorStatus(reason))) lesson.value = null
+    if (lessonAccessRefused(apiErrorStatus(reason))) {
+      lesson.value = null
+      if (activeSession.value || hasServerMessage(reason, SERVER_MESSAGE.JOIN_CLASS_TO_OPEN_LESSONS)) {
+        closeAttempt()
+        actionFailure.value = { reason }
+        return
+      }
+    }
     if (!lesson.value) lessonFailure.value = { reason }
   }
 }
@@ -259,6 +272,10 @@ async function openAttempt(id: number | null, kind: 'result' | 'quiz' | 'retake'
   } catch (reason) {
     if (!readResult && isWriteOutcomeUnknown(reason)) refreshStudy(version)
     if (!ownsView(version)) return
+    if (result.value && hasServerMessage(reason, SERVER_MESSAGE.JOIN_CLASS_TO_OPEN_LESSONS)) {
+      closeIfOver(reason)
+      return
+    }
     actionFailure.value = { reason, fallback: () => t('classPlayer.quiz.loadErrorTitle') }
     if (result.value && (lessonClosed(reason) || lessonAccessRefused(apiErrorStatus(reason)))) {
       void readLesson(result.value.quiz.lessonId)
@@ -328,7 +345,9 @@ function showRevision(next: QuizSession): void {
 }
 
 function closeAttempt(): void {
+  lessonRequest++
   startView()
+  opening.value = null
   closedQuiz.value = attempt.value?.quiz ?? null
   attempt.value = null
 }
@@ -337,8 +356,8 @@ function closeAttempt(): void {
 function closeIfOver(reason: unknown): boolean {
   if (!attemptOver(reason)) return false
   closeAttempt()
-  if (lessonClosed(reason)) actionFailure.value = { reason }
-  else discardedTarget.value = lessonRoute.value
+  if (hasServerMessage(reason, SERVER_MESSAGE.QUIZ_ATTEMPT_GONE)) discardedTarget.value = lessonRoute.value
+  else actionFailure.value = { reason }
   return true
 }
 
@@ -431,10 +450,11 @@ function openRequestedAttempt(): void {
 watch([requestedId, requestedKind], openRequestedAttempt, { immediate: true })
 
 // A score stays open while another tab can improve the best score, complete activities or leave the class.
-// Only re-read submitted attempts. Never start a quiz or replace an answer draft on a background update.
+// For active work only check lesson access. Never replace an answer draft or start a quiz in the background.
 onDataChange(['study', 'resume'], async () => {
-  if (requestedKind.value !== 'result' || opening.value || activeSession.value || account !== getAuthSessionVersion())
-    return
+  if (account !== getAuthSessionVersion()) return
+  if (activeSession.value) return readLesson(activeSession.value.quiz.lessonId, true)
+  if (requestedKind.value !== 'result' || opening.value) return
   const shown = result.value
   if (!shown) return openRequestedAttempt()
   const version = ++viewVersion

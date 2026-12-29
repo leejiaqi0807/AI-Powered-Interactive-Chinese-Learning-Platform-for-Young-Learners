@@ -50,7 +50,7 @@
           <p v-if="!hasActivities">{{ t('progress.noActivities') }}</p>
           <template v-else-if="skillsComplete">
             <p>{{ t('progress.skillsComplete') }}</p>
-            <RouterLink class="btn btn-secondary btn-sm" to="/student/practice">{{ t('nav.practice') }}</RouterLink>
+            <PracticeSuggestion from="progress" class="btn btn-secondary btn-sm" />
           </template>
           <template v-else>
             <p v-if="weakest">{{ t('progress.weakest', { skill: t(SKILLS[weakest].label) }) }}</p>
@@ -205,6 +205,7 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import ProgressBar from '@/components/common/ProgressBar.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import ProgressAnswers from '@/components/learn/ProgressAnswers.vue'
+import PracticeSuggestion from '@/components/learn/practice/PracticeSuggestion.vue'
 import StreakCalendar from '@/components/learn/StreakCalendar.vue'
 import PlanProgressCard from '@/components/plan/PlanProgressCard.vue'
 import { onDataChange } from '@/composables/dataChanges'

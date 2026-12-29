@@ -8,7 +8,7 @@ import { setAccessToken } from '@/api/http'
 import type { hintApi } from '@/api/learn'
 import ClassMatching from '@/components/classes/ClassMatching.vue'
 import ClassTracing from '@/components/classes/ClassTracing.vue'
-import { onDataChange } from '@/composables/dataChanges'
+import { onDataChange, receiveDataChange } from '@/composables/dataChanges'
 import { i18n } from '@/plugins/i18n'
 import { routes } from '@/router/routes'
 import { stubSpeech } from '@/test/fakeSpeech'
@@ -157,12 +157,28 @@ describe('StudentClassActivityPage', () => {
       cards: [],
       characters: ['你', '好', '吗'].map((character) => ({ character, pinyin: '', meaning: '' })),
     })
-    const { wrapper } = await mountActivity()
+    const { wrapper } = await mountActivity('/student/classes/1/lessons/1/activities/tracing/6')
 
     wrapper.findComponent(ClassTracing).vm.$emit('finish')
     await flushPromises()
 
     expect(wrapper.get('[data-testid="activity-done"]').text()).toContain('You traced 你, 好 and 吗.')
+  })
+
+  it('keeps the current card through a mismatched refresh, then restarts on a newly published revision', async () => {
+    const { wrapper } = await mountActivity()
+    await wrapper.get('[data-testid="flashcard-next"]').trigger('click')
+    api.activity.mockResolvedValueOnce(matchingPlay)
+    receiveDataChange('study')
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+    expect(wrapper.get('.class-flashcard-word').text()).toBe('再见')
+    api.activity.mockResolvedValueOnce({ ...play, revision: 'cards-v2', cards: play.cards.slice(0, 1) })
+    await buttonNamed(wrapper, 'Try again').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.class-flashcard-word').text()).toBe('你好')
+    expect(wrapper.text()).toContain('This activity changed.')
+    expect(api.completeActivity).not.toHaveBeenCalled()
   })
 
   it('uses the actual lesson and class on a link with mismatched parents', async () => {
@@ -379,7 +395,7 @@ describe('StudentClassActivityPage', () => {
     await reviewEveryCard(wrapper)
     expect(wrapper.get<HTMLButtonElement>('[data-testid="focus-close"]').element.disabled).toBe(true)
 
-    api.activity.mockResolvedValueOnce(matchingPlay)
+    api.activity.mockResolvedValue(matchingPlay)
     await router.push(MATCHING_PATH)
     await flushPromises()
 

@@ -1,7 +1,7 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { xpApi } from '@/api/learn'
+import type { practiceApi, xpApi } from '@/api/learn'
 import type { planApi } from '@/api/plan'
 import { receiveDataChange, refreshPlatformDay } from '@/composables/dataChanges'
 import { mountAtRoute } from '@/test/routes'
@@ -10,6 +10,7 @@ import { answerInsights, progressOverview } from '@/test/learnFixtures'
 import { planSummary } from '@/test/planFixtures'
 
 const api = vi.hoisted(() => ({
+  sets: vi.fn<typeof practiceApi.sets>(),
   progress: vi.fn<typeof xpApi.progress>(),
   skills: vi.fn<typeof xpApi.progressSkills>(),
   answers: vi.fn<typeof xpApi.progressAnswers>(),
@@ -17,6 +18,7 @@ const api = vi.hoisted(() => ({
 }))
 
 vi.mock('@/api/learn', () => ({
+  practiceApi: { sets: api.sets },
   xpApi: { progress: api.progress, progressSkills: api.skills, progressAnswers: api.answers },
 }))
 vi.mock('@/api/plan', () => ({ planApi: { overview: api.overview } }))
@@ -24,6 +26,7 @@ vi.mock('@/api/plan', () => ({ planApi: { overview: api.overview } }))
 import StudentProgressPage from './StudentProgressPage.vue'
 
 const SKILLS = ['VOCABULARY', 'LISTENING', 'CHARACTERS', 'SENTENCES'] as const
+const availableSet = { id: 1, title: 'Greetings', hskLevel: 1, itemCount: 6, xpReward: 10, started: false, done: true }
 
 async function mountPage() {
   return (await mountAtRoute(StudentProgressPage, '/student/progress')).wrapper
@@ -123,6 +126,7 @@ describe('StudentProgressPage', () => {
   })
 
   it('offers general practice when even the lowest skill is complete', async () => {
+    api.sets.mockResolvedValue([availableSet])
     api.skills.mockResolvedValue({
       skills: SKILLS.map((skill) => ({ skill, total: 50, percent: 100, weeklyChange: 2 })),
       weakest: 'VOCABULARY',
@@ -137,6 +141,23 @@ describe('StudentProgressPage', () => {
     await flushPromises()
     expect(wrapper.vm.$router.currentRoute.value.fullPath).toBe('/student/practice/flashcards')
   })
+
+  it.each([
+    ['MATCHING', '/student/practice/matching'],
+    [null, '/student/learn'],
+  ])(
+    'offers a usable destination when all skills are complete and flashcards are absent (%s)',
+    async (available, href) => {
+      api.skills.mockResolvedValue({
+        skills: SKILLS.map((skill) => ({ skill, total: 1, percent: 100, weeklyChange: 100 })),
+        weakest: 'VOCABULARY',
+        nextPractice: null,
+      })
+      api.sets.mockImplementation(async (type) => (type === available ? [availableSet] : []))
+      const wrapper = await mountPage()
+      expect(wrapper.get('.progress-skills-foot a').attributes('href')).toBe(href)
+    },
+  )
 
   it('offers the first lesson when skills are empty without implying that practice does not count', async () => {
     api.skills.mockResolvedValue({

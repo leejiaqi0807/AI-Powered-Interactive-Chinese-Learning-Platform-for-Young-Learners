@@ -25,7 +25,8 @@ public record AdminAiResponseReportResponse(
         String reviewerName,
         String reviewerNote,
         LocalDateTime reviewedAt,
-        LocalDateTime createdAt) {
+        LocalDateTime createdAt,
+        LocalDateTime updatedAt) {
 
     @Override
     public String toString() {

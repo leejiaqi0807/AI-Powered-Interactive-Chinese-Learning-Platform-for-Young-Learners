@@ -4,6 +4,7 @@ import type { Page, Response } from '@playwright/test'
 
 import { E2E_FRONTEND_URL, type E2eAccount } from './accounts'
 import { fixtureSql } from './localDatabase'
+import { observeBrowser } from './observe'
 import { expect, postponeSetup, registerStudent, sidebar, signOut, test } from './support'
 
 const users = 20
@@ -40,8 +41,9 @@ async function measure(
 // One fresh backend, no page routing, no polling loop that retries slow operations. Each browser context has its own account.
 test('twenty separate learners sign in, open a lesson, submit different answers and see only their own progress', async ({
   browser,
-}) => {
+}, info) => {
   test.setTimeout(360_000)
+  const saveObservations: (() => Promise<void>)[] = []
   const pages: Page[] = []
   const failures: string[] = []
   const learners: Learner[] = []
@@ -54,6 +56,8 @@ test('twenty separate learners sign in, open a lesson, submit different answers 
           const index = start + offset
           const page = await browser.newPage({ baseURL: E2E_FRONTEND_URL, viewport: { width: 1280, height: 800 } })
           pages.push(page)
+          const finish = await observeBrowser(page.context(), info)
+          if (finish) saveObservations.push(finish)
           page.on('pageerror', (e) => failures.push(e.name))
           page.on('response', (res) => {
             if (res.status() >= 500) failures.push(res.status() + ' ' + new URL(res.url()).pathname)
@@ -174,5 +178,6 @@ test('twenty separate learners sign in, open a lesson, submit different answers 
     expect(ms[Math.ceil(0.95 * ms.length) - 1]).toBeLessThanOrEqual(3000)
   } finally {
     await Promise.allSettled(pages.map((page) => page.close()))
+    await Promise.all(saveObservations.map((finish) => finish()))
   }
 })

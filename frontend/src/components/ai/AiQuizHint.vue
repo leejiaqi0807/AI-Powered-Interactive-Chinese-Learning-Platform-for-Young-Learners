@@ -1,5 +1,5 @@
 <template>
-  <div v-if="settings && settings.mode !== 'OFF' && target && (revealed || offered)" class="ai-hint">
+  <div v-if="settings && target && (revealed || offered)" class="ai-hint">
     <div
       v-if="revealed"
       ref="card"
@@ -29,17 +29,18 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onActivated, onDeactivated, ref, watch } from 'vue'
+import { computed, nextTick, onActivated, onDeactivated, ref, toRef, watch } from 'vue'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useHintOffer } from '@/composables/useHintOffer'
-import { useHintSettings } from '@/composables/useHintSettings'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { aiGeneratorMessages } from '@/plugins/aiGeneratorMessages'
 import { hintChromeMessages } from '@/plugins/hintChromeMessages'
 import type { ChoiceQuestion } from '@/types/ai'
+import type { HintSettings } from '@/types/learn'
 
 const props = defineProps<{
+  settings: HintSettings | null
   questions: readonly ChoiceQuestion[]
   answers: readonly (number | null)[]
   ruledOut: Readonly<Partial<Record<number, number>>>
@@ -49,7 +50,6 @@ const props = defineProps<{
 const emit = defineEmits<{ ruleOut: [index: number, optionIndex: number] }>()
 
 const { t } = useLocalMessages({ aiHelper: aiGeneratorMessages, hintChrome: hintChromeMessages })
-const { settings } = useHintSettings()
 const card = ref<HTMLElement | null>(null)
 const showButton = ref<HTMLButtonElement | null>(null)
 
@@ -84,11 +84,11 @@ onDeactivated(() => {
 
 const revealed = computed(() => target.value !== null && props.ruledOut[target.value.index] !== undefined)
 const { offered, poke } = useHintOffer({
-  settings,
+  settings: toRef(props, 'settings'),
   // Each new quiz computes a fresh target even if its first unanswered index is unchanged.
   itemKey: target,
   open: computed(() => {
-    const limit = settings.value?.perSet
+    const limit = props.settings?.perSet
     return (
       active.value &&
       !props.paused &&

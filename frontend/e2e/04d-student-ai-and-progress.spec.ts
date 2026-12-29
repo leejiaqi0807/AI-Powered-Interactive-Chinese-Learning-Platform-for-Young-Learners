@@ -1,6 +1,6 @@
 import type { AiChatTurn, AiHelperStatus, PracticeCheck, PracticeCheckResult } from '../src/types/ai'
-import type { NotificationResponse } from '../src/types/api'
-import type { HintSettings, ProgressSkill, SkillProgress } from '../src/types/learn'
+import type { NotificationReadResult } from '../src/types/api'
+import type { ProgressSkill, SkillProgress } from '../src/types/learn'
 import { expireRecording, useLocalSpeech, useSyntheticRecording } from './localSpeech'
 import { AMIRA, MY_CLASS, rankName, sidebarStatus, signInAmira } from './studentSupport'
 import {
@@ -87,7 +87,7 @@ test.describe('Notifications, AI Helper, and Progress', () => {
 
       const firstWrite = page.waitForResponse((res) => /\/notifications\/\d+\/read$/.test(res.url()))
       await firstButton.click()
-      const firstResult = await resultOf<NotificationResponse & { changed: boolean }>(firstWrite)
+      const firstResult = await resultOf<NotificationReadResult>(firstWrite)
       changedId = firstResult.id
       expect(firstResult.changed).toBe(true)
       await expect(page.getByTestId('toast').getByRole('button', { name: 'Undo' })).toBeVisible()
@@ -185,7 +185,6 @@ test.describe('Notifications, AI Helper, and Progress', () => {
     await vary<AiHelperStatus>(page, 'ai/status', {
       features: { ...AI_OFF, QUIZ_GENERATOR: true },
     })
-    await vary<HintSettings>(page, 'students/hint-settings', { mode: 'ON_REQUEST' })
     await page.route('**/api/v1/ai/quiz-generator', async (route) => {
       expect(route.request().postDataJSON()).toMatchObject({ topic: 'Punctuation', numberOfQuestions: 1 })
       await route.fulfill({
@@ -211,10 +210,31 @@ test.describe('Notifications, AI Helper, and Progress', () => {
     const quiz = page.getByRole('region', { name: 'Quick quiz' })
     await quiz.getByLabel('Topic', { exact: true }).fill('Punctuation')
     await quiz.getByRole('combobox').selectOption('1')
-    await quiz.getByRole('button', { name: 'Make quiz' }).click()
-    await quiz.getByTestId('ai-quiz-hint-show').click()
-    await expect(quiz.getByRole('radio', { name: /真的。/u })).toBeDisabled()
-    await expect(quiz.getByRole('radio', { name: '谢谢。' })).toBeEnabled()
+    const account = await page.context().newPage()
+    await account.goto('/student/account')
+    const selected = account.locator('[data-testid^="hint-mode-"][aria-pressed="true"]')
+    const previous = await requiredAttribute(selected, 'data-testid')
+    const onRequest = account.getByTestId('hint-mode-on-request')
+    try {
+      await onRequest.click()
+      await expect(onRequest).toHaveAttribute('aria-pressed', 'true')
+      await quiz.getByRole('button', { name: 'Make quiz' }).click()
+      await quiz.getByTestId('ai-quiz-hint-show').click()
+      const wrong = quiz.getByRole('radio', { name: /真的。/u })
+      await expect(wrong).toBeDisabled()
+      await expect(quiz.getByRole('radio', { name: '谢谢。' })).toBeEnabled()
+      await account.getByTestId('hint-mode-off').click()
+      await expect(quiz.getByTestId('ai-quiz-hint')).toBeHidden()
+      await expect(wrong).toBeEnabled()
+      await onRequest.click()
+      await expect(quiz.getByTestId('ai-quiz-hint')).toBeVisible()
+      await expect(wrong).toBeDisabled()
+    } finally {
+      const restore = account.getByTestId(previous)
+      await restore.click()
+      await expect(restore).toHaveAttribute('aria-pressed', 'true')
+      await account.close()
+    }
     await quiz.getByText('真的？', { exact: true }).click()
     await quiz.getByRole('button', { name: 'Check answers' }).click()
     await expect(quiz.getByText('1 of 1 correct. Nice work!')).toBeVisible()

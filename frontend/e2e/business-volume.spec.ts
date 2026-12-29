@@ -5,7 +5,7 @@ import type { AuditEntry } from '../src/types/ops'
 import type { PageResponse } from '../src/types/api'
 import { E2E_ACCOUNTS } from './accounts'
 import { fixtureSql } from './localDatabase'
-import { downloadCsvRows, expect, requireFixture, resultOf, saveLanguage, signIn, test } from './support'
+import { downloadCsvRows, expect, requireFixture, resultOf, saveLanguage, signIn, test, waitForApi } from './support'
 
 const series = `WITH RECURSIVE n AS (SELECT 1 AS i UNION ALL SELECT i+1 FROM n WHERE i<101),
     sample AS (SELECT (a.i-1)*101+b.i AS num FROM n a CROSS JOIN n b),
@@ -23,7 +23,7 @@ function addHistory() {
 }
 
 async function readPage<T>(page: Page, path: string, action: () => Promise<unknown>) {
-  const pending = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith(path))
+  const pending = waitForApi(page, 'GET', path)
   await action()
   const result = await resultOf<PageResponse<T>>(pending)
   expect(JSON.stringify(result)).not.toContain('private-marker')
@@ -196,10 +196,7 @@ test('every directory filter and observed audit action matches the returned page
   ] as const
   type Row = Record<string, string | boolean | number>
   for (const [path, api, field, key, rowId, column] of fields) {
-    const loaded = () =>
-      page.waitForResponse(
-        (r) => r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/v1/admin/' + api,
-      )
+    const loaded = () => waitForApi(page, 'GET', '/admin/' + api)
     const initial = loaded()
     await page.goto(path)
     const all = await resultOf<PageResponse<Row>>(initial)

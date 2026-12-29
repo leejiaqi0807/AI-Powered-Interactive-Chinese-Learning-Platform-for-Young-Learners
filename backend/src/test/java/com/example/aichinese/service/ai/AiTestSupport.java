@@ -16,10 +16,19 @@ import com.example.aichinese.entity.enums.AiFeature;
 import com.example.aichinese.entity.enums.AiFeatureSource;
 import com.example.aichinese.repository.AiFeatureConfigRepository;
 
-/** Builds the per-feature AI settings for unit tests: the server configuration, optionally with saved rows. */
+import tools.jackson.databind.node.StringNode;
+
+/** Provider settings, routes and responses for tests that run without external services. */
 public final class AiTestSupport {
 
     private AiTestSupport() {
+    }
+
+    public static String completedOpenAiResponse(String text, int totalTokens) {
+        return """
+                {"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":%s}]}],
+                 "usage":{"total_tokens":%s}}
+                """.formatted(StringNode.valueOf(text), totalTokens);
     }
 
     public static AiProviderResult generate(AiProperties properties, AiProviderPrompt prompt) {

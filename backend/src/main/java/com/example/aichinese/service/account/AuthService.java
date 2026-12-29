@@ -1,6 +1,7 @@
 package com.example.aichinese.service.account;
 
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
+import static org.springframework.http.HttpStatus.CONFLICT;
 import static org.springframework.http.HttpStatus.UNAUTHORIZED;
 
 import java.time.Duration;
@@ -310,6 +311,11 @@ public class AuthService {
         }
         User user = currentAccount.lock(currentUser);
         boolean nameChanged = request.displayName() != null && !request.displayName().equals(user.getDisplayName());
+        // Compare only the edited field, inside the lock. A retry after a lost reply can already match.
+        if (nameChanged && request.expectedDisplayName() != null
+                && !request.expectedDisplayName().equals(user.getDisplayName())) {
+            throw new ResponseStatusException(CONFLICT, "Your name changed. Review the latest name before saving.");
+        }
         boolean languageChanged = request.preferredLanguage() != null
                 && !request.preferredLanguage().equals(user.getPreferredLanguage());
         // The entry keeps the name from before the change: account deletion looks for it in the texts that stay.

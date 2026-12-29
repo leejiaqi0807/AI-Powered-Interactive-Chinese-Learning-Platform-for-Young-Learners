@@ -16,6 +16,7 @@ import type { AdminClassPage, LessonEditor } from '../src/types/adminClasses'
 import type { ApiResponse, AuthResponse } from '../src/types/api'
 import type { AdminLearningPath } from '../src/types/learn'
 import { E2E_BACKEND_PORT, E2E_FRONTEND_URL, NEW_STUDENT_PASSWORD, type E2eAccount } from './accounts'
+import { fixtureCalls } from './localDatabase'
 import { observeBrowser } from './observe'
 
 export { expect }
@@ -51,9 +52,25 @@ function watchBrowserErrors(context: BrowserContext, expected: RegExp[]) {
 
 // Each device can allow its own network errors. Only unauthenticated 401 checks are expected suite-wide.
 export const test = base.extend<{
+  fixtureAudit: void
   expectedConsoleErrors: RegExp[]
   otherDevice: { page: Page; expectedConsoleErrors: RegExp[] }
 }>({
+  fixtureAudit: [
+    async ({ browserName }, use, info) => {
+      const before = { ...fixtureCalls }
+      await use()
+      if (process.env.E2E_AUDIT === '1' && process.env.AUDIT_PATH) {
+        const counts = {
+          browserName,
+          reads: fixtureCalls.reads - before.reads,
+          other: fixtureCalls.other - before.other,
+        }
+        await info.attach('fixture-counts', { body: JSON.stringify(counts), contentType: 'application/json' })
+      }
+    },
+    { auto: true },
+  ],
   expectedConsoleErrors: async ({ browserName }, use) => {
     await use(browserName === 'chromium' ? [failedWith(401)] : [])
   },
@@ -85,6 +102,15 @@ export const test = base.extend<{
 
 /** The backend API, for set-up, clean-up and checks that need no page: called directly, not through the Vite proxy. */
 export const API_BASE_URL = `http://127.0.0.1:${E2E_BACKEND_PORT}/api/v1`
+
+/** Match a browser request by method and API path, ignoring query parameters such as expectedUpdatedAt. */
+export function waitForApi(page: Page, method: 'GET' | 'PUT' | 'POST' | 'PATCH' | 'DELETE', path: string | RegExp) {
+  return page.waitForResponse((response) => {
+    if (response.request().method() !== method) return false
+    const endpoint = new URL(response.url()).pathname
+    return typeof path === 'string' ? endpoint === '/api/v1' + path : path.test(endpoint)
+  })
+}
 
 /** Require a successful real HTTP response before checking the business result. Keep request bodies out of logs. */
 async function apiResponse<T>(response: APIResponse | Response): Promise<ApiResponse<T>> {

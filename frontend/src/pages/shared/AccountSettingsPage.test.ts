@@ -202,7 +202,10 @@ describe('AccountSettingsPage', () => {
     await wrapper.find('#account-profile-form').trigger('submit')
     await flushPromises()
 
-    expect(accountOpsApi.updateProfile).toHaveBeenCalledWith({ displayName: 'Amira H.' })
+    expect(accountOpsApi.updateProfile).toHaveBeenCalledWith({
+      displayName: 'Amira H.',
+      expectedDisplayName: 'Amira Hassan',
+    })
     expect(auth.applySavedName).toHaveBeenCalled()
     expect(xpApi.setDailyGoal).toHaveBeenCalledWith(30)
     expect(wrapper.find('[data-testid="toast"]').text()).toBe('Changes saved.')
@@ -246,7 +249,10 @@ describe('AccountSettingsPage', () => {
     expect(wrapper.get('#account-name-error').text()).toBe('Enter your name.')
     await field.setValue(' 葛\u{E0100}\u200B ')
     await wrapper.get('#account-profile-form').trigger('submit')
-    expect(accountOpsApi.updateProfile).toHaveBeenCalledWith({ displayName: '葛\u{E0100}' })
+    expect(accountOpsApi.updateProfile).toHaveBeenCalledWith({
+      displayName: '葛\u{E0100}',
+      expectedDisplayName: 'Amira Hassan',
+    })
   })
 
   it('keeps Save off for a blank name even with a changed goal before blur', async () => {
@@ -429,6 +435,36 @@ describe('AccountSettingsPage', () => {
     await flushPromises()
     expect(wrapper.get('#account-email-error').text()).toContain('couldn’t confirm the request')
     expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
+  })
+
+  it.each([
+    ['a lost reply', { request: {} }],
+    ['a conflict', apiStatusError(409, 'The pending email change was replaced. Check the latest request.')],
+  ] as const)('shows the newer pending address after %s and keeps both drafts for review', async (_, reason) => {
+    accountOpsApi.settings
+      .mockResolvedValueOnce(settings({ pendingEmail: 'old@example.com' }))
+      .mockResolvedValueOnce(settings({ pendingEmail: 'other@example.com', pendingChangeId: 12 }))
+    accountOpsApi.requestEmailChange.mockRejectedValueOnce(reason)
+    const wrapper = await mountPage()
+    await wrapper.get('#account-name').setValue('Name draft')
+    await submitEmailChange(wrapper)
+    await flushPromises()
+
+    expect(accountOpsApi.requestEmailChange).toHaveBeenCalledOnce()
+    expect(wrapper.get('#account-email-error').text()).toContain('other@example.com')
+    expect(wrapper.get('#account-email-pending').text()).toContain('other@example.com')
+    expect(wrapper.get<HTMLInputElement>('#account-new-email').element.value).toBe('new@example.com')
+    expect(wrapper.get<HTMLInputElement>('#account-name').element.value).toBe('Name draft')
+    expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
+
+    accountOpsApi.requestEmailChange.mockResolvedValueOnce({ pendingEmail: 'new@example.com', pendingChangeId: 13 })
+    await wrapper.get('#account-email-form').trigger('submit')
+    await flushPromises()
+    expect(accountOpsApi.requestEmailChange).toHaveBeenLastCalledWith(
+      { newEmail: 'new@example.com', currentPassword: 'Password123!' },
+      12,
+    )
+    expect(wrapper.get('#account-email-pending').text()).toContain('new@example.com')
   })
 
   it.each(['resend', 'cancel'])(

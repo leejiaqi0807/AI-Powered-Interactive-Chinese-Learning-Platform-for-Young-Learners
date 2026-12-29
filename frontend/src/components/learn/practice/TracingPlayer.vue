@@ -171,8 +171,8 @@ function clear(): void {
   if (!locked.value && strokes.value.length) strokes.value = []
 }
 
-/** The faint glyph on the pad: an independent set shows it only once a hint was opened. */
-const showModel = computed(() => props.set.stage !== 'INDEPENDENT' || hint.used.value)
+/** Independent sets show the faint glyph only while the hint is visible. */
+const showModel = computed(() => props.set.stage !== 'INDEPENDENT' || hint.visibleStep.value !== null)
 
 async function finish(): Promise<void> {
   if (!ready.value || run.locked.value) return

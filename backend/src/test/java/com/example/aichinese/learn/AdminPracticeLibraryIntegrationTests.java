@@ -6,6 +6,7 @@ import static com.example.aichinese.support.ConcurrentTransactions.withPausedOpe
 import static com.example.aichinese.support.ConcurrentTransactions.withRowLock;
 import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
 import static com.example.aichinese.support.LearningApiTestClient.ADMIN_EMAIL;
+import static com.example.aichinese.support.LearningApiTestClient.USER_PASSWORD;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueSuffix;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -636,6 +637,19 @@ class AdminPracticeLibraryIntegrationTests extends ApiIntegrationTest {
                 List.of(heard("Which fruit is it?", "苹果", "苹果", "香蕉"), heard("What does 饭 mean?", "饭", "rice", "tea")));
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void aSharedListeningPromptDoesNotTurnAReplacementIntoACorrection(boolean sharedDecoy) throws Exception {
+        String prompt = "Which number?";
+        var one = heard(prompt, "一", "1", sharedDecoy ? "other" : "2");
+        var three = heard(prompt, "三", "3", sharedDecoy ? "other" : "4");
+        withMissedSet(PracticeType.LISTENING, List.of(one, three), (edit, revision) -> {
+            edit.save(List.of(heard(prompt, "五", "5", sharedDecoy ? "other" : "6"), three));
+            assertThat(revision.questions()).extracting(question -> question.required("audioText").asString())
+                    .containsExactlyInAnyOrder("一", "三");
+        });
+    }
+
     /** What was put right beside the question and the answer reaches the learners who have the item waiting. */
     @Test
     void anItemThatStaysTheSameExerciseIsAskedInRevisionAsItIsNow() throws Exception {
@@ -847,11 +861,13 @@ class AdminPracticeLibraryIntegrationTests extends ApiIntegrationTest {
         }
     }
 
-    /** The notice goes when its publication was a slip or the set is archived. An old set is never announced as new. */
+    /** Every withdrawal retires unread notices. Only a first publication taken back promptly can be announced again. */
     @Test
     void theNoticeOfANewSetIsTakenBackWithItAndNeverRepeated() throws Exception {
         String admin = api.adminToken();
         String learner = learnerWithXp("library-news", LocalDateTime.now());
+        String unread = learnerWithXp("library-unread", LocalDateTime.now());
+        String reader = learnerWithXp("library-reader", LocalDateTime.now());
         Long id = api.create(LISTENING, admin, listeningSet("Colours Once More " + uniqueSuffix()));
         String setPath = LISTENING + "/" + id;
         try {
@@ -877,12 +893,26 @@ class AdminPracticeLibraryIntegrationTests extends ApiIntegrationTest {
             mockMvc.perform(api.authPost(setPath + "/publish", admin)).andExpect(status().isOk());
             assertThat(notificationsOf(learner)).hasSize(1);
 
-            // Unpublished after it was live for a while, the notice stays.
+            // After a long publication, withdrawal removes unread invitations and keeps the history of a read.
+            assertThat(notificationsOf(unread)).singleElement().satisfies(notice -> assertThat(notice.getReadAt()).isNull());
+            String readerToken = api.login(reader, USER_PASSWORD);
+            mockMvc.perform(api.authPatch("/api/v1/notifications/read-all", readerToken)).andExpect(status().isOk());
+            var history = notificationsOf(reader).getFirst();
+            assertThat(history.isReadUndoable()).isTrue();
             jdbc.update("update audit_logs set created_at = created_at - interval 2 hour where target_type = ? and target_id = ?",
                     PracticeType.LISTENING.referenceType(), id);
             mockMvc.perform(api.authPost(setPath + "/unpublish", admin)).andExpect(status().isOk());
+            assertThat(notificationsOf(unread)).isEmpty();
+            assertThat(notificationsOf(reader)).singleElement().satisfies(notice -> {
+                assertThat(notice.getId()).isEqualTo(history.getId());
+                assertThat(notice.getReadAt()).isNotNull().isEqualTo(history.getReadAt());
+                assertThat(notice.isReadUndoable()).isFalse();
+            });
             assertThat(notificationsOf(learner)).hasSize(1);
             mockMvc.perform(api.authPost(setPath + "/publish", admin)).andExpect(status().isOk());
+            assertThat(notificationsOf(unread)).isEmpty();
+            assertThat(notificationsOf(reader)).singleElement().satisfies(notice ->
+                    assertThat(notice.getId()).isEqualTo(history.getId()));
             assertThat(notificationsOf(learner)).hasSize(1);
 
             // An archived set opens no more, so an unread notice goes with it. The Undo of Archive is no news either.

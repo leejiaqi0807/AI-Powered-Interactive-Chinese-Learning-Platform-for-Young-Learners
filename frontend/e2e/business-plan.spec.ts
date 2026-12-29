@@ -1,43 +1,26 @@
-import type { Page } from '@playwright/test'
-
 import { E2E_ACCOUNTS } from './accounts'
 import { fixtureSql, studentId } from './localDatabase'
+import {
+  activePlanCount,
+  buildOneDayDraft,
+  checkOneDayDraft,
+  latestPlan,
+  pickDate,
+  pickLastDeadline,
+} from './planDraft'
 import { buildSetupDraft, checkMilestone, skipUntil } from './studentSupport'
 import {
   CONFLICT,
   CONNECTION_RESET,
   expect,
   registerStudent,
-  resetNextRequest,
   requiredAttribute,
+  resetNextRequest,
   signIn,
   signOut,
   test,
+  waitForApi,
 } from './support'
-
-function latest(owner: number, fields: string) {
-  return fixtureSql(
-    `SELECT ${fields} FROM learning_plans WHERE student_id=${owner} ORDER BY version DESC LIMIT 1`,
-  ).trim()
-}
-
-function active(owner: number) {
-  return Number(fixtureSql(`SELECT COUNT(*) FROM learning_plans WHERE student_id=${owner} AND active AND confirmed`))
-}
-
-async function pickDate(page: Page, daysFromToday: number) {
-  await page.getByTestId('date-field').click()
-  const days = page.locator('button[data-day]')
-  await expect(page.locator('button[aria-current=date]')).toBeDisabled()
-  const first = page.locator('button[data-day]:enabled').nth(daysFromToday - 1)
-  await expect(first).toBeVisible()
-  const day = await requiredAttribute(first, 'data-day')
-  const today = await requiredAttribute(days.and(page.locator('[aria-current=date]')), 'data-day')
-  expect(Date.parse(day) - Date.parse(today)).toBe(daysFromToday * 86400 * 1000)
-  await first.click()
-  await page.getByTestId('calendar-use').click()
-  return day
-}
 
 test('a short deadline creates a milestone and a missed goal leads to adjustment, expiry and a single replacement plan', async ({
   page,
@@ -45,37 +28,7 @@ test('a short deadline creates a milestone and a missed goal leads to adjustment
 }) => {
   const learner = await registerStudent(page, 'Deadline Reader', 'deadlines')
   const owner = studentId(learner.email)
-  const next = page.getByTestId('setup-primary')
-  await next.click()
-  await page.locator('[data-value="OTHER"]').click()
-  const reason = page.locator('input[id$="-reason-text"]')
-  const why = '林'.repeat(120)
-  await reason.fill(why + 'a')
-  await expect(reason).toHaveValue(why)
-  await next.click()
-  const goal = page.locator('textarea[id$="-own-words"]')
-  const wish = '阅读'.repeat(100)
-  await goal.fill(wish + 'a')
-  await expect(goal).toHaveValue(wish)
-  await next.click()
-  const date = await pickDate(page, 1)
-  const pace = page.getByTestId('pace-choices')
-  await pace.locator('[data-value="UNDER_30_MIN"]').click()
-  await next.click()
-  await page.locator('[data-value="NEW"]').click()
-  await next.click()
-  const skills = page.getByTestId('focus-choices')
-  const choose = (skill: string) => skills.locator(`[data-value="${skill}"]`)
-  for (const skill of ['READING', 'WRITING', 'LISTENING']) await choose(skill).click()
-  await expect(page.getByRole('alert').filter({ hasText: 'pick up to 2' })).toBeVisible()
-  await expect(choose('LISTENING')).toHaveAttribute('aria-pressed', 'false')
-  await choose('WRITING').click()
-  await choose('SPEAKING').click()
-  await expect(skills.locator('[aria-pressed=true]')).toHaveCount(2)
-  await next.click()
-  const result = page.getByTestId('plan-result')
-  await expect(result).toBeVisible()
-  await expect(page.getByTestId('plan-result-milestone')).toContainText('first milestone')
+  const { next, reason, why, goal, wish, pace, result, date } = await buildOneDayDraft(page)
   await expect(result.locator('.plan-result-quote')).toContainText('First milestone by')
   const target = page.getByTestId('daily-goal-30')
   const originalGoal = page.getByTestId('daily-goal-20')
@@ -97,20 +50,10 @@ test('a short deadline creates a milestone and a missed goal leads to adjustment
   await expect(goalError).toHaveCount(0)
   expect(attempts).toBe(2)
   expect(goalSaved()).toBe('30')
-  expect(active(owner)).toBe(0)
-  expect(
-    latest(
-      owner,
-      'CHAR_LENGTH(reason_text),CHAR_LENGTH(goal_text),deadline,plan_pace,confirmed+0,active+0,milestone_week',
-    ),
-  ).toBe(`120\t200\t${date}\tUNDER_30_MIN\t0\t0\t1`)
-  const savedSkills = latest(owner, 'focus_skills')
-  expect(savedSkills).toContain('READING')
-  expect(savedSkills).toContain('SPEAKING')
-  expect(savedSkills).not.toContain('WRITING')
+  checkOneDayDraft(owner, date)
   await next.click()
   await expect(page.getByTestId('plan-path')).toBeVisible()
-  const original = Number(latest(owner, 'id'))
+  const original = Number(latestPlan(owner, 'id'))
   expect(original).toBeGreaterThan(0)
   // This reproduces a browser left open overnight. The server must check the deadline under the lock.
   fixtureSql(
@@ -121,7 +64,7 @@ test('a short deadline creates a milestone and a missed goal leads to adjustment
   await next.click()
   expect((await confirm).status()).toBe(409)
   await expect(page.getByTestId('plan-start-error')).toBeVisible()
-  expect(active(owner)).toBe(0)
+  expect(activePlanCount(owner)).toBe(0)
   await page.getByTestId('setup-pick-new-date').click()
   await expect(page.getByTestId('save-rebuild')).toBeDisabled()
   await expect(goal).toHaveValue(wish)
@@ -133,8 +76,8 @@ test('a short deadline creates a milestone and a missed goal leads to adjustment
   await next.click()
   await expect(page).toHaveURL('/student/home')
   await expect(page.getByTestId('home-goal')).toContainText('first milestone')
-  const started = Number(latest(owner, 'id'))
-  expect(active(owner)).toBe(1)
+  const started = Number(latestPlan(owner, 'id'))
+  expect(activePlanCount(owner)).toBe(1)
   await page.getByTestId('home-goal-action').click()
   await expect(page.getByTestId('plan-stats')).toBeVisible()
   await checkMilestone(page)
@@ -164,7 +107,7 @@ test('a short deadline creates a milestone and a missed goal leads to adjustment
   await page.keyboard.press('Escape')
   await page.getByTestId('confirm-dialog-confirm').click()
   await expect(drawer).toBeHidden()
-  expect(latest(owner, 'id,CHAR_LENGTH(goal_text)')).toBe(started + '\t200')
+  expect(latestPlan(owner, 'id,CHAR_LENGTH(goal_text)')).toBe(started + '\t200')
   fixtureSql(
     `UPDATE learning_plans SET starts_on=starts_on-INTERVAL 3 DAY,deadline=deadline-INTERVAL 3 DAY WHERE id=${started}`,
   )
@@ -183,8 +126,8 @@ test('a short deadline creates a milestone and a missed goal leads to adjustment
   await page.reload()
   await expect(page.getByTestId('plan-stats')).not.toContainText('Plan ended')
   await expect(page.getByTestId('plan-milestone')).toHaveCount(0)
-  expect(active(owner)).toBe(1)
-  expect(latest(owner, 'active+0,confirmed+0,deadline IS NULL,plan_pace,goal_text')).toBe(
+  expect(activePlanCount(owner)).toBe(1)
+  expect(latestPlan(owner, 'active+0,confirmed+0,deadline IS NULL,plan_pace,goal_text')).toBe(
     '1\t1\t1\tHOURS_2_PLUS\tRead my favourite stories',
   )
   expect(
@@ -204,7 +147,7 @@ test('a day-old draft cannot start and repeating a placement at the same level r
   const learner = await registerStudent(page, 'Aged Draft', 'aged-draft')
   const owner = studentId(learner.email)
   const next = await buildSetupDraft(page)
-  const oldId = Number(latest(owner, 'id'))
+  const oldId = Number(latestPlan(owner, 'id'))
   expect(oldId).toBeGreaterThan(0)
   fixtureSql(`UPDATE learning_plans SET created_at=NOW()-INTERVAL 25 HOUR WHERE id=${oldId}`)
   expectedConsoleErrors.push(CONFLICT)
@@ -212,19 +155,19 @@ test('a day-old draft cannot start and repeating a placement at the same level r
   await next.click()
   expect((await rejected).status()).toBe(409)
   await expect(page.getByTestId('plan-start-error')).toBeVisible()
-  expect(active(owner)).toBe(0)
+  expect(activePlanCount(owner)).toBe(0)
   await page.getByTestId('setup-build-again').click()
   await expect(page.getByTestId('plan-result')).toBeVisible()
-  const current = Number(latest(owner, 'id'))
+  const current = Number(latestPlan(owner, 'id'))
   expect(current).toBeGreaterThan(oldId)
-  expect(active(owner)).toBe(0)
+  expect(activePlanCount(owner)).toBe(0)
   await next.click()
   await next.click()
   await expect(page).toHaveURL('/student/home')
   await page.getByTestId('home-goal-action').click()
   const plan = page.getByTestId('plan-stats')
   await expect(plan).toContainText('Pre-HSK')
-  const version = latest(owner, 'id,version')
+  const version = latestPlan(owner, 'id,version')
   const result = page.getByTestId('level-check-done')
   const apply = page.getByTestId('apply-placement')
   for (let attempt = 1; attempt <= 2; attempt++) {
@@ -234,16 +177,18 @@ test('a day-old draft cannot start and repeating a placement at the same level r
     await expect(result).toContainText('Pre-HSK')
     await page.getByTestId('back-to-plan').click()
     await expect(plan).toContainText('Pre-HSK')
-    expect(active(owner)).toBe(1)
-    expect(latest(owner, 'id,version')).toBe(version)
-    expect(latest(owner, 'level_checked_at IS NOT NULL,level_check_answered,active+0,confirmed+0')).toBe('1\t3\t1\t1')
+    expect(activePlanCount(owner)).toBe(1)
+    expect(latestPlan(owner, 'id,version')).toBe(version)
+    expect(latestPlan(owner, 'level_checked_at IS NOT NULL,level_check_answered,active+0,confirmed+0')).toBe(
+      '1\t3\t1\t1',
+    )
     expect(Number(fixtureSql(`SELECT COUNT(*) FROM points_transactions WHERE student_id=${owner}`))).toBe(0)
   }
   await signOut(page, learner)
   await signIn(page, learner, '/student/progress/plan')
   await expect(plan).toContainText('Pre-HSK')
   await expect(plan).not.toContainText('Self-selected level')
-  expect(latest(owner, 'id,version')).toBe(version)
+  expect(latestPlan(owner, 'id,version')).toBe(version)
 })
 
 test('optional class choice survives an interrupted save, plan rebuild and a new session through joining the chosen class', async ({
@@ -296,16 +241,14 @@ test('optional class choice survives an interrupted save, plan rebuild and a new
   await pick.click()
   await expect(page.getByTestId('pick-error')).toBeVisible()
   await expect(pick).toHaveAttribute('aria-pressed', 'false')
-  expect(latest(owner, 'picked_class_id IS NULL')).toBe('1')
+  expect(latestPlan(owner, 'picked_class_id IS NULL')).toBe('1')
   // The retry reaches the server, but the response is lost. The page must read back the confirmed choice.
-  const refetch = page.waitForResponse(
-    (res) => new URL(res.url()).pathname.endsWith('/students/plan') && res.request().method() === 'GET',
-  )
+  const refetch = waitForApi(page, 'GET', '/students/plan')
   await pick.click()
   expect((await refetch).ok()).toBe(true)
   await expect(page.getByTestId('pick-error')).toHaveCount(0)
   await expect(pick).toHaveAttribute('aria-pressed', 'true')
-  expect(Number(latest(owner, 'picked_class_id'))).toBe(pickedId)
+  expect(Number(latestPlan(owner, 'picked_class_id'))).toBe(pickedId)
 
   // Neither the response nor the automatic readback reaches this browser. A full reload must reveal the saved choice.
   const other = options.first()
@@ -314,7 +257,7 @@ test('optional class choice survives an interrupted save, plan rebuild and a new
   await other.click()
   await expect(page.getByTestId('pick-error')).toContainText('The last confirmed choice is shown')
   await expect(pick).toHaveAttribute('aria-pressed', 'true')
-  expect(Number(latest(owner, 'picked_class_id'))).toBe(otherId)
+  expect(Number(latestPlan(owner, 'picked_class_id'))).toBe(otherId)
   await page.reload()
   await expect(other).toHaveAttribute('aria-pressed', 'true')
   await expect(pick).toHaveAttribute('aria-pressed', 'false')
@@ -323,8 +266,8 @@ test('optional class choice survives an interrupted save, plan rebuild and a new
   await pick.click()
   expect((await selectAgain).ok()).toBe(true)
   await expect(pick).toHaveAttribute('aria-pressed', 'true')
-  expect(Number(latest(owner, 'picked_class_id'))).toBe(pickedId)
-  const before = Number(latest(owner, 'id'))
+  expect(Number(latestPlan(owner, 'picked_class_id'))).toBe(pickedId)
+  const before = Number(latestPlan(owner, 'id'))
   await update.click()
   const pace = drawer.locator('[data-value="MINUTES_30_TO_60"]')
   await pace.click()
@@ -332,18 +275,18 @@ test('optional class choice survives an interrupted save, plan rebuild and a new
   await rebuild.click()
   await expect(page.getByTestId('rebuild-error')).toBeFocused()
   await expect(pace).toHaveAttribute('aria-pressed', 'true')
-  expect(Number(latest(owner, 'id'))).toBe(before)
-  expect(active(owner)).toBe(1)
+  expect(Number(latestPlan(owner, 'id'))).toBe(before)
+  expect(activePlanCount(owner)).toBe(1)
   await rebuild.click()
   await expect(drawer).toBeHidden()
   await expect(pick).toHaveAttribute('aria-pressed', 'true')
-  expect(Number(latest(owner, 'id'))).toBeGreaterThan(before)
-  expect(latest(owner, 'picked_class_id,plan_pace')).toBe(pickedId + '\tMINUTES_30_TO_60')
-  expect(active(owner)).toBe(1)
+  expect(Number(latestPlan(owner, 'id'))).toBeGreaterThan(before)
+  expect(latestPlan(owner, 'picked_class_id,plan_pace')).toBe(pickedId + '\tMINUTES_30_TO_60')
+  expect(activePlanCount(owner)).toBe(1)
   const route = '/student/classes/' + pickedId
   const admin = '/admin/content/classes/' + pickedId
   const planPath = '/student/progress/plan'
-  const choice = latest(owner, 'id,version,picked_class_id')
+  const choice = latestPlan(owner, 'id,version,picked_class_id')
   await signOut(page, learner)
   await signIn(page, E2E_ACCOUNTS.admin, admin)
   await page.getByTestId('archive-class').click()
@@ -358,7 +301,7 @@ test('optional class choice survives an interrupted save, plan rebuild and a new
   await expect(page.locator(`.plan-road-branch a[href="/student/classes/${otherId}"]`)).toBeVisible()
   await expect(page.locator(`main a[href="${route}"]`)).toHaveCount(0)
   await expect(options).toHaveCount(0)
-  expect(latest(owner, 'id,version,picked_class_id')).toBe(choice)
+  expect(latestPlan(owner, 'id,version,picked_class_id')).toBe(choice)
   await signOut(page, learner)
   await signIn(page, E2E_ACCOUNTS.admin, admin)
   await page.getByTestId('restore-class').click()
@@ -375,7 +318,7 @@ test('optional class choice survives an interrupted save, plan rebuild and a new
   await page.locator(`.plan-road-joined a[href="${route}"]`).click()
   await expect(page).toHaveURL(route)
   await expect(page.getByRole('button', { name: 'Leave class' })).toBeVisible()
-  const current = latest(owner, 'id,version')
+  const current = latestPlan(owner, 'id,version')
   const joined = page.locator('.plan-road-joined')
   await signOut(page, learner)
   await signIn(page, E2E_ACCOUNTS.admin, admin)
@@ -402,7 +345,7 @@ test('optional class choice survives an interrupted save, plan rebuild and a new
   await expect(page).toHaveURL(route)
   await expect(page.getByTestId('class-archived')).toBeVisible()
   await expect(page.getByTestId('leave-class')).toHaveCount(0)
-  expect(latest(owner, 'id,version')).toBe(current)
+  expect(latestPlan(owner, 'id,version')).toBe(current)
   await signOut(page, learner)
   await signIn(page, E2E_ACCOUNTS.admin, admin)
   await page.getByTestId('restore-class').click()
@@ -416,7 +359,7 @@ test('optional class choice survives an interrupted save, plan rebuild and a new
   await joined.getByRole('link').click()
   await expect(page).toHaveURL(route)
   await expect(page.getByTestId('leave-class')).toBeVisible()
-  expect(latest(owner, 'id,version')).toBe(current)
+  expect(latestPlan(owner, 'id,version')).toBe(current)
 })
 
 test('failed automatic redirects reopen setup and the activated plan in fresh documents with the same account', async ({
@@ -439,18 +382,18 @@ test('failed automatic redirects reopen setup and the activated plan in fresh do
     await expect(retry).toBeHidden()
   }
   await interrupt('/student/home', 'StudentSetupPage', '/student/setup')
-  expect(active(owner)).toBe(0)
+  expect(activePlanCount(owner)).toBe(0)
   const next = await buildSetupDraft(page)
   await next.click()
   await expect(page).toHaveURL('/student/home')
-  const id = latest(owner, 'id')
-  expect(active(owner)).toBe(1)
+  const id = latestPlan(owner, 'id')
+  expect(activePlanCount(owner)).toBe(1)
   await interrupt('/student/setup', 'StudentPlanPage', '/student/progress/plan')
   await expect(page.getByTestId('plan-stats')).toBeVisible()
   await page.reload()
   await expect(page.getByTestId('plan-stats')).toBeVisible()
-  expect(latest(owner, 'id')).toBe(id)
-  expect(active(owner)).toBe(1)
+  expect(latestPlan(owner, 'id')).toBe(id)
+  expect(activePlanCount(owner)).toBe(1)
 })
 
 test('reopening an expired draft and choosing the last permitted day respects the 730 day limit through activation', async ({
@@ -470,8 +413,8 @@ test('reopening an expired draft and choosing the last permitted day respects th
   await next.click()
   const result = page.getByTestId('plan-result')
   await expect(result).toBeVisible()
-  const before = Number(latest(owner, 'id'))
-  expect(latest(owner, 'deadline')).toBe(tomorrow)
+  const before = Number(latestPlan(owner, 'id'))
+  expect(latestPlan(owner, 'deadline')).toBe(tomorrow)
   // Reopen a saved draft on its due day without changing the host clock.
   fixtureSql(
     `UPDATE learning_plans SET starts_on=starts_on-INTERVAL 1 DAY,deadline=deadline-INTERVAL 1 DAY WHERE id=${before}`,
@@ -486,42 +429,23 @@ test('reopening an expired draft and choosing the last permitted day respects th
   await expect(save).toBeDisabled()
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
-  expect(latest(owner, 'id')).toBe(String(before))
+  expect(latestPlan(owner, 'id')).toBe(String(before))
   await page.getByTestId('setup-secondary').click()
   await page.getByTestId('date-field').click()
-  await expect(page.getByTestId('calendar-earlier')).toBeDisabled()
-  const today = await requiredAttribute(page.locator('button[aria-current=date]'), 'data-day')
-  const limit = new Date(Date.parse(today) + 730 * 86400000).toISOString().slice(0, 10)
-  const later = page.getByTestId('calendar-later')
-  let moves = 0
-  while (await later.isEnabled()) {
-    await later.click()
-    expect(++moves).toBeLessThanOrEqual(24)
-  }
-  await expect(later).toBeDisabled()
-  await expect(page.locator('button[data-day]:focus')).toHaveCount(1)
-  const end = page.locator('button[data-day]:enabled').last()
-  await expect(end).toHaveAttribute('data-day', limit)
-  await end.focus()
-  for (const key of ['ArrowRight', 'ArrowDown', 'PageDown']) {
-    await page.keyboard.press(key)
-    await expect(end).toBeFocused()
-  }
-  await page.keyboard.press('Enter')
-  await page.getByTestId('calendar-use').click()
+  const limit = await pickLastDeadline(page)
   await expect(notice).toHaveCount(0)
   await save.click()
   await expect(dialog).toBeHidden()
   await expect(result).toBeVisible()
-  expect(Number(latest(owner, 'id'))).toBeGreaterThan(before)
-  expect(latest(owner, 'deadline')).toBe(limit)
+  expect(Number(latestPlan(owner, 'id'))).toBeGreaterThan(before)
+  expect(latestPlan(owner, 'deadline')).toBe(limit)
   await next.click()
   await next.click()
   await expect(page).toHaveURL('/student/home')
   await page.goto('/student/progress/plan')
   await expect(page.getByTestId('plan-path')).toBeVisible()
-  expect(latest(owner, 'deadline,active+0,confirmed+0')).toBe(limit + '\t1\t1')
-  expect(active(owner)).toBe(1)
+  expect(latestPlan(owner, 'deadline,active+0,confirmed+0')).toBe(limit + '\t1\t1')
+  expect(activePlanCount(owner)).toBe(1)
 })
 
 test('two tabs keep different goal edits until the learner explicitly replaces the other goal', async ({
@@ -546,7 +470,7 @@ test('two tabs keep different goal edits until the learner explicitly replaces t
   await other.locator(goal).fill(otherWords)
   await other.getByTestId('rebuild').click()
   await expect(other.getByTestId('update-goal-drawer')).toBeHidden()
-  expect(latest(owner, 'goal_text')).toBe(otherWords)
+  expect(latestPlan(owner, 'goal_text')).toBe(otherWords)
 
   await page.bringToFront()
   expectedConsoleErrors.push(CONFLICT)
@@ -556,11 +480,11 @@ test('two tabs keep different goal edits until the learner explicitly replaces t
   await expect(notice).toContainText('Your edits are still here')
   await expect(notice).toBeFocused()
   await expect(page.locator(goal)).toHaveValue(words)
-  expect(latest(owner, 'goal_text')).toBe(otherWords)
+  expect(latestPlan(owner, 'goal_text')).toBe(otherWords)
   await rebuild.click()
   await expect(page.getByTestId('update-goal-drawer')).toBeHidden()
-  expect(latest(owner, 'goal_text')).toBe(words)
-  expect(active(owner)).toBe(1)
+  expect(latestPlan(owner, 'goal_text')).toBe(words)
+  expect(activePlanCount(owner)).toBe(1)
 })
 
 test('an empty question bank returns the learner to the same active plan without submitting a retake', async ({
@@ -574,9 +498,9 @@ test('an empty question bank returns the learner to the same active plan without
   await page.getByTestId('home-goal-action').click()
   await expect(page.getByTestId('plan-stats')).toBeVisible()
   const snapshot = () =>
-    latest(owner, 'id,version,placed_level,level_checked_at,level_check_answered,known_skills,new_skills')
+    latestPlan(owner, 'id,version,placed_level,level_checked_at,level_check_answered,known_skills,new_skills')
   const before = snapshot()
-  expect(active(owner)).toBe(1)
+  expect(activePlanCount(owner)).toBe(1)
   const published = fixtureSql("SELECT id FROM level_check_questions WHERE publish_status='PUBLISHED' ORDER BY id")
     .trim()
     .split(/\s+/)
@@ -596,7 +520,7 @@ test('an empty question bank returns the learner to the same active plan without
     await page.reload()
     await expect(page.getByTestId('plan-stats')).toBeVisible()
     expect(saves).toBe(0)
-    expect(active(owner)).toBe(1)
+    expect(activePlanCount(owner)).toBe(1)
     expect(snapshot()).toBe(before)
   } finally {
     fixtureSql("UPDATE level_check_questions SET publish_status='PUBLISHED'" + selection)
@@ -610,6 +534,6 @@ test('an empty question bank returns the learner to the same active plan without
   if (await apply.isVisible()) await apply.click()
   await expect(done).toBeVisible()
   expect(saves).toBe(1)
-  expect(Number(latest(owner, 'level_check_answered'))).toBeGreaterThan(0)
-  expect(active(owner)).toBe(1)
+  expect(Number(latestPlan(owner, 'level_check_answered'))).toBeGreaterThan(0)
+  expect(activePlanCount(owner)).toBe(1)
 })

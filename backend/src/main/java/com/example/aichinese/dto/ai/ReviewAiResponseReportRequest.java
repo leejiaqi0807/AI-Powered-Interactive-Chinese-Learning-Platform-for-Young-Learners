@@ -3,6 +3,8 @@ package com.example.aichinese.dto.ai;
 import static com.example.aichinese.dto.DtoNormalization.redactLength;
 import static com.example.aichinese.dto.DtoNormalization.strip;
 
+import java.time.Instant;
+
 import com.example.aichinese.entity.enums.AiResponseReportStatus;
 import com.example.aichinese.util.EnumLookups;
 
@@ -18,7 +20,14 @@ public record ReviewAiResponseReportRequest(
 
         @NotBlank(message = "Reviewer note is required.")
         @Size(max = 1000, message = "Reviewer note must be 1000 characters or fewer.")
-        String reviewerNote) {
+        String reviewerNote,
+
+        @Schema(description = "The updatedAt value of the report the admin read. A stale decision returns 409.")
+        Instant expectedUpdatedAt) {
+
+    public ReviewAiResponseReportRequest(String status, String reviewerNote) {
+        this(status, reviewerNote, null);
+    }
 
     public ReviewAiResponseReportRequest {
         status = strip(status);

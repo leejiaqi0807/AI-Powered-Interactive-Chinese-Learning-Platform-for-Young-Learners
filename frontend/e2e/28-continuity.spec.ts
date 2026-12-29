@@ -6,7 +6,7 @@ import type { ActivityOutcome, ActivityPlay, ClassActivityType, MatchHint } from
 import type { LearnPath } from '../src/types/learn'
 import type { LearnerConversation, SupportRequestCreated } from '../src/types/ops'
 import { E2E_ACCOUNTS } from './accounts'
-import { classNamed, joinFirstLesson, skipLessonQuestions, submitClassQuiz } from './studentSupport'
+import { classNamed, finishClassCards, joinFirstLesson, skipLessonQuestions, submitClassQuiz } from './studentSupport'
 import {
   API_BASE_URL,
   adminUnitUrl,
@@ -57,13 +57,6 @@ test('a visitor whose sign-in was paused creates the account and lands in the cl
   await expect(page.getByRole('button', { name: 'Join class' })).toBeVisible()
 })
 
-/** Goes through every card of the open flashcard activity and finishes it. */
-async function finishCards(page: Page): Promise<void> {
-  const finish = page.getByTestId('activity-finish')
-  while (!(await finish.isVisible())) await page.getByTestId('flashcard-next').click()
-  await finish.click()
-}
-
 /** A new learner in the first lesson of a class, with what finishes its steps from elsewhere (another device). */
 async function openLesson(page: Page, request: APIRequestContext, name: string, label: string) {
   const headers = await apiAuthHeaders(request, await registerStudent(page, name, label))
@@ -107,7 +100,7 @@ async function openLesson(page: Page, request: APIRequestContext, name: string, 
     submitQuizElsewhere: () => submitClassQuiz(request, headers, quiz.id),
     async reviewCards() {
       await page.goto(`${lessonPath}/activities/flashcards/${activityId('FLASHCARDS')}`)
-      await finishCards(page)
+      await finishClassCards(page, { showMeanings: false })
       await expect(page.getByTestId('activity-done')).toBeVisible()
     },
   }
@@ -207,8 +200,28 @@ test('taking the last unit of a level off the path keeps the checkpoint before t
     await expect(page).toHaveURL(/\/student\/learn\/lessons\/\d+$/)
     await page.getByTestId('skip').click()
     await page.getByTestId('continue').click()
+    // Leave a second run with unsaved progress so a refused hint must also release the leave guard.
+    const hints = await page.context().newPage()
+    await hints.goto('/student/account')
+    const mode = hints.getByTestId('hint-mode-on-request')
+    await mode.click()
+    await expect(mode).toHaveAttribute('aria-pressed', 'true')
+    await hints.goto(page.url())
+    await hints.getByTestId('skip').click()
+    await hints.getByTestId('continue').click()
+    const ask = hints.getByTestId('hint-show')
+    await expect(ask).toBeEnabled()
     await resultOf(request.post(`${lastUnit}/unpublish`, { headers: admin }))
     expectedConsoleErrors.push(failedWith(404))
+    const refused = hints.waitForResponse('**/students/learn/lessons/*/hint')
+    await ask.click()
+    expect((await refused).status()).toBe(404)
+    await expect(hints.getByRole('alert').filter({ hasText: 'This lesson is not on the learning path.' })).toBeVisible()
+    for (const control of ['hint-show', 'skip', 'check']) await expect(hints.getByTestId(control)).toHaveCount(0)
+    await hints.getByTestId('lesson-closed-back').click()
+    await expect(hints).toHaveURL('/student/learn')
+    await expect(hints.getByTestId('confirm-dialog')).toHaveCount(0)
+    await hints.close()
     await page.getByTestId('skip').click()
     await expect(page.getByRole('alert').filter({ hasText: 'This lesson is not on the learning path.' })).toBeVisible()
     await page.getByTestId('lesson-closed-back').click()
@@ -326,11 +339,11 @@ test('a quiz attempt discarded in another tab leads back to the lesson instead o
   await expect(page.getByTestId('quiz-position')).toContainText('1')
   const other = await page.context().newPage()
   await other.goto('/student/quiz/' + quiz.id)
+  await expect(other.getByTestId('quiz-position')).toContainText('Question 1 of')
   await other.getByTestId('focus-close').click()
   await other.getByTestId('confirm-dialog-confirm').click()
   await expect(other).toHaveURL(lessonPath)
   await other.close()
-
   await page.getByRole('radio').first().click()
   await expect(page.getByTestId('quiz-discarded')).toContainText('Your answers in this attempt were not saved.')
   await page.getByTestId('quiz-discarded').getByRole('link').click()
@@ -508,7 +521,7 @@ test('a lesson withdrawn while its quiz and an activity are open leads out of bo
     await page.locator('main').getByRole('link', { name: 'Open class', exact: true }).click()
     await expect(page).toHaveURL(classPath)
 
-    await finishCards(activity)
+    await finishClassCards(activity, { showMeanings: false })
     await expect(activity.getByRole('heading', { name: 'This lesson is no longer available' })).toBeVisible()
     await expect(activity.getByRole('button', { name: 'Try again' })).toHaveCount(0)
     await activity.locator('main').getByRole('link', { name: 'Open class', exact: true }).click()

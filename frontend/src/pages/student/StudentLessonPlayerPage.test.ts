@@ -429,6 +429,28 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
     expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
   })
 
+  it('stops grading when a hint confirms the lesson has been withdrawn after a failed check', async () => {
+    hintApi.settings.mockResolvedValue(hintSettings({ mode: 'ON_REQUEST' }))
+    api.checkLesson.mockRejectedValueOnce(apiStatusError(503, 'Check unavailable'))
+    const message = 'This lesson is not on the learning path.'
+    api.hint.mockRejectedValueOnce(apiStatusError(404, message))
+    const { wrapper } = await mountPage()
+    await checkChoice(wrapper, 0)
+    const ask = wrapper.get<HTMLButtonElement>('[data-testid="hint-show"]')
+    ask.element.focus()
+    await ask.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[role="alert"]').text()).toContain(message)
+    expect(wrapper.getComponent(QuestionStage).props('locked')).toBe(true)
+    expect(wrapper.find('[data-testid="check-bar"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(wrapper.get('[data-testid="lesson-closed-back"]').element)
+    expect(canUnload()).toBe(true)
+    pressKey('Enter')
+    await flushPromises()
+    expect(api.checkLesson).toHaveBeenCalledOnce()
+  })
+
   it('uses the same operation for a lost answer or result and starts a new operation on replay', async () => {
     api.lesson.mockResolvedValue(singleQuestionCheckpoint())
     api.checkLesson.mockRejectedValueOnce(new Error('Lost check response')).mockResolvedValue(answerCheck())
@@ -675,6 +697,34 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
 
     expect(refresh).toHaveBeenCalledOnce()
     expect(api.completeLesson).toHaveBeenCalledOnce()
+  })
+
+  it('stops submitting a withdrawn checkpoint question until a fresh run is ready', async () => {
+    api.lesson.mockResolvedValue(singleQuestionCheckpoint())
+    api.checkLesson.mockRejectedValueOnce(apiStatusError(404, 'This question is not part of the lesson.'))
+    const { wrapper } = await mountPage()
+    await wrapper.get('[data-testid="option-0"]').trigger('click')
+    const check = wrapper.get<HTMLButtonElement>('[data-testid="check"]')
+    check.element.focus()
+    await check.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('This question was removed from the checkpoint')
+    expect(wrapper.getComponent(QuestionStage).props('locked')).toBe(true)
+    expect(wrapper.find('[data-testid="check-bar"]').exists()).toBe(false)
+    expect(canUnload()).toBe(true)
+    const restart = wrapper.get('[data-testid="lesson-restart"]')
+    expect(document.activeElement).toBe(restart.element)
+    pressKey('Enter')
+    await flushPromises()
+    expect(api.checkLesson).toHaveBeenCalledTimes(1)
+    const shortened = singleQuestionCheckpoint()
+    api.lesson.mockResolvedValue({ ...shortened, questions: [{ ...shortened.questions[0]!, id: 102 }] })
+    await restart.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(wrapper.getComponent(QuestionStage).props('question').id).toBe(102)
+    expect(wrapper.getComponent(QuestionStage).props('locked')).toBe(false)
+    expect(wrapper.get('[data-testid="check"]').attributes('disabled')).toBeDefined()
   })
 
   it('offers a new run when a checkpoint gained questions while it was answered', async () => {

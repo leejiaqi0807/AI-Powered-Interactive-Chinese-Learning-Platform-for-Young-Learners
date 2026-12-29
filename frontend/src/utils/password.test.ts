@@ -37,12 +37,16 @@ describe('password length and byte limits', () => {
 })
 
 describe('isBlankPassword', () => {
-  it('reads nothing but spaces and control characters as blank, like the server’s trim', () => {
+  it('rejects Java whitespace and control-only input without trimming a password', () => {
     expect(isBlankPassword('')).toBe(true)
     expect(isBlankPassword(' \t\r\n\u0000')).toBe(true)
+    expect(isBlankPassword(' \u1680\u2001\u2028\u2029\u205f\u3000')).toBe(true)
+    expect(meetsPasswordMinimum('\u3000'.repeat(8))).toBe(false)
+    expect(meetsPasswordMinimum('\u3000'.repeat(7) + 'A')).toBe(true)
+    expect(meetsPasswordMinimum('\u3000'.repeat(7) + '\u0001')).toBe(true)
     expect(isBlankPassword(' a ')).toBe(false)
-    // Java's trim() keeps a no-break space, so the server does not count it as blank either.
-    expect(isBlankPassword('\u00a0')).toBe(false)
+    // Java's String.isBlank() excludes non-breaking spaces.
+    for (const space of ['\u00a0', '\u2007', '\u202f']) expect(isBlankPassword(space)).toBe(false)
   })
 })
 

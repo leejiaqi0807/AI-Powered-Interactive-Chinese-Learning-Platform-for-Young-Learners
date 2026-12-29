@@ -7,6 +7,7 @@ import {
   CONFLICT,
   CONNECTION_RESET,
   expect,
+  failedWith,
   postponeSetup,
   registerStudent,
   requiredAttribute,
@@ -17,6 +18,7 @@ import {
   signIn,
   signOut,
   test,
+  waitForApi,
 } from './support'
 
 test('optional flashcard fields survive publishing, study and assigning a level to an older set', async ({
@@ -41,9 +43,7 @@ test('optional flashcard fields survive publishing, study and assigning a level 
     const fields = page.getByTestId('editor-item').nth(i).getByRole('textbox')
     for (const [field, text] of card.entries()) if (text) await fields.nth(field).fill(text)
   }
-  const created = page.waitForResponse(
-    (r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/admin/practice-sets/flashcards'),
-  )
+  const created = waitForApi(page, 'POST', '/admin/practice-sets/flashcards')
   await page.getByTestId('editor-save').click()
   const set = await resultOf<AdminPracticeSetDetail>(created)
   expect(set.items[1]).toMatchObject({ example: null, exampleMeaning: cards[1][4] })
@@ -203,12 +203,24 @@ test('a receipt survives withdrawal of the whole catalogue, a failed refresh and
       withdrawn.push(id)
     }
     expect(inventory()).toBe('')
+    // Replay discovers the withdrawal before a catalogue change arrives from another tab.
+    const sets = '/students/practice/flashcards/sets'
+    expectedConsoleErrors.push(failedWith(404))
+    const replay = waitForApi(page, 'GET', sets + '/1')
+    await again.click()
+    expect((await replay).status()).toBe(404)
+    await expect(done).toContainText('+10 XP')
+    await expect(done).toContainText('This practice set is unavailable')
+    await expect(again).toHaveCount(0)
+    await expect(original).toHaveCount(0)
+    const refreshed = waitForApi(page, 'GET', sets)
     await changeGoal(20)
+    await resultOf(refreshed)
     await expect(original).toHaveCount(0)
     await expect(done).toContainText('This practice set is unavailable')
     await expect(again).toHaveCount(0)
     await expect(next).toHaveCount(0)
-    await resetNextRequest(page, '**/students/practice/flashcards/sets')
+    await resetNextRequest(page, '**' + sets)
     expectedConsoleErrors.push(CONNECTION_RESET)
     await changeGoal(30)
     const notice = page.locator('.practice-stage .data-notice')
@@ -232,6 +244,7 @@ test('a receipt survives withdrawal of the whole catalogue, a failed refresh and
   await expect(original).toContainText('Completed')
   await expect(done).toContainText('+10 XP')
   await expect(next).toBeVisible()
+  await expect(again).toBeEnabled()
   await again.click()
   await finish()
   await expect(done).toContainText('You earned this set’s XP before.')

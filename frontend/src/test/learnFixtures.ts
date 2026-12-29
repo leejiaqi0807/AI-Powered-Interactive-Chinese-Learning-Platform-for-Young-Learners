@@ -23,7 +23,13 @@ import type {
 } from '@/types/learn'
 
 export function rewardSummary(totalPoints: number, currentStreak: number): RewardSummaryResponse {
-  return { totalPoints, currentStreak, bestStreak: 0, platformDay: '2026-12-31', nextDayInMillis: 3_600_000 }
+  return {
+    totalPoints,
+    currentStreak,
+    bestStreak: currentStreak,
+    platformDay: '2026-12-31',
+    nextDayInMillis: 3_600_000,
+  }
 }
 
 export function xpResult(overrides: Partial<XpResult> = {}): XpResult {

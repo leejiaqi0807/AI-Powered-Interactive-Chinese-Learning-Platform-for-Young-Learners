@@ -6,6 +6,11 @@ export const OPS_MESSAGES: readonly MessageRow[] = [
   // Accounts, profiles, e-mail change and deletion
   ['User was not found.', 'Pengguna tidak ditemui.', '找不到该用户。'],
   [
+    'Your name changed. Review the latest name before saving.',
+    'Nama anda telah berubah. Semak nama terkini sebelum menyimpan.',
+    '姓名已变更，请核对最新姓名后再保存。',
+  ],
+  [
     SERVER_MESSAGE.ACCOUNT_CHANGED,
     'Akaun ini telah berubah. Semak butiran terkini sebelum mengubah akses.',
     '账号信息已变更。请核对最新详情后再更改登录权限。',

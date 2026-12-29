@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { fixtureSql, readFixture, studentId } from './localDatabase'
 import { useLocalSpeech } from './localSpeech'
-import { drawClassStroke } from './studentSupport'
+import { drawClassStroke, finishClassCards, pairClassItems } from './studentSupport'
 import { expect, registerStudent, requireFixture } from './support'
 
 interface QuestionKey {
@@ -167,14 +167,7 @@ export async function finishCourse(page: Page, title: string, lessonCount: numbe
     }
     await page.getByTestId('lesson-next').click()
     await expect(page).toHaveURL(/\/activities\/flashcards\//)
-    const count = Number(
-      (await page.locator('.class-flashcard-stack .class-player-count').innerText()).split(' ').at(-1),
-    )
-    expect(count).toBeGreaterThan(0)
-    for (let card = 1; card <= count; card++) {
-      await page.getByRole('button', { name: /Show meaning$/ }).click()
-      await page.getByTestId(card === count ? 'activity-finish' : 'flashcard-next').click()
-    }
+    await finishClassCards(page)
     await expect(page.getByTestId('activity-done')).toBeVisible()
     await page.locator('a[href*="/activities/tracing/"]').click()
     for (let c = 0; c < strokes; c++) {
@@ -188,16 +181,7 @@ export async function finishCourse(page: Page, title: string, lessonCount: numbe
     const pairs = matching.filter((row) => row.lesson === lesson)
     expect(pairs.length).toBeGreaterThan(0)
     await expect(page.locator('.class-matching-chinese')).toHaveCount(pairs.length)
-    for (const pair of pairs) {
-      await page
-        .locator('.class-matching-chinese')
-        .and(page.getByText(pair.word, { exact: true }))
-        .click()
-      await page
-        .locator('.class-matching-meaning')
-        .filter({ hasText: new RegExp('^' + pair.answer.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$') })
-        .click()
-    }
+    for (const { word, answer } of pairs) await pairClassItems(page, word, answer)
     await page.getByTestId('finish-lesson').click()
     await page.getByTestId('lesson-next').click()
     const questions = answers.filter((row) => row.lesson === lesson)

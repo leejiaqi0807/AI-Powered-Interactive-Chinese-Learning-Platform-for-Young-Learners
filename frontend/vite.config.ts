@@ -12,7 +12,7 @@ export default defineConfig(({ mode }) => {
     plugins: [vue({ template: { compilerOptions: { isCustomElement: (tag) => tag === 'tavus-embed' } } })],
     test: {
       environment: 'jsdom',
-      include: ['src/**/*.test.ts'],
+      include: ['src/**/*.test.ts', 'playwright.config.test.ts'],
       // Stylesheets are empty in tests, except for a test that reads them as text (classNames.test.ts).
       css: { include: /\.css\?raw$/ },
       setupFiles: ['./src/test/setup.ts'],

@@ -1,13 +1,6 @@
 import { computed, nextTick, watch, type Ref } from 'vue'
 import type { LearnerTicket } from '@/types/ops'
-
-/** Date.parse drops the sub-millisecond part of the server's ticket version. */
-function isNewerVersion(candidate: string, loaded: string): boolean {
-  const difference = Date.parse(candidate) - Date.parse(loaded)
-  if (difference !== 0) return difference > 0
-  const fraction = (time: string) => Number(time.match(/\.\d+/)?.[0] ?? 0)
-  return fraction(candidate) > fraction(loaded)
-}
+import { isNewerVersion } from '@/utils/versionedSave'
 
 /** Either response can arrive first. Watch scalar values so repeated snapshots cannot trigger a reload loop. */
 export function useSupportSync({

@@ -40,6 +40,7 @@ import {
   signOut,
   test,
   vary,
+  waitForApi,
 } from './support'
 
 const question = 'Which greeting is used in the morning?'
@@ -49,9 +50,7 @@ test.beforeAll(startProvider)
 test.afterAll(stopProvider)
 
 async function sendReport(page: Page): Promise<number> {
-  const sent = page.waitForResponse(
-    (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/ai/reports',
-  )
+  const sent = waitForApi(page, 'POST', '/ai/reports')
   await page.getByTestId('ai-report-send').click()
   const { id } = await resultOf<StudentAiResponseReportResponse>(sent)
   expect(id).toBeGreaterThan(0)
@@ -714,7 +713,13 @@ test('a report pushed off the first page still opens from its link and the decis
 })
 
 /** Replace only the video embed with a local one that reports `events` when a call starts. */
-async function stubLiveCalls(page: Page, events: string[]): Promise<void> {
+async function stubLiveCalls(page: Page, events: string[]) {
+  // Keep the test offline even if a future build gives the SDK chunk a different name.
+  const remote: string[] = []
+  await page.route('https://**/*', (route) => {
+    remote.push(new URL(route.request().url()).hostname)
+    return route.fulfill({ status: 204 })
+  })
   await page.addInitScript((list) => Object.assign(globalThis, { liveCallEvents: list }), events)
   await page.route(/\/assets\/dist-[\w-]+\.js$/, (route) =>
     route.fulfill({
@@ -722,6 +727,7 @@ async function stubLiveCalls(page: Page, events: string[]): Promise<void> {
       body: "customElements.define('tavus-embed',class extends HTMLElement {connectedCallback(){queueMicrotask(()=>this.dispatchEvent(new Event('tavus:ready')))} async startConversation(){for(const name of window.liveCallEvents)this.dispatchEvent(new Event('tavus:'+name))} endConversation(){} })",
     }),
   )
+  return remote
 }
 
 test('a live call that is refused, or has no microphone, says so and opens typing, and one ended at the other end is announced', async ({
@@ -729,12 +735,12 @@ test('a live call that is refused, or has no microphone, says so and opens typin
 }) => {
   // What the real embed reports when Tavus answers a start with 402, 423, 429 or 503.
   await vary(page, 'public/platform-settings', { liveVideoDeploymentId: 'local-preview' })
-  await stubLiveCalls(page, ['conversation-ended'])
+  const remote = await stubLiveCalls(page, ['conversation-ended'])
   await signIn(page, E2E_ACCOUNTS.student, '/student/ai/talk')
   const reply = page.getByRole('textbox', { name: 'Your reply in Chinese' })
   const callAgain = page.getByRole('button', { name: 'Try the microphone again' })
   const alert = page.locator('.ai-talk').getByRole('alert')
-  await page.getByTestId('ai-talk-mic').click()
+  await page.getByRole('button', { name: 'Start a live call with Xiaomei', exact: true }).click()
   await expect(alert).toHaveText('Couldn’t connect to Xiaomei’s live call.')
   await expect(page.locator('tavus-embed')).toHaveCount(0)
   await expect(reply).toBeFocused()
@@ -753,10 +759,12 @@ test('a live call that is refused, or has no microphone, says so and opens typin
   await page.locator('tavus-embed').evaluate((embed) => embed.dispatchEvent(new Event('tavus:conversation-ended')))
   await expect(page.getByTestId('toast')).toContainText('The live call has ended. Your conversation is kept.')
   await expect(page.locator('tavus-embed')).toHaveCount(0)
+  expect(remote.filter((host) => host.includes('tavus'))).toEqual([])
 })
 
 test('a local video embed can hang up and restore keyboard focus without contacting the video provider', async ({
   page,
+  otherDevice,
 }) => {
   // Activate the local deployment through the admin UI so the server records the learner's first line.
   await signIn(page, E2E_ACCOUNTS.admin, '/admin/ai/providers')
@@ -769,62 +777,65 @@ test('a local video embed can hang up and restore keyboard focus without contact
   await expect(video.getByTestId('ai-provider-source-CUSTOM')).toBeEnabled()
   await page.reload()
   await expect(deployment).toHaveValue(id)
-  await signOut(page, E2E_ACCOUNTS.admin)
-  const calls = () =>
-    Number(
-      fixtureSql(`SELECT COUNT(*) FROM ai_usage_logs
-    WHERE provider_name='tavus' AND status='SUCCESS' AND feature_key='XIAOMEI_CONVERSATION'`),
-    )
-  const before = calls()
-  await stubLiveCalls(page, ['conversation-started'])
-  const remote: string[] = []
-  await page.route('https://**/*', (route) => {
-    remote.push(new URL(route.request().url()).hostname)
-    return route.fulfill({ status: 204 })
-  })
-  await signIn(page, E2E_ACCOUNTS.student, '/student/ai/talk')
-  const mic = page.getByTestId('ai-talk-mic')
-  await mic.click()
-  const hangup = page.getByRole('button', { name: 'Hang up' })
-  await expect(hangup).toBeFocused()
-  await expect(page.locator('tavus-embed')).toHaveAttribute('deployment-id', id)
-  await expect(page.locator('.ai-talk-live-controls [role=status]')).toHaveText('Live with Xiaomei')
-  // The first thing the learner says is what counts as this week's talk; a second line sends nothing more.
-  expect(calls()).toBe(before)
-  const recorded: number[] = []
-  page.on('response', (response) => {
-    if (response.url().includes('/ai/conversation/live-call')) recorded.push(response.status())
-  })
-  for (const speech of ['我想喝茶。', '谢谢！']) {
-    await page.locator('tavus-embed').evaluate((embed, said) => {
-      const detail = { event_type: 'conversation.utterance', properties: { role: 'user', speech: said } }
-      embed.dispatchEvent(new CustomEvent('tavus:protocol-message', { detail }))
-    }, speech)
-    await expect(page.getByText(speech)).toBeVisible()
+  try {
+    await signOut(page, E2E_ACCOUNTS.admin)
+    const calls = () =>
+      Number(
+        fixtureSql(`SELECT COUNT(*) FROM ai_usage_logs
+        WHERE provider_name='tavus' AND status='SUCCESS' AND feature_key='XIAOMEI_CONVERSATION'`),
+      )
+    const before = calls()
+    const remote = await stubLiveCalls(page, ['conversation-started'])
+    await signIn(page, E2E_ACCOUNTS.student, '/student/ai/talk')
+    const mic = page.getByRole('button', { name: 'Start a live call with Xiaomei', exact: true })
+    await mic.click()
+    const hangup = page.getByRole('button', { name: 'Hang up' })
+    await expect(hangup).toBeFocused()
+    await expect(page.locator('tavus-embed')).toHaveAttribute('deployment-id', id)
+    await expect(page.locator('.ai-talk-live-controls [role=status]')).toHaveText('Live with Xiaomei')
+    // The first thing the learner says is what counts as this week's talk; a second line sends nothing more.
+    expect(calls()).toBe(before)
+    const recorded: number[] = []
+    page.on('response', (response) => {
+      if (response.url().includes('/ai/conversation/live-call')) recorded.push(response.status())
+    })
+    for (const speech of ['我想喝茶。', '谢谢！']) {
+      await page.locator('tavus-embed').evaluate((embed, said) => {
+        const detail = { event_type: 'conversation.utterance', properties: { role: 'user', speech: said } }
+        embed.dispatchEvent(new CustomEvent('tavus:protocol-message', { detail }))
+      }, speech)
+      await expect(page.getByText(speech)).toBeVisible()
+    }
+    await expect.poll(() => recorded).toEqual([200])
+    await hangup.click()
+    await expect(page.locator('.ai-talk-live,tavus-embed,iframe')).toHaveCount(0)
+    expect(remote.filter((host) => host.includes('tavus'))).toEqual([])
+    await expect(mic).toBeFocused()
+    expect(calls()).toBe(before + 1)
+    await page.getByTestId('topbar-account').click()
+    await page.getByRole('button', { name: 'Keep talking' }).click()
+    await expect(mic).toBeVisible()
+    await page.getByTestId('topbar-account').click()
+    await page.getByRole('button', { name: 'Leave chat' }).click()
+    await expect(page).toHaveURL('/student/account')
+    await page.getByRole('button', { name: 'Sign out' }).click()
+    await expect(page).toHaveURL('/')
+    await signIn(page, E2E_ACCOUNTS.admin, '/admin/ai/usage')
+    await page.locator('select[id$="-feature"]').selectOption('XIAOMEI_CONVERSATION')
+    await expect(page.locator('.admin-ai-log tbody tr').first()).toContainText(E2E_ACCOUNTS.student.name)
+  } finally {
+    // A failed learner assertion must not leave live video enabled for the next conversation.
+    const admin = new URL(page.url()).pathname.startsWith('/admin/') ? page : otherDevice.page
+    if (admin === page) await admin.goto('/admin/ai/providers')
+    else await signIn(admin, E2E_ACCOUNTS.admin, '/admin/ai/providers')
+    const provider = admin.getByTestId('ai-provider-LIVE_VIDEO')
+    const original = provider.getByTestId('ai-provider-source-DEFAULT')
+    await original.check()
+    await saveAndWait(provider.getByTestId('ai-provider-save'))
+    await expect(original).toBeEnabled()
+    await admin.reload()
+    await expect(original).toBeChecked()
   }
-  await expect.poll(() => recorded).toEqual([200])
-  await hangup.click()
-  await expect(page.locator('.ai-talk-live,tavus-embed,iframe')).toHaveCount(0)
-  expect(remote.filter((host) => host.includes('tavus'))).toEqual([])
-  await expect(mic).toBeFocused()
-  expect(calls()).toBe(before + 1)
-  await page.getByTestId('topbar-account').click()
-  await page.getByRole('button', { name: 'Keep talking' }).click()
-  await expect(mic).toBeVisible()
-  await page.getByTestId('topbar-account').click()
-  await page.getByRole('button', { name: 'Leave chat' }).click()
-  await expect(page).toHaveURL('/student/account')
-  await page.getByRole('button', { name: 'Sign out' }).click()
-  await expect(page).toHaveURL('/')
-  await signIn(page, E2E_ACCOUNTS.admin, '/admin/ai/usage')
-  await page.locator('select[id$="-feature"]').selectOption('XIAOMEI_CONVERSATION')
-  await expect(page.locator('.admin-ai-log tbody tr').first()).toContainText(E2E_ACCOUNTS.student.name)
-  await page.goto('/admin/ai/providers')
-  await video.getByTestId('ai-provider-source-DEFAULT').check()
-  await video.getByTestId('ai-provider-save').click()
-  await expect(video.getByTestId('ai-provider-source-DEFAULT')).toBeEnabled()
-  await page.reload()
-  await expect(video.getByTestId('ai-provider-source-DEFAULT')).toBeChecked()
 })
 
 if (process.env.E2E_LOCAL_MAIL === '1') {
@@ -1311,9 +1322,7 @@ test('an actual provider timeout and a second tab adding a new answer cannot era
   await entry(other).fill('Keep the newest greeting.')
   await entry(other).press('Enter')
   await expect(answers(other)).toHaveCount(1)
-  const rejected = page.waitForResponse(
-    (r) => r.request().method() === 'DELETE' && new URL(r.url()).pathname.endsWith('/ai/chat/history'),
-  )
+  const rejected = waitForApi(page, 'DELETE', '/ai/chat/history')
   await page.getByTestId('confirm-dialog-confirm').click()
   expect((await rejected).status()).toBe(409)
   await expect(history.getByRole('alert')).toBeVisible()
@@ -1365,30 +1374,30 @@ test('a withdrawn lesson drops its link before handwriting assessment and a lost
   await admin.getByTestId('archive-lesson').click()
   await admin.getByTestId('confirm-dialog-confirm').click()
   await expect(admin.getByTestId('restore-lesson')).toBeVisible()
-  const posted = () =>
-    page.waitForResponse(
-      (r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/ai/practice-checks'),
-    )
+  const posted = () => waitForApi(page, 'POST', '/ai/practice-checks')
   const before = requests.length
   expectedConsoleErrors.push(failedWith(404), CONNECTION_RESET)
-  const stale = posted()
-  await button.click()
-  expect((await stale).status()).toBe(404)
-  await expect(page.getByTestId('ai-lesson-dropped')).toBeVisible()
-  await expect(selected).not.toHaveValue('1')
-  await expect(field).toHaveValue('重拍')
-  await expect(form.locator('.ai-photo-preview')).toBeVisible()
-  expect(saved()).toBe(0)
-  expect(requests).toHaveLength(before)
-  const retake = posted()
-  await button.click()
-  const rejected = await resultOf<PracticeCheckResult>(retake)
-  expect(rejected.status).toBe('FAILED')
-  expect(rejected.check).toBeNull()
-  await expect(form.getByRole('alert')).toContainText(/retake the photo/i)
-  expect(saved()).toBe(0)
-  await admin.getByTestId('restore-lesson').click()
-  await expect(admin.getByTestId('archive-lesson')).toBeVisible()
+  try {
+    const stale = posted()
+    await button.click()
+    expect((await stale).status()).toBe(404)
+    await expect(page.getByTestId('ai-lesson-dropped')).toBeVisible()
+    await expect(selected).not.toHaveValue('1')
+    await expect(field).toHaveValue('重拍')
+    await expect(form.locator('.ai-photo-preview')).toBeVisible()
+    expect(saved()).toBe(0)
+    expect(requests).toHaveLength(before)
+    const retake = posted()
+    await button.click()
+    const rejected = await resultOf<PracticeCheckResult>(retake)
+    expect(rejected.status).toBe('FAILED')
+    expect(rejected.check).toBeNull()
+    await expect(form.getByRole('alert')).toContainText(/retake the photo/i)
+    expect(saved()).toBe(0)
+  } finally {
+    await admin.getByTestId('restore-lesson').click()
+    await expect(admin.getByTestId('archive-lesson')).toBeVisible()
+  }
   await page.reload()
   await selected.selectOption('1')
   await form.getByRole('button', { name: 'Handwriting' }).click()
@@ -1466,9 +1475,7 @@ test('reporting a Xiaomei reply and summary tracks both decisions even after for
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeVisible()
   expect(saved()).toBe(1)
   // The pending note is hidden immediately. Confirm the retry committed before checking the database or expiring Undo.
-  const forgotten = page.waitForResponse(
-    (r) => r.request().method() === 'DELETE' && /\/ai\/conversation\/memory\/\d+$/.test(r.url()),
-  )
+  const forgotten = waitForApi(page, 'DELETE', /\/ai\/conversation\/memory\/\d+$/)
   await note.getByRole('button').click()
   expect(await resultOf<unknown[]>(forgotten)).toEqual([])
   await expect(page.getByText('Xiaomei will forget this.')).toBeVisible()

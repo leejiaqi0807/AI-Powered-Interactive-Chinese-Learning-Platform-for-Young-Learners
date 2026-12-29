@@ -248,6 +248,7 @@ import { formatDateTime } from '@/utils/format'
 import { parseRecordId } from '@/utils/recordId'
 import { reportAnswer, reportPrompt } from '@/utils/reportSnapshot'
 import { pageFromQuery, pageQuery } from '@/utils/routeQuery'
+import { isNewerVersion } from '@/utils/versionedSave'
 import '@/styles/admin-shared.css'
 import '@/styles/ops-admin.css'
 
@@ -337,12 +338,29 @@ const decisionLine = computed(() => {
   })
 })
 const {
-  draft: note,
+  draft,
   cleanDraft: cleanNote,
-  clearDraft,
+  clearDraft: discardText,
   leaveDialog,
   trackSend,
 } = useRecordDrafts('admin-ai-reports', () => selectedId.value)
+// A background read can replace the learner's explanation while the admin is writing.
+// Bind each draft to the reviewed version, including when moving between reports.
+const draftVersions = new Map<number, string>()
+const note = computed({
+  get: () => draft.value,
+  set: (value: string) => {
+    const report = selected.value
+    if (!report) return
+    draft.value = value
+    if (!cleanNote.value) draftVersions.delete(report.id)
+    else if (!draftVersions.has(report.id)) draftVersions.set(report.id, report.updatedAt)
+  },
+})
+function clearDraft(id: number) {
+  discardText(id)
+  draftVersions.delete(id)
+}
 watch(detail.errorStatus, (status) => {
   const id = offPageId.value
   if (status !== 404 || id === null) return
@@ -454,10 +472,14 @@ function forgetReport(id: number): void {
 }
 
 /** Reading back another admin's decision updates the report but cannot confirm this note. */
-async function storeDecision(id: number, decision: Decision, isStale: () => boolean) {
+async function storeDecision(
+  { id, updatedAt }: AdminAiResponseReportResponse,
+  decision: Decision,
+  isStale: () => boolean,
+) {
   const reviewerNote = cleanNote.value
   try {
-    const report = await adminAiApi.reviewReport(id, decision, reviewerNote)
+    const report = await adminAiApi.reviewReport(id, decision, reviewerNote, draftVersions.get(id) ?? updatedAt)
     return { report, confirmed: true }
   } catch (reason) {
     let failure = reason
@@ -472,6 +494,8 @@ async function storeDecision(id: number, decision: Decision, isStale: () => bool
     }
     if (!isStale()) {
       if (apiErrorStatus(failure) === 404) forgetReport(id)
+      // The next explicit decision uses the version read back after this conflict. Keep the text.
+      if (apiErrorStatus(failure) === 409) draftVersions.delete(id)
       if (selectedId.value === id) decisionFailure.value = { reason: failure }
     }
     return { report, confirmed: false }
@@ -494,13 +518,16 @@ watch([items, detail.data], ([rows, linked]) => {
   }
 })
 
-/** A closed report cannot be reopened. A more recent read may already have anonymised the account. */
+/** A decision and an account deletion are both final, even when the readbacks arrive out of order. */
 function applyDecision(report: AdminAiResponseReportResponse, confirmed: boolean): void {
   const { id } = report
   if (offPageId.value === id && detail.errorStatus.value === 404) return
   const list = reportsResource.data.value
   const row = list?.items.find((item) => item.id === id)
   const current = row ?? (detail.data.value?.id === id ? detail.data.value : null)
+  if (current && report.status === 'PENDING_REVIEW') {
+    if (current.status !== 'PENDING_REVIEW' || isNewerVersion(current.updatedAt, report.updatedAt)) return
+  }
   const latest = current?.studentDeleted && !report.studentDeleted ? current : report
 
   if (confirmed) {
@@ -508,11 +535,11 @@ function applyDecision(report: AdminAiResponseReportResponse, confirmed: boolean
     announcedId = latest.studentDeleted ? null : id
     showToast(decisionMessage(latest))
     if (selectedId.value === id) decisionReceipt.value = latest
-  } else if (offPageId.value === id) {
+  } else if (offPageId.value === id && latest !== current) {
     detail.replace(latest)
   }
 
-  if (list && row && latest.status !== 'PENDING_REVIEW') {
+  if (list && row && row !== latest) {
     reportsResource.data.value = { ...list, items: list.items.map((item) => (item.id === id ? latest : item)) }
   }
 }
@@ -530,7 +557,7 @@ async function decide(decision: Decision): Promise<void> {
   }
   deciding.set(report.id, decision)
   try {
-    const stored = storeDecision(report.id, decision, isStale)
+    const stored = storeDecision(report, decision, isStale)
     // Leaving waits for the decision, not for the queue that is read after it.
     void trackSend(
       report.id,

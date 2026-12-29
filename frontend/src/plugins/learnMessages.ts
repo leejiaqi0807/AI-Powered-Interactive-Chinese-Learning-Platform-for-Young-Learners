@@ -92,6 +92,8 @@ export const learnMessages = {
     lessonComplete: 'Lesson complete!',
     checkpointPassed: 'Checkpoint passed!',
     checkpointChanged: 'This checkpoint has new questions since you opened it. Start again to answer them all.',
+    checkpointQuestionRemoved:
+      'This question was removed from the checkpoint. Start again with the remaining questions.',
     checkpointFailed: 'Not passed yet',
     bangCaption: 'bàng · great job!',
     jiayouCaption: 'jiā yóu · keep going!',
@@ -240,6 +242,8 @@ export const learnMessages = {
     checkpointPassed: 'Titik semak lulus!',
     checkpointChanged:
       'Titik semak ini mempunyai soalan baharu sejak anda membukanya. Mula semula untuk menjawab semuanya.',
+    checkpointQuestionRemoved:
+      'Soalan ini telah dikeluarkan daripada titik semak. Mula semula dengan soalan yang tinggal.',
     checkpointFailed: 'Belum lulus',
     bangCaption: 'bàng · hebat!',
     jiayouCaption: 'jiā yóu · teruskan!',
@@ -387,6 +391,7 @@ export const learnMessages = {
     lessonComplete: '本课完成！',
     checkpointPassed: '关卡通过！',
     checkpointChanged: '打开关卡后，题目有新增。请重新开始，完成全部题目。',
+    checkpointQuestionRemoved: '本题已从关卡中移除。请重新开始，完成剩余题目。',
     checkpointFailed: '还没通过',
     bangCaption: 'bàng · 真棒！',
     jiayouCaption: 'jiā yóu · 继续努力！',

@@ -1088,8 +1088,9 @@ a.sidebar-status:hover {
   font-size: var(--font-size-xs);
 }
 
-.pill-switch button:hover:not(:disabled),
-.segmented-option:hover:not(:disabled) {
+/* Let the selected colours win while hovering, including in Windows High Contrast. */
+.pill-switch button:where(:hover:not(:disabled)),
+.segmented-option:where(:hover:not(:disabled)) {
   color: var(--text-primary);
 }
 
@@ -1147,7 +1148,7 @@ a.sidebar-status:hover {
   color: var(--color-white);
 }
 
-.filter-chip.is-removable:hover:not(:disabled) {
+.filter-chip.is-removable:where(:hover:not(:disabled)) {
   background: var(--color-ink-700);
 }
 
