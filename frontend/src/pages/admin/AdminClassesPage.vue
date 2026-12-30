@@ -3,7 +3,7 @@
     <h1 class="sr-only">{{ t('nav.classes') }}</h1>
     <!-- New class sits at the right end of the tab row, like New activity and Invite admin. -->
     <AdminContentTabs :skip="filtered ? undefined : 'classes'">
-      <button class="btn btn-primary" type="button" @click="openNewClass">
+      <button class="btn btn-primary" type="button" data-testid="admin-classes-new" @click="openNewClass">
         <IconGlyph name="plus" :size="16" />{{ t('adminClasses.newClass.title') }}
       </button>
     </AdminContentTabs>
@@ -25,14 +25,14 @@
         />
         <div class="field">
           <label class="field-label" for="admin-classes-type">{{ t('adminClasses.list.type') }}</label>
-          <select id="admin-classes-type" v-model="type" class="select">
+          <select id="admin-classes-type" v-model="type" class="select" data-testid="admin-classes-type">
             <option value="">{{ t('adminClasses.list.allTypes') }}</option>
             <option v-for="value in TYPES" :key="value" :value="value">{{ t(`adminClasses.types.${value}`) }}</option>
           </select>
         </div>
         <div class="field">
           <label class="field-label" for="admin-classes-status">{{ t('adminClasses.list.status') }}</label>
-          <select id="admin-classes-status" v-model="status" class="select">
+          <select id="admin-classes-status" v-model="status" class="select" data-testid="admin-classes-status">
             <option value="">{{ t('adminClasses.list.allStatuses') }}</option>
             <option v-for="value in CONTENT_STATUSES" :key="value" :value="value">
               {{ t(`adminClasses.statuses.${value}`) }}
@@ -72,6 +72,7 @@
               <tr
                 v-for="row in items"
                 :key="`${row.classId}-${row.type}-${row.id}`"
+                data-testid="admin-classes-row"
                 @click="openRow(row)"
               >
                 <td class="admin-cell-strong admin-cell-line" :title="row.title">{{ row.title }}</td>
@@ -124,7 +125,7 @@
         :message="searchOnly ? t('adminClasses.list.emptyMessageSearch') : t('adminClasses.list.emptyMessageFiltered')"
       >
         <template #actions>
-          <button class="btn btn-secondary" type="button" @click="clearFilters">
+          <button class="btn btn-secondary" type="button" data-testid="admin-classes-clear" @click="clearFilters">
             {{ searchOnly ? t('common.clearSearch') : t('common.clearFilters') }}
           </button>
         </template>
@@ -150,6 +151,7 @@
       :title="t('adminClasses.newClass.title')"
       :subtitle="t('adminClasses.newClass.subtitle')"
       :busy="creating"
+      test-id="new-class-dialog"
       @close="closeNewClass"
     >
       <form :id="newClassFormId" class="form-grid" novalidate @submit.prevent="createClass">
@@ -177,6 +179,7 @@
           :form="newClassFormId"
           :disabled="creating || Boolean(titleError)"
           :aria-busy="creating"
+          data-testid="new-class-create"
           @mousedown.prevent
         >
           {{ t('adminClasses.newClass.create') }}

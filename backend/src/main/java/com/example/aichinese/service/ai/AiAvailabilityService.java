@@ -29,6 +29,8 @@ import com.example.aichinese.util.NetworkAddresses;
  */
 @Service
 public class AiAvailabilityService {
+    @org.springframework.beans.factory.annotation.Value("${app.cost.pause-video:false}")
+    private boolean pauseVideo;
 
     /** The provider name of the live video feature (Tavus Embed, called by the browser). */
     private static final String VIDEO_PROVIDER = "tavus";
@@ -142,7 +144,7 @@ public class AiAvailabilityService {
     /** The admin overview also needs to check a saved key while a feature is off or using the server default. */
     AiRoute route(AiFeature feature, AiFeatureConfig saved, Lazy<AiTextTarget> defaults, String savedSecret) {
         AiFeatureSource source = saved == null ? AiFeatureSource.DEFAULT : saved.getSource();
-        if (source == AiFeatureSource.OFF) {
+        if (source == AiFeatureSource.OFF || (pauseVideo && feature == AiFeature.LIVE_VIDEO)) {
             return AiRoute.unavailable(feature, masterSwitchOn() ? AiFeatureProblem.OFF : AiFeatureProblem.MASTER_SWITCH_OFF,
                     null, null);
         }

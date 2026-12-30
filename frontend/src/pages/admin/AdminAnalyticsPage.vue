@@ -14,6 +14,7 @@
         type="button"
         :disabled="!data || exporting"
         :aria-busy="exporting"
+        data-testid="admin-insights-export"
         @click="exportCsv"
       >
         <IconGlyph name="download" :size="16" />
@@ -51,7 +52,7 @@
         <header class="section-header">
           <div class="admin-list-head">
             <h2 id="admin-insights-registrations-title" class="card-title">{{ t('adminInsights.registrations') }}</h2>
-            <p class="admin-meta">
+            <p class="admin-meta" data-testid="admin-insights-registrations-detail">
               {{
                 t(
                   'adminInsights.registrationsDetail',
@@ -65,7 +66,7 @@
               }}
             </p>
           </div>
-          <div class="admin-list-head admin-insights-users">
+          <div class="admin-list-head admin-insights-users" data-testid="admin-insights-users">
             <strong class="row-list-title">
               {{
                 t(
@@ -137,7 +138,7 @@
               <IconGlyph name="chevronRight" :size="16" />
             </RouterLink>
           </header>
-          <AdminShares :rows="section.rows" :total="section.total" />
+          <AdminShares :rows="section.rows" :total="section.total" :row-test-id="`${section.id}-row`" />
         </section>
       </div>
     </template>
@@ -224,6 +225,7 @@ const periodOptions = computed(() =>
   PERIODS.map((period) => ({
     value: period,
     label: period === 7 ? t('adminInsights.last7') : t('adminInsights.last30'),
+    testId: `admin-insights-period-${period}`,
   })),
 )
 

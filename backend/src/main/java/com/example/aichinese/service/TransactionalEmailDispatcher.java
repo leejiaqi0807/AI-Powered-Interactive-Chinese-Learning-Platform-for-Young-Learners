@@ -34,6 +34,7 @@ public class TransactionalEmailDispatcher {
 
     private final ApplicationEventPublisher eventPublisher;
     private final EmailService emailService;
+    private final OutboundCostGuard guard;
     private final EmailTexts texts;
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -119,7 +120,12 @@ public class TransactionalEmailDispatcher {
     }
 
     public boolean send(EmailDeliveryRequested event) {
-        return emailService.sendEmail(event.email(), event.subject(), event.body());
+        try (var permit = guard.mail(event.email(), event.subject(), event.body())) {
+            if (!permit.allowed()) return false;
+            boolean sent = emailService.sendEmail(event.email(), event.subject(), event.body());
+            permit.complete(sent);
+            return sent;
+        }
     }
 
     /** An e-mail whose subject and body are the texts {@code name}.subject and {@code name}.body of {@link EmailTexts}. */

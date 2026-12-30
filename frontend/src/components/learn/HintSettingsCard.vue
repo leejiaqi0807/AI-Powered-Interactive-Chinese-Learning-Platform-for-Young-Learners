@@ -1,5 +1,5 @@
 <template>
-  <section class="panel account-card" aria-labelledby="account-hints-title">
+  <section class="panel account-card" aria-labelledby="account-hints-title" data-testid="account-hints">
     <h2 id="account-hints-title" class="card-title">{{ t('account.hintsTitle') }}</h2>
 
     <template v-if="settings">
@@ -13,7 +13,7 @@
         :aria-busy="saving || undefined"
         @update:model-value="change"
       />
-      <p class="field-hint">{{ ruleText }}</p>
+      <p class="field-hint" data-testid="hint-rule">{{ ruleText }}</p>
       <p v-if="saveError" class="field-error" role="alert">{{ saveError }}</p>
     </template>
     <template v-else-if="loadFailed">
@@ -23,6 +23,7 @@
           ref="retryButton"
           class="btn btn-secondary btn-sm"
           type="button"
+          data-testid="hints-retry"
           @click="retryLoad"
         >
           {{ t('common.retry') }}
@@ -79,9 +80,9 @@ async function retryLoad(): Promise<void> {
 }
 
 const modes = computed<FilterChipOption<HintMode>[]>(() => [
-  { value: 'AUTOMATIC', label: t('account.hintsAutomatic') },
-  { value: 'ON_REQUEST', label: t('account.hintsOnRequest') },
-  { value: 'OFF', label: t('account.hintsOff') },
+  { value: 'AUTOMATIC', label: t('account.hintsAutomatic'), testId: 'hint-mode-automatic' },
+  { value: 'ON_REQUEST', label: t('account.hintsOnRequest'), testId: 'hint-mode-on-request' },
+  { value: 'OFF', label: t('account.hintsOff'), testId: 'hint-mode-off' },
 ])
 
 /** What the chosen mode means at the learner's level, and that it saves at once. */

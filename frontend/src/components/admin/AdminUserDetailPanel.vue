@@ -18,7 +18,7 @@
       @retry="emit('retry')"
     />
     <template v-else>
-      <section class="panel admin-detail" aria-labelledby="admin-users-detail-name">
+      <section class="panel admin-detail" aria-labelledby="admin-users-detail-name" data-testid="admin-users-detail">
         <header class="admin-person">
           <PortraitAvatar :size="56" :name="shownName" />
           <div class="admin-detail-heading">
@@ -46,7 +46,7 @@
           <dl class="kv-list">
             <template v-if="user.deactivation">
               <dt>{{ t('adminUsers.reason') }}</dt>
-              <dd class="admin-list-head">
+              <dd class="admin-list-head" data-testid="admin-users-deactivation">
                 <span v-if="user.deactivation.reason" class="admin-reason">{{ user.deactivation.reason }}</span>
                 <span class="admin-meta">{{ deactivationLine }}</span>
               </dd>
@@ -57,7 +57,7 @@
         </section>
 
         <div v-if="user.deleted" class="admin-section admin-ruled">
-          <p class="admin-meta">{{ t('adminUsers.deletedNote') }}</p>
+          <p class="admin-meta" data-testid="admin-users-access-hint">{{ t('adminUsers.deletedNote') }}</p>
         </div>
         <div v-else class="admin-section admin-ruled">
           <button
@@ -66,6 +66,7 @@
             class="btn btn-secondary btn-block"
             type="button"
             :disabled="saving"
+            data-testid="admin-users-deactivate"
             @click="emit('deactivate')"
           >
             <IconGlyph name="lock" :size="16" />
@@ -79,15 +80,16 @@
             type="button"
             :disabled="saving"
             :aria-busy="saving || undefined"
+            data-testid="admin-users-reactivate"
             @click="emit('reactivate')"
           >
             <IconGlyph name="unlock" :size="16" />
             <span>{{ t('adminUsers.reactivate') }}</span>
           </button>
-          <p class="admin-meta">
+          <p class="admin-meta" data-testid="admin-users-access-hint">
             {{ accessHint(user) }}
           </p>
-          <p v-if="accessError" class="field-error" role="alert">
+          <p v-if="accessError" class="field-error" role="alert" data-testid="admin-users-access-error">
             {{ accessError }}
           </p>
         </div>
@@ -99,6 +101,7 @@
           <RouterLink
             class="btn btn-ghost btn-sm admin-link-action"
             :to="{ name: 'admin-audit-log', query: { user: user.id } }"
+            data-testid="admin-users-audit-all"
             :aria-label="t('adminUsers.viewAllAudit', { name: shownName })"
           >
             {{ t('adminUsers.viewAll') }}

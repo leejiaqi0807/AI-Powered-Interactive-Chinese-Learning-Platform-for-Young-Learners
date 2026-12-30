@@ -4,7 +4,7 @@
       <h2 id="admin-class-units-title" class="card-title">{{ t('adminClasses.units.label') }}</h2>
       <!-- A class has its 2 units: then Add unit waits, and the note beside it says why. -->
       <div v-if="editable && units.length" class="btn-group is-sm">
-        <span v-if="unitsFull" :id="`${baseId}-full`" class="type-caption">
+        <span v-if="unitsFull" :id="`${baseId}-full`" class="type-caption" data-testid="units-full">
           {{ t('adminClasses.units.unitsFull') }}
         </span>
         <button
@@ -12,6 +12,7 @@
           class="btn btn-secondary btn-sm"
           :disabled="writePending || unitsFull"
           :aria-describedby="unitsFull ? `${baseId}-full` : undefined"
+          data-testid="add-unit"
           @click="openDialog({ kind: 'unit' })"
         >
           <IconGlyph name="plus" :size="16" />{{ t('adminClasses.units.addUnit') }}
@@ -31,6 +32,7 @@
         <button
           type="button"
           class="btn btn-primary"
+          data-testid="add-first-unit"
           :disabled="writePending"
           @click="openDialog({ kind: 'unit' })"
         >
@@ -41,7 +43,7 @@
 
     <p v-if="moveError" class="field-error" role="alert">{{ moveError }}</p>
     <ol v-if="units.length" class="class-units">
-      <li v-for="(unit, unitIndex) in units" :key="unit.id" class="class-unit">
+      <li v-for="(unit, unitIndex) in units" :key="unit.id" class="class-unit" data-testid="class-unit">
         <div class="class-unit-head">
           <span class="authoring-tile" aria-hidden="true">{{ unitIndex + 1 }}</span>
           <div class="row-list-copy">
@@ -62,7 +64,7 @@
 
         <div class="class-unit-body">
           <ul v-if="unit.lessons.length" class="row-list">
-            <li v-for="(lesson, lessonIndex) in unit.lessons" :key="lesson.id">
+            <li v-for="(lesson, lessonIndex) in unit.lessons" :key="lesson.id" data-testid="class-lesson">
               <div class="row-list-copy">
                 <span class="row-list-title" :title="lesson.title">{{ lesson.title }}</span>
                 <span v-if="lesson.hasUnpublishedChanges" class="row-list-meta">
@@ -78,6 +80,7 @@
                   :title="t('adminClasses.units.moveEarlierLabel', { title: lesson.title })"
                   :aria-label="t('adminClasses.units.moveEarlierLabel', { title: lesson.title })"
                   :disabled="writePending"
+                  :data-testid="`move-earlier-${lesson.id}`"
                   @click="moveEarlier(unit, lesson.id, lessonIndex - 1)"
                 >
                   <IconGlyph name="chevronUp" :size="16" />
@@ -91,6 +94,7 @@
                   :id="`${baseId}-edit-${lesson.id}`"
                   class="btn btn-secondary btn-sm"
                   :to="{ name: 'admin-lesson', params: { classId, lessonId: lesson.id } }"
+                  :data-testid="`edit-lesson-${lesson.id}`"
                   :aria-label="
                     t(lesson.status === 'ARCHIVED' ? 'adminClasses.list.openLabel' : 'adminClasses.units.editLabel', {
                       title: lesson.title,
@@ -123,6 +127,7 @@
       :open="textDialog !== null"
       :title="t(dialogKeys.title)"
       :busy="busy"
+      test-id="unit-dialog"
       @close="closeDialog"
     >
       <form :id="baseId" class="form-grid" novalidate @submit.prevent="confirmText">
@@ -159,6 +164,7 @@
           :form="baseId"
           :disabled="busy || Boolean(textError)"
           :aria-busy="busy"
+          data-testid="unit-dialog-confirm"
           @mousedown.prevent
         >
           {{ t(dialogKeys.confirm) }}

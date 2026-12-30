@@ -27,6 +27,7 @@
           :disabled="controlsDisabled"
           :aria-invalid="Boolean(topicError)"
           :aria-describedby="topicError ? `${baseId}-topic-error` : undefined"
+          data-testid="quiz-draft-topic"
           @blur="validateTopic"
         />
         <p v-if="topicError" :id="`${baseId}-topic-error`" class="field-error" role="alert">{{ topicError }}</p>
@@ -42,8 +43,9 @@
           :max="Math.max(1, remaining)"
           :disabled="controlsDisabled"
           :aria-describedby="countHintId"
+          data-testid="quiz-draft-count"
         />
-        <p :id="countHintId" class="field-hint">
+        <p :id="countHintId" class="field-hint" data-testid="quiz-draft-count-hint">
           {{
             remaining > 0
               ? t('lessonEditor.aiDraft.upTo', { count: remaining, total: QUIZ_SIZE })
@@ -59,6 +61,7 @@
         type="submit"
         :disabled="controlsDisabled || Boolean(topicError)"
         :aria-busy="generating"
+        data-testid="quiz-draft-generate"
         @mousedown.prevent
       >
         <IconGlyph name="ai" :size="16" />
@@ -71,6 +74,7 @@
 </template>
 
 <script setup lang="ts">
+import { permit } from '@/api/privacy'
 import { computed, ref, useId, watch } from 'vue'
 
 import { adminQuizDraftApi } from '@/api/adminClasses'
@@ -161,6 +165,7 @@ async function generate(): Promise<void> {
   const count = Math.min(Math.max(Math.round(questionCount.value), 1), props.remaining)
   const hadFocus = Boolean(formRef.value?.contains(document.activeElement))
   if (!isCurrent()) return
+  if (!(await permit('TEXT')) || !isCurrent() || controlsDisabled.value) return
   questionCount.value = count
   failure.value = null
   generating.value = true

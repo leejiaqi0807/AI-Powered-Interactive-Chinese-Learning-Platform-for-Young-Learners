@@ -33,7 +33,8 @@ public record RegisterStudentRequest(
         @Pattern(regexp = LanguageCodes.SUPPORTED_PATTERN, message = "Preferred language must be one of en, ms, or zh-CN")
         String preferredLanguage,
         @AssertTrue(message = "Confirm you are 18 or older and accept the terms and privacy notice.")
-        boolean consent) {
+        boolean consent,
+        @NotBlank @Size(max = 40) String policyVersion) {
 
     public RegisterStudentRequest {
         fullName = stripName(fullName);

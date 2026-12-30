@@ -146,6 +146,12 @@ public class AiService {
                                 prepared.language(), chatPrompt(prepared.message()))
                         .withHistory(prepared.history()));
         if (!result.succeeded()) {
+            // Deletion also erases permissions. A denied call can bypass quota admission,
+            // so recheck the session here before returning a response for the old account.
+            if (result.status() == AiRequestStatus.UNAVAILABLE) {
+                requireOpenChatStream();
+                currentAccount.require(currentUser);
+            }
             return new AiChatResponse(prepared.sessionId(), null, result.userMessage(), result.status());
         }
 

@@ -6,7 +6,7 @@
 
     <div class="progress-row">
       <!-- Am I improving? Each skill, what changed in the last seven days, and what to do next. -->
-      <section class="panel progress-skills" aria-labelledby="progress-skills-title">
+      <section class="panel progress-skills" aria-labelledby="progress-skills-title" data-testid="skills">
         <div class="progress-card-head">
           <h2 id="progress-skills-title" class="card-title">{{ t('progress.skills') }}</h2>
           <p v-if="hasActivities" class="type-caption">
@@ -95,6 +95,7 @@
         v-else-if="data"
         class="panel progress-level"
         aria-labelledby="progress-level-title"
+        data-testid="xp-level"
       >
         <h2 id="progress-level-title" class="card-title">{{ t('progress.yourRank') }}</h2>
         <div class="progress-level-head">
@@ -125,6 +126,7 @@
         class="panel progress-streak"
         aria-labelledby="progress-streak-title"
         :aria-busy="overview.pending.value || undefined"
+        data-testid="streak"
       >
         <DataNotice :error="overview.error.value" @retry="overview.reload" />
         <StreakCalendar :calendar="data.calendar" @month="showMonth">
@@ -141,7 +143,7 @@
       </section>
 
       <!-- Badges: earned ones are filled, the rest wait dashed with how to earn them. -->
-      <section class="panel progress-badges" aria-labelledby="progress-badges-title">
+      <section class="panel progress-badges" aria-labelledby="progress-badges-title" data-testid="badges">
         <h2 id="progress-badges-title" class="card-title">{{ t('progress.badges') }}</h2>
         <ul class="progress-badge-grid">
           <li v-for="badge in data.badges" :key="badge.key">
@@ -149,6 +151,7 @@
               class="progress-badge"
               :class="{ 'is-earned': badge.earned }"
               type="button"
+              :data-testid="`badge-${badge.key}`"
               @click="badgeKey = badge.key"
             >
               <span class="progress-badge-icon" aria-hidden="true">
@@ -172,6 +175,7 @@
           ? t('progress.badgeEarnedOn', { date: formatDate(openBadge.earnedAt) })
           : t('progress.notEarned')
       "
+      test-id="badge-detail"
       @close="badgeKey = null"
     >
       <div class="progress-badge-rule" :class="{ 'is-earned': openBadge.earned }">

@@ -7,7 +7,7 @@
       </p>
     </div>
     <ol class="row-list">
-      <li v-for="slot in slots" :key="slot.type">
+      <li v-for="slot in slots" :key="slot.type" data-testid="activity-slot">
         <div class="lesson-activity-lead">
           <span class="authoring-tile" aria-hidden="true">{{ slot.number }}</span>
           <span class="authoring-tile" aria-hidden="true"
@@ -34,6 +34,7 @@
                     type: t(`practiceType.${slot.type}`),
                   })
             "
+            :data-testid="slot.activity ? undefined : `add-activity-${slot.number}`"
             @click="open(slot.type, slot.activity)"
           >
             <IconGlyph :name="slot.activity ? 'edit' : 'plus'" :size="16" />{{

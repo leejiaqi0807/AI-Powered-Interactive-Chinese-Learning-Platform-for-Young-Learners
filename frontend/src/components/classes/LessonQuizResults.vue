@@ -3,6 +3,7 @@
     <RouterLink
       class="btn btn-link student-lesson-best-link"
       :to="attemptRoute(quiz.bestAttemptId)"
+      data-testid="quiz-best"
     >
       <IconGlyph name="history" :size="16" />{{ t('studentClasses.lesson.bestResult') }}
       <IconGlyph name="chevronRight" :size="16" />
@@ -11,6 +12,7 @@
       v-if="quiz.attemptCount > 1"
       class="btn btn-link btn-sm"
       type="button"
+      data-testid="quiz-history"
       :aria-expanded="expanded"
       @click="toggle"
     >
@@ -20,7 +22,7 @@
   <div v-if="expanded" :aria-busy="history.pending.value">
     <DataNotice v-if="history.error.value" :error="history.error.value" :on-retry="history.reload" />
     <p v-else-if="history.loading.value" role="status" class="type-caption">{{ t('classes.loading') }}</p>
-    <ol v-else class="row-list" :aria-label="label">
+    <ol v-else class="row-list" :aria-label="label" data-testid="quiz-history-list">
       <li v-for="(attempt, index) in items" :key="attempt.attemptId">
         <RouterLink class="quiz-history-row" :to="attemptRoute(attempt.attemptId)">
           <span class="row-list-copy">

@@ -28,7 +28,7 @@
           <!-- For the eye: a screen reader is not told every percent. -->
           <span v-if="loadedPercent" class="lesson-video-percent" aria-hidden="true">{{ loadedPercent }}%</span>
         </p>
-        <p v-else-if="state === 'error'" class="lesson-video-message" role="alert">
+        <p v-else-if="state === 'error'" class="lesson-video-message" role="alert" data-testid="video-error">
           <IconGlyph name="alert" :size="20" />{{
             interruptedAt
               ? t('studentClasses.lesson.videoInterrupted', { time: formatClock(interruptedAt) })
@@ -42,6 +42,7 @@
           ref="primaryButton"
           type="button"
           class="btn btn-primary btn-sm"
+          data-testid="video-retry"
           @click="load"
         >
           <IconGlyph name="retry" :size="16" /> {{ t('studentClasses.lesson.retry') }}
@@ -52,6 +53,7 @@
           type="button"
           class="btn btn-primary btn-sm lesson-video-toggle"
           :disabled="state === 'loading'"
+          data-testid="video-toggle"
           @click="togglePlay"
         >
           {{ state === 'playing' ? t('studentClasses.lesson.pause') : t('studentClasses.lesson.play') }}
@@ -73,13 +75,13 @@
           />
           <span class="lesson-video-time">{{ durationLabel }}</span>
         </template>
-        <button ref="closeButton" type="button" class="btn btn-ghost btn-sm" @click="close">
+        <button ref="closeButton" type="button" class="btn btn-ghost btn-sm" data-testid="video-close" @click="close">
           <IconGlyph name="close" :size="16" />{{ t('studentClasses.lesson.closeVideo') }}
         </button>
       </div>
       <p v-if="state === 'error' && !preview" class="lesson-video-help">
         {{ t(youtubeId ? 'studentClasses.lesson.keepLearning' : 'studentClasses.lesson.stillNotLoading') }}
-        <button type="button" class="btn btn-link" @click="emit('report')">
+        <button type="button" class="btn btn-link" data-testid="video-report" @click="emit('report')">
           {{ t('studentClasses.report.title') }}<IconGlyph name="chevronRight" :size="14" />
         </button>
       </p>
@@ -100,6 +102,7 @@
         ref="primaryButton"
         type="button"
         class="btn btn-secondary btn-sm"
+        data-testid="video-play"
         @click="load"
       >
         <IconGlyph name="play" :size="16" />{{ t('studentClasses.lesson.playVideo') }}

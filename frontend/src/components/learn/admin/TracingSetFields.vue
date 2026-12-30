@@ -69,6 +69,7 @@
             :max="MAX_STROKES_PER_CHARACTER"
             :aria-label="t('adminLearning.strokesOf', { character })"
             :aria-invalid="tracing.characterStrokesError ? 'true' : undefined"
+            data-testid="editor-character-strokes"
             @input="tracing.setCharacterStroke(index, ($event.target as HTMLInputElement).value)"
             @blur="tracing.checkStrokes()"
           />
@@ -85,6 +86,7 @@
         v-model="faintAfterHint"
         class="select"
         :aria-describedby="`${formId}-faint-hint`"
+        data-testid="editor-faint"
       >
         <option :value="false">{{ t('adminLearning.faintFromStart') }}</option>
         <option :value="true">{{ t('adminLearning.faintAfterHint') }}</option>

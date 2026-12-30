@@ -5,6 +5,7 @@
     :subtitle="set ? t('adminLearning.practiceActivityOf', { type: t(`practiceType.${set.type}`) }) : ''"
     :busy="busy"
     :loading="loading"
+    test-id="set-details"
     @close="emit('close')"
   >
     <StatePanel
@@ -44,7 +45,7 @@
         </dl>
       </section>
 
-      <section class="admin-section" :aria-labelledby="`${baseId}-history`">
+      <section class="admin-section" :aria-labelledby="`${baseId}-history`" data-testid="set-details-history">
         <h3 :id="`${baseId}-history`" class="admin-section-title">{{ t('adminLearning.history') }}</h3>
         <ol class="row-list is-flush">
           <li v-for="(entry, index) in set.history" :key="index">
@@ -76,6 +77,7 @@
         type="button"
         :disabled="busy"
         :aria-busy="(busy && action === pressed) || undefined"
+        :data-testid="`set-${action}`"
         @click="action === 'edit' ? emit('edit') : run(action)"
       >
         <IconGlyph v-if="action === 'edit'" name="edit" :size="16" />

@@ -1,5 +1,5 @@
 <template>
-  <div class="page-stack">
+  <div class="page-stack" data-testid="home-loading">
     <p class="sr-only" role="status">{{ t('studentHome.loading') }}</p>
     <div class="panel home-strip" aria-hidden="true">
       <span class="skeleton home-skeleton-icon" />

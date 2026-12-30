@@ -6,11 +6,12 @@
       class="callout is-danger"
       role="alert"
       tabindex="-1"
+      data-testid="register-summary"
     >
       <IconGlyph name="alert" :size="18" />
       <span>{{ t('auth.errorSummary', errorCount) }}</span>
     </p>
-    <p v-else-if="registerError" class="callout is-danger" role="alert">
+    <p v-else-if="registerError" class="callout is-danger" role="alert" data-testid="register-error">
       <IconGlyph name="alert" :size="18" />
       <span>
         {{ registerError }}
@@ -119,6 +120,7 @@
           v-model="form.consent"
           type="checkbox"
           required
+          data-testid="register-consent"
           :aria-invalid="Boolean(errors.consent)"
           :aria-describedby="errors.consent ? 'register-consent-error' : undefined"
         />
@@ -137,6 +139,7 @@
               >
             </template>
           </I18nT>
+          <small> · {{ POLICY_VERSION }}</small>
         </label>
       </div>
       <p v-if="errors.consent" id="register-consent-error" class="field-error" :aria-live="errorLive">
@@ -150,6 +153,7 @@
       type="submit"
       :disabled="submitting || errorCount > 0"
       :aria-busy="submitting"
+      data-testid="register-submit"
       @mousedown.prevent
     >
       <span>{{ submitting ? t('auth.creating') : t('shell.createAccount') }}</span>
@@ -170,6 +174,7 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import PasswordInput from '@/components/common/PasswordInput.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { authMessages } from '@/plugins/authMessages'
+import { POLICY_VERSION } from '@/api/privacy'
 import { appLocale } from '@/plugins/i18n'
 import { routeTitle } from '@/router/pageTitle'
 import { useAuthStore } from '@/stores/auth'
@@ -315,6 +320,7 @@ async function registerAndSignIn(email: string, focusAtSubmit: Element | null): 
     confirmPassword: form.confirmPassword,
     preferredLanguage: appLocale.value,
     consent: form.consent,
+    policyVersion: POLICY_VERSION,
   }
   try {
     await authApi.registerStudent(account)

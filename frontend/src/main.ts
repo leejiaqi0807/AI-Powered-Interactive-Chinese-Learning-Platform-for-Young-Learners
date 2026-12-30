@@ -1,3 +1,6 @@
+import '@fontsource-variable/onest/index.css'
+import '@fontsource-variable/noto-sans-sc/index.css'
+import '@fontsource-variable/noto-serif-sc/index.css'
 import { createPinia } from 'pinia'
 import { createApp } from 'vue'
 
@@ -61,10 +64,3 @@ window.addEventListener(SERVICE_UNAVAILABLE_EVENT, () => {
 })
 
 createApp(App).use(pinia).use(i18n).use(router).mount('#app')
-
-// Start with the system fonts so the app remains usable while the optional typefaces load.
-const fonts = document.createElement('link')
-fonts.rel = 'stylesheet'
-fonts.href =
-  'https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@700&family=Onest:wght@400;500;600;700&display=swap'
-document.head.append(fonts)

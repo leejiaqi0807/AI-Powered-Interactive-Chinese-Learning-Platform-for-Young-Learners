@@ -18,6 +18,7 @@
             class="btn btn-wrap"
             :class="lesson.archived ? 'btn-secondary' : 'btn-primary'"
             :to="nextAction.to"
+            data-testid="lesson-next"
           >
             <span><CjkText :text="nextAction.label" /></span>
             <IconGlyph v-if="!lesson.archived" name="chevronRight" :size="16" />
@@ -110,11 +111,12 @@
                   type="button"
                   class="btn btn-secondary"
                   disabled
+                  data-testid="quiz-start"
                 >
                   <IconGlyph v-if="quiz.attemptCount" name="retry" :size="16" />
                   {{ quiz.attemptCount ? t('classes.retakeQuiz') : t('studentClasses.lesson.startQuiz') }}
                 </button>
-                <RouterLink v-else class="btn btn-secondary" :to="quizRoute(quiz.id)">
+                <RouterLink v-else class="btn btn-secondary" :to="quizRoute(quiz.id)" data-testid="quiz-start">
                   <IconGlyph v-if="quiz.attemptCount && !quiz.inProgress" name="retry" :size="16" />
                   {{
                     quiz.inProgress

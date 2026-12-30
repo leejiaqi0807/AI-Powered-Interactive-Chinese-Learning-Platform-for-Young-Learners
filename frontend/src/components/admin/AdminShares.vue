@@ -1,6 +1,6 @@
 <template>
   <ul class="admin-shares">
-    <li v-for="row in shares" :key="row.key">
+    <li v-for="row in shares" :key="row.key" :data-testid="rowTestId">
       <span class="admin-share-head">
         <span>{{ row.label }}</span>
         <span>{{ formatNumber(row.count, appLocale) }} · {{ formatPercent(row.percent, precision, appLocale) }}</span>
@@ -18,6 +18,7 @@ import { formatNumber, formatPercent, ratioPercent } from '@/utils/format'
 const props = defineProps<{
   rows: readonly { key: string; label: string; count: number }[]
   total: number
+  rowTestId?: string
 }>()
 
 const precision = { digits: 1 }

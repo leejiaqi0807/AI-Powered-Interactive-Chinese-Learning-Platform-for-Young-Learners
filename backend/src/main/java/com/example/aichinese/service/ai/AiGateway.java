@@ -17,6 +17,9 @@ import java.util.function.Supplier;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.example.aichinese.config.AiProperties;
+import com.example.aichinese.service.account.PrivacyLedger;
+import com.example.aichinese.service.account.PrivacyLedger.Purpose;
 import com.example.aichinese.dto.DtoNormalization;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.AiChatSenderRole;
@@ -63,6 +66,12 @@ public class AiGateway {
     private static final String INVALID_JSON_ERROR = "Provider response was not valid JSON.";
     private static final String INCOMPLETE_JSON_ERROR = "Provider response was missing the fields the feature needs.";
 
+    boolean permittedDestination(AiRoute route) {
+        return AiProperties.ANTHROPIC.equals(route.provider())
+                && AiProperties.defaultApiBaseUrl(AiProperties.ANTHROPIC).equals(route.text().baseUrl());
+    }
+
+    private final PrivacyLedger privacy;
     private final AiAvailabilityService availabilityService;
     private final ContentSafetyService safetyGuard;
     private final AiUsageLimiter usageLimiter;
@@ -119,6 +128,9 @@ public class AiGateway {
 
     /** Provider failures are returned; quota exhaustion (429) and an ended account/session (401) are rejected. */
     public <T> AiExecutionResult<T> execute(AiCall<T> call) {
+        if (!privacy.allows(call.user().getId(), call.image() == null ? Purpose.TEXT : Purpose.IMAGE)) {
+            return AiExecutionResult.unavailable();
+        }
         AiRoute route = availabilityService.resolve(AiFeature.of(call.feature(), call.image() != null));
         Usage usage = new Usage(call.user(), call.sessionId(), call.feature(), call.language(), route.provider(),
                 route.model(), contentLength(call.userPrompt()));
@@ -126,6 +138,10 @@ public class AiGateway {
             return unavailable(usage, route);
         }
         // Admin word filter / AI safety check: unsafe student words never reach the provider or the quota.
+        // This revision of the notice names Claude, not an arbitrary proxy or replacement provider.
+        if (!permittedDestination(route)) {
+            return AiExecutionResult.unavailable();
+        }
         if (safetyGuard.blocksAiRequest(call.userPrompt())) {
             return failed(usage, null, BLOCKED_INPUT_MESSAGE, BLOCKED_INPUT_LOG);
         }
@@ -144,7 +160,7 @@ public class AiGateway {
         }
         reserveQuota(usage);
 
-        AiProviderResult result = providerClient.generateText(route.text(), prompt);
+        AiProviderResult result = providerClient.generateText(call.user().getId(), route.text(), prompt);
         // A closed stream interrupts its worker. Screening and logging the outcome may still need a database connection.
         return withInterruptSetAside(() -> finish(call, usage, result));
     }
@@ -206,6 +222,7 @@ public class AiGateway {
     /** Assesses speech using Tencent's measurements while validating {@code sessionId} on quota and usage writes. */
     public AiExecutionResult<TencentPronunciationClient.Assessment> assessPronunciation(
             User user, String sessionId, String language, String target, PracticeUpload audio) {
+        if (!privacy.allows(user.getId(), Purpose.SPEECH)) return AiExecutionResult.unavailable();
         AiRoute route = availabilityService.resolve(AiFeature.PRONUNCIATION_CHECK);
         Usage usage = new Usage(user, sessionId, AiFeatureKey.PRACTICE_CHECK, language,
                 TencentPronunciationClient.PROVIDER, null, contentLength(target));
@@ -223,7 +240,7 @@ public class AiGateway {
         reserveQuota(usage);
         TencentPronunciationClient.Assessment assessment;
         try {
-            assessment = pronunciationClient.assess(route.speech(), audio, target);
+            assessment = pronunciationClient.assess(user.getId(), route.speech(), audio, target);
         } catch (RuntimeException exception) {
             log.warn("Pronunciation assessment failed with exception type {}.", exception.getClass().getSimpleName());
             return failed(usage, null, UNAVAILABLE_MESSAGE, PROVIDER_FAILED_ERROR);

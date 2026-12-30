@@ -53,6 +53,7 @@
       role="group"
       :aria-labelledby="`${baseId}-title`"
       tabindex="-1"
+      :data-testid="generation && !making && isQuiz ? 'ai-quiz-result' : undefined"
     >
       <header v-if="making || generation" class="ai-panel-head">
         <div class="ai-panel-source">
@@ -123,6 +124,7 @@
 </template>
 
 <script setup lang="ts">
+import { permit } from '@/api/privacy'
 import { computed, nextTick, ref, shallowRef, useId } from 'vue'
 
 import { aiHelperApi } from '@/api/ai'
@@ -215,6 +217,7 @@ async function make(): Promise<void> {
   const submittedTopic = cleanTopic.value
   if (!submittedTopic || locked.value) return
   const { session, isStale } = captureSession()
+  if (!(await permit('TEXT')) || isStale() || locked.value) return
   let made = false
   storyResultRef.value?.stopReading()
   failure.value = null

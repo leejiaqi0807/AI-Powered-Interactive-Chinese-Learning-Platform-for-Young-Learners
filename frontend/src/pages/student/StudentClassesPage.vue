@@ -64,7 +64,7 @@
                 <CjkText :text="entry.summary.title" />
               </h2>
               <!-- What the main button opens, so the row says where the learner goes on. -->
-              <p v-if="entry.nextStep && !entry.archived" class="student-classes-next">
+              <p v-if="entry.nextStep && !entry.archived" class="student-classes-next" data-testid="my-class-next">
                 <IconGlyph name="play" :size="12" />
                 <span><CjkText :text="t('studentClasses.mine.next', { title: entry.nextStep.lessonTitle })" /></span>
               </p>

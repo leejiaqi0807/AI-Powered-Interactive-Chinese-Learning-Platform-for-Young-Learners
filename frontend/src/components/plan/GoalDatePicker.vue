@@ -1,5 +1,5 @@
 <template>
-  <AppOverlay :title="t('plan.date.title')" size="lg" @close="emit('close')">
+  <AppOverlay :title="t('plan.date.title')" size="lg" test-id="goal-date-picker" @close="emit('close')">
     <div ref="calendar" class="plan-calendar" @keydown="onKeydown">
       <div class="plan-calendar-months">
         <span class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ announcedRange }}</span>
@@ -10,6 +10,7 @@
             :disabled="!canGoBack"
             :aria-label="t('plan.date.earlier')"
             :title="t('plan.date.earlier')"
+            data-testid="calendar-earlier"
             @click="moveWindow(-1)"
           >
             <IconGlyph name="chevronLeft" :size="16" />
@@ -20,6 +21,7 @@
             :disabled="!canGoForward"
             :aria-label="t('plan.date.later')"
             :title="t('plan.date.later')"
+            data-testid="calendar-later"
             @click="moveWindow(1)"
           >
             <IconGlyph name="chevronRight" :size="16" />
@@ -71,7 +73,7 @@
           </table>
         </section>
       </div>
-      <p class="plan-calendar-picked" aria-live="polite" aria-atomic="true">
+      <p class="plan-calendar-picked" aria-live="polite" aria-atomic="true" data-testid="calendar-picked">
         <IconGlyph name="flag" :size="16" />
         <template v-if="pending">
           <strong>{{ formatWeekdayLongDate(pending, locale) }}</strong>
@@ -85,6 +87,7 @@
         v-if="noDateChoice"
         class="btn btn-ghost is-far-left"
         type="button"
+        data-testid="calendar-no-date"
         @click="emit('pick', null)"
       >
         {{ t('plan.date.noDate') }}
@@ -94,6 +97,7 @@
         class="btn btn-primary"
         type="button"
         :disabled="!pending"
+        data-testid="calendar-use"
         @click="emit('pick', pending)"
       >
         {{ t('plan.date.use') }}

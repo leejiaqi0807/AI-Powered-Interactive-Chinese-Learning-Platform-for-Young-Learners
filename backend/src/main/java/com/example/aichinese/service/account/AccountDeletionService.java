@@ -5,14 +5,10 @@ import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import java.util.stream.Gatherers;
 import java.util.stream.Stream;
 
@@ -39,7 +35,6 @@ import com.example.aichinese.repository.EmailConfirmationTokenRepository;
 import com.example.aichinese.repository.LearningPlanRepository;
 import com.example.aichinese.repository.LearningPlanStepRepository;
 import com.example.aichinese.repository.OperationReceiptRepository;
-import com.example.aichinese.repository.PasswordResetTokenRepository;
 import com.example.aichinese.repository.SupportMessageRepository;
 import com.example.aichinese.repository.SupportRequestRepository;
 import com.example.aichinese.repository.UserRepository;
@@ -53,7 +48,6 @@ import com.example.aichinese.service.SecureTokens;
 import com.example.aichinese.service.admin.AdminInviteService;
 import com.example.aichinese.service.ai.AiResponseReportService;
 import com.example.aichinese.service.support.SupportService;
-import com.example.aichinese.util.TextUtils;
 
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -61,7 +55,7 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * A learner deletes their own account. The user row stays, because learning records and audit entries point to it, but
- * it is anonymised and can never sign in again; the personal data the account owns is removed: name and e-mail,
+ * it is pseudonymised and can never sign in again; the personal data the account owns is removed: name and e-mail,
  * notifications, support requests with their screenshots (plus unlinked public Help-page support requests and
  * unaccepted admin invites for that address when the account's e-mail is verified), pending e-mail changes and
  * confirmation links, SparkBot chat transcripts and practice checks, the learning goal in the learner's own words (and
@@ -89,7 +83,7 @@ public class AccountDeletionService {
     private final EmailConfirmationTokenRepository emailConfirmationTokenRepository;
     private final LearningPlanRepository learningPlanRepository;
     private final LearningPlanStepRepository learningPlanStepRepository;
-    private final PasswordResetTokenRepository passwordResetTokenRepository;
+    private final PrivacyLedger privacy;
     private final FileStorageService fileStorageService;
     private final RefreshTokenService refreshTokenService;
     private final PasswordEncoder passwordEncoder;
@@ -124,7 +118,6 @@ public class AccountDeletionService {
         }
 
         Long userId = user.getId();
-        String identifiers = identifierPattern(user);
         List<OwnAddress> addresses = ownAddresses(user);
         List<Long> requestIds = removeSupportRequests(userId, addresses);
         addresses.forEach(address -> adminInviteRepository.deleteUnacceptedByEmail(
@@ -133,7 +126,7 @@ public class AccountDeletionService {
         List<Long> reportIds = aiResponseReportRepository.findIdsByStudentUserId(userId);
         if (!reportIds.isEmpty()) {
             aiResponseReportRepository.deleteByStudentUserIdAndFeatureKey(userId, AiFeatureKey.LEARNING_PLAN);
-            aiResponseReportRepository.clearPersonalTextByStudentUserId(userId, identifiers);
+            aiResponseReportRepository.clearPersonalTextByStudentUserId(userId);
         }
         notificationService.deleteForAccount(userId, Map.of(
                 SupportService.TARGET_TYPE, requestIds,
@@ -149,8 +142,8 @@ public class AccountDeletionService {
         aiChatMessageRepository.deleteBySessionUserId(userId);
         aiChatSessionRepository.deleteByUserId(userId);
         LocalDateTime now = LocalDateTime.now();
-        passwordResetTokenRepository.retireOpenTokensForUser(userId, now);
-        anonymiseAuditTrail(userId, identifiers, addresses);
+        anonymiseAuditTrail(userId, addresses);
+        privacy.erase(userId);
 
         // Reloaded: the bulk deletes above cleared the persistence context.
         User account = userRepository.findById(userId).orElseThrow();
@@ -203,31 +196,6 @@ public class AccountDeletionService {
         return addresses;
     }
 
-    /** Matches every name and address the account has had. */
-    private String identifierPattern(User user) {
-        Map<String, String> patterns = new HashMap<>();
-        Stream.concat(Stream.of(user.getDisplayName()),
-                        auditLogRepository.findTargetLabels(AuditLogService.TARGET_USER, user.getId()).stream())
-                .map(TextUtils::trimToNull).filter(Objects::nonNull)
-                .forEach(name -> patterns.put(name, namePattern(name)));
-        Stream.concat(Stream.of(user.getEmail()), auditLogRepository.findActorEmails(user.getId()).stream())
-                .forEach(address -> patterns.put(address, Pattern.quote(address)));
-        // A name may contain an address or another name, or be the part before the @. Match the longest first.
-        return patterns.keySet().stream().sorted(Comparator.comparingInt(String::length).reversed())
-                .map(patterns::get).collect(Collectors.joining("|"));
-    }
-
-    /** A name taken literally. A short Latin one such as Li must leave "listen" intact. */
-    private static String namePattern(String name) {
-        String before = isLatinLetterOrDigit(name.codePointAt(0)) ? "(?<![\\p{Latin}\\p{N}])" : "";
-        String after = isLatinLetterOrDigit(name.codePointBefore(name.length())) ? "(?![\\p{Latin}\\p{N}])" : "";
-        return before + Pattern.quote(name) + after;
-    }
-
-    private static boolean isLatinLetterOrDigit(int codePoint) {
-        return Character.UnicodeScript.of(codePoint) == Character.UnicodeScript.LATIN || Character.isDigit(codePoint);
-    }
-
     /**
      * The account's own requests go with their messages and screenshots, and so do unlinked requests sent on the public
      * Help page (often "I can't sign in", written while signed out) from an address it confirmed. An address nobody
@@ -259,11 +227,11 @@ public class AccountDeletionService {
      * Audit entries keep what happened and the account id while losing the account's e-mail (as actor) and name (as
      * target label, and in what an admin wrote about the account).
      */
-    private void anonymiseAuditTrail(Long userId, String identifiers, List<OwnAddress> addresses) {
+    private void anonymiseAuditTrail(Long userId, List<OwnAddress> addresses) {
         String anonymousEmail = AccountGuards.deletedAccountEmail(userId);
         auditLogRepository.anonymiseActorEmail(userId, anonymousEmail);
         auditLogRepository.anonymiseTargetLabel(AuditLogService.TARGET_USER, userId, DELETED_NAME);
-        auditLogRepository.anonymiseReason(AuditLogService.TARGET_USER, userId, identifiers);
+        auditLogRepository.anonymiseReason(AuditLogService.TARGET_USER, userId);
         addresses.forEach(address -> auditLogRepository.anonymiseTargetLabelByEmail(
                 AdminInviteService.TARGET_TYPE, address.email(), address.since(), address.until(), anonymousEmail));
     }

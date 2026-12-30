@@ -95,16 +95,6 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
             """)
     List<AddressRelease> findOtherAddressReleases(@Param("userId") Long userId, @Param("emails") Collection<String> emails);
 
-    /** Deletion needs every spelling of an address or name, including accents ignored by the audit table's collation. */
-    @Query("select distinct collate(a.actorEmail as utf8mb4_0900_bin) from AuditLog a"
-            + " where a.actorUser.id = :userId and a.actorEmail is not null")
-    List<String> findActorEmails(@Param("userId") Long userId);
-
-    /** Every name a record has had in the entries about it. */
-    @Query("select distinct collate(a.targetLabel as utf8mb4_0900_bin) from AuditLog a"
-            + " where a.targetType = :targetType and a.targetId = :targetId and a.targetLabel is not null")
-    List<String> findTargetLabels(@Param("targetType") String targetType, @Param("targetId") Long targetId);
-
     // Account deletion: the only edit an entry ever gets is losing a deleted account's personal data.
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
@@ -134,11 +124,10 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
     /** What an admin wrote about the account (why it was deactivated) may name its owner. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
-            update audit_logs set reason = regexp_replace(reason, :identifiers, '…', 1, 0, 'i')
+            update audit_logs set reason = null
             where target_type = :targetType and target_id = :targetId and reason is not null
             """, nativeQuery = true)
-    void anonymiseReason(@Param("targetType") String targetType, @Param("targetId") Long targetId,
-            @Param("identifiers") String identifiers);
+    void anonymiseReason(@Param("targetType") String targetType, @Param("targetId") Long targetId);
 
     /**
      * Replaces every support-request audit target label for {@code requestIds} with {@code #<number>} in one statement.

@@ -1,0 +1,198 @@
+package com.example.aichinese;
+
+import static com.example.aichinese.support.LearningApiTestClient.ADMIN_EMAIL;
+import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
+
+import com.example.aichinese.config.EmailProperties;
+import com.example.aichinese.repository.SystemSettingRepository;
+import com.example.aichinese.service.ScheduledJobRunner;
+import com.example.aichinese.service.TransactionalEmailDispatcher.EmailDeliveryRequested;
+import com.example.aichinese.service.admin.ReviewQueueDigestService;
+import com.example.aichinese.service.navigation.NavCountService;
+import com.example.aichinese.support.ApiIntegrationTest;
+import com.example.aichinese.support.ConcurrentTransactions;
+import com.example.aichinese.support.WithEmailDelivery;
+import tools.jackson.databind.JsonNode;
+
+/**
+ * The admins' daily summary e-mail against the database: from 8:00 platform time (Asia/Singapore in the tests), once
+ * per platform day whoever runs it, with the numbers of the admin badges (AI reports, open support requests) and
+ * absolute links, and none for an admin who switched it off. (With nothing waiting no e-mail goes out:
+ * ReviewQueueDigestServiceTests, as the shared test database always has something waiting.)
+ */
+@RecordApplicationEvents
+@WithEmailDelivery
+class ReviewQueueDigestIntegrationTests extends ApiIntegrationTest {
+
+    private static final ZoneId PLATFORM_ZONE = ZoneId.of("Asia/Singapore");
+    private static final LocalDate DAY = LocalDate.of(2031, 3, 10);
+    private static final String SUBJECT = "Your MandarinSpark daily summary";
+    private static final String PREFERENCES = "/api/v1/users/me/notification-preferences";
+
+    @Autowired
+    private ReviewQueueDigestService digest;
+
+    @Autowired
+    private NavCountService counts;
+
+    @Autowired
+    private ScheduledJobRunner jobs;
+
+    @Autowired
+    private SystemSettingRepository settingRepository;
+
+    @Autowired
+    private EmailProperties emailProperties;
+
+    @Autowired
+    private ApplicationEvents events;
+
+    /** Every test starts and ends with no leftover digest watermark in the shared test database. */
+    @BeforeEach
+    @AfterEach
+    void forgetTheLastRun() {
+        jdbc.update("delete from system_settings where setting_key = ?", ReviewQueueDigestService.LAST_RUN_DAY_KEY);
+    }
+
+    @Test
+    void theAdminsGetOneEmailADayWithTheNumbersOfTheirBadges() throws Exception {
+        sendSupportRequest("digest-learner");
+
+        assertThat(digest.sendIfDue(at(DAY, 7, 59))).isZero();
+        assertThat(summariesTo(ADMIN_EMAIL)).isEmpty();
+
+        assertThat(digest.sendIfDue(at(DAY, 8, 0))).isPositive();
+
+        List<EmailDeliveryRequested> sent = summariesTo(ADMIN_EMAIL);
+        assertThat(sent).hasSize(1);
+        JsonNode badges = api.read("/api/v1/users/me/nav-counts", api.adminToken());
+        String body = sent.getFirst().body();
+        assertQueueLine(body, "Support requests", badges.path("supportOpen").asLong(), "admin/support");
+        assertQueueLine(body, "AI reports", badges.path("aiReports").asLong(), "admin/ai");
+        assertThat(badges.path("supportOpen").asLong()).isPositive();
+        assertThat(body).contains("Daily summary is switched on in Account > Email notifications");
+
+        // Later the same day, or after a restart (the day is kept in the database): no second e-mail.
+        assertThat(digest.sendIfDue(at(DAY, 13, 0))).isZero();
+        assertThat(settingRepository.findValueByKey(ReviewQueueDigestService.LAST_RUN_DAY_KEY))
+                .contains("2031-03-10");
+        assertThat(summariesTo(ADMIN_EMAIL)).hasSize(1);
+
+        // The next platform day it comes again.
+        assertThat(digest.sendIfDue(at(DAY.plusDays(1), 8, 1))).isPositive();
+        assertThat(summariesTo(ADMIN_EMAIL)).hasSize(2);
+    }
+
+    @Test
+    void anAdminWhoSwitchedItOffGetsNone() throws Exception {
+        sendSupportRequest("digest-off-learner");
+        String adminToken = api.adminToken();
+        mockMvc.perform(api.jsonPut(PREFERENCES, adminToken, Map.of("reviewQueues", false))).andExpect(status().isOk());
+        try {
+            digest.sendIfDue(at(DAY, 9, 0));
+
+            assertThat(summariesTo(ADMIN_EMAIL)).isEmpty();
+        } finally {
+            mockMvc.perform(api.jsonPut(PREFERENCES, adminToken, Map.of("reviewQueues", true)))
+                    .andExpect(status().isOk());
+        }
+    }
+
+    @Test
+    void switchingOffAfterTheQueuesAreCountedExcludesTheAdminFromTodaysDigest() throws Exception {
+        sendSupportRequest("digest-late-opt-out");
+        AtomicInteger recipients = new AtomicInteger();
+        try {
+            ConcurrentTransactions.withPausedOperation(
+                    pause -> ConcurrentTransactions.withAfterMethod(counts, "adminQueueCounts", pause,
+                            () -> recipients.set(digest.sendIfDue(at(DAY, 9, 0)))),
+                    () -> jdbc.update("update users set notify_review_queues = false where email = ?", ADMIN_EMAIL));
+
+            assertThat(recipients.get()).isEqualTo(userRepository.findActiveDigestAdmins().size());
+            assertThat(summariesTo(ADMIN_EMAIL)).isEmpty();
+        } finally {
+            jdbc.update("update users set notify_review_queues = true where email = ?", ADMIN_EMAIL);
+        }
+    }
+
+    /** Two servers at the same minute: the conditional update of the day lets one of them send it. */
+    @Test
+    void twoRunsAtOnceSendTheDayOnce() throws Exception {
+        sendSupportRequest("digest-race-learner");
+        String key = ReviewQueueDigestService.LAST_RUN_DAY_KEY;
+        // Seed yesterday's watermark so both competing runs contend directly on the steady-state advanceValue row lock.
+        LocalDate yesterday = DAY.minusDays(1);
+        assertThat(jobs.runOnce(key, yesterday, at(yesterday, 8, 0), () -> 1)).isEqualTo(1);
+        assertThat(settingRepository.findValueByKey(key)).contains(yesterday.toString());
+
+        Clock clock = at(DAY, 8, 30);
+        AtomicInteger first = new AtomicInteger();
+        int second = ConcurrentTransactions.withRowLock(jdbc, "system_settings",
+                pause -> ConcurrentTransactions.withAfterMethod(settingRepository, "advanceValue", pause,
+                        () -> first.set(digest.sendIfDue(clock))),
+                () -> digest.sendIfDue(clock));
+
+        assertThat(first.get()).isPositive();
+        assertThat(second).isZero();
+        assertThat(settingRepository.findValueByKey(key)).contains(DAY.toString());
+        assertThat(summariesTo(ADMIN_EMAIL)).hasSize(1);
+    }
+
+    @Test
+    void waitingRunnerTakesOverWhenTheFirstEverRunRollsBack() throws Exception {
+        String key = ReviewQueueDigestService.LAST_RUN_DAY_KEY;
+        Clock clock = at(DAY, 8, 0);
+        int result = ConcurrentTransactions.withRowLock(jdbc, "system_settings",
+                pause -> assertThatThrownBy(() -> jobs.runOnce(key, DAY, clock, () -> {
+                    pause.run();
+                    throw new IllegalStateException("Job failed");
+                })).isInstanceOf(IllegalStateException.class).hasMessage("Job failed"),
+                () -> jobs.runOnce(key, DAY, clock, () -> 7));
+
+        assertThat(result).isEqualTo(7);
+        assertThat(settingRepository.findValueByKey(key)).contains(DAY.toString());
+        assertThat(jobs.runOnce(key, DAY, clock, () -> 7)).isZero();
+    }
+
+    /** A learner's "Report a problem": an open support request waits for the admins. */
+    private void sendSupportRequest(String prefix) throws Exception {
+        api.sendSupportRequest(api.registerStudent(uniqueEmail(prefix)), "LEARNING", "Lesson video won't play", "It stops.");
+    }
+
+    private List<EmailDeliveryRequested> summariesTo(String email) {
+        return events.stream(EmailDeliveryRequested.class)
+                .filter(sent -> sent.email().equals(email) && sent.subject().equals(SUBJECT))
+                .toList();
+    }
+
+    private void assertQueueLine(String body, String name, long count, String page) {
+        if (count > 0) {
+            assertThat(body).contains(name + ": " + count + System.lineSeparator() + emailProperties.resolveFrontendUrl(page));
+        } else {
+            assertThat(body).doesNotContain(name + ":");
+        }
+    }
+
+    /** The moment {@code hour:minute} of {@code day} in the platform zone. */
+    private static Clock at(LocalDate day, int hour, int minute) {
+        return Clock.fixed(day.atTime(hour, minute).atZone(PLATFORM_ZONE).toInstant(), ZoneOffset.UTC);
+    }
+}

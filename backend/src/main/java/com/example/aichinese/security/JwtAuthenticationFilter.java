@@ -18,8 +18,7 @@ import com.example.aichinese.util.ExceptionLogUtils;
 import com.example.aichinese.util.RequestIdHolder;
 import tools.jackson.databind.ObjectMapper;
 
-import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.JwtException;
+import com.nimbusds.jwt.JWTClaimsSet;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -75,10 +74,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
 
-        Claims claims;
+        JWTClaimsSet claims;
         try {
             claims = jwtService.extractAllClaims(token);
-        } catch (JwtException | IllegalArgumentException exception) {
+        } catch (IllegalArgumentException exception) {
             log.debug("Rejecting unparsable bearer token: {}", exception.getClass().getSimpleName());
             return;
         }

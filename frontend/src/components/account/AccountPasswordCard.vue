@@ -43,6 +43,7 @@
           type="button"
           class="btn btn-secondary btn-sm"
           :disabled="signingOut"
+          data-testid="account-password-signin"
           @click="emit('signIn')"
         >
           {{ t('account.signOut') }}
@@ -59,6 +60,7 @@
           type="submit"
           :disabled="changingPassword || !canChangePassword"
           :aria-busy="changingPassword"
+          data-testid="account-change-password"
         >
           {{ changingPassword ? t('account.changingPassword') : t('account.changePassword') }}
         </button>

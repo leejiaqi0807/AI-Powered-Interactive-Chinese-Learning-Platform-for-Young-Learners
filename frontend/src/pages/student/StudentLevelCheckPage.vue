@@ -45,11 +45,11 @@
       @unavailable="phase = { kind: 'unavailable' }"
       @finished="finishCheck"
     />
-    <section v-else-if="phase.kind === 'unavailable'" class="plan-center">
+    <section v-else-if="phase.kind === 'unavailable'" class="plan-center" data-testid="check-unavailable">
       <h2 ref="doneHeading" class="focus-headline" tabindex="-1">{{ t('plan.retake.unavailable') }}</h2>
       <RouterLink class="btn btn-primary" :to="planRoute">{{ t('plan.common.continue') }}</RouterLink>
     </section>
-    <section v-else-if="phase.kind === 'review'" class="plan-center">
+    <section v-else-if="phase.kind === 'review'" class="plan-center" data-testid="placement-result">
       <span class="plan-icon-tile is-lg" aria-hidden="true"><IconGlyph name="target" :size="28" /></span>
       <h2 ref="doneHeading" class="focus-headline" tabindex="-1">
         {{ t('plan.retake.reviewTitle', { result: t(LEVEL_KEYS[phase.result.level]) }) }}
@@ -77,6 +77,7 @@
           v-if="phase.restart"
           class="btn btn-primary"
           type="button"
+          data-testid="retake-restart"
           @click="restartCheck"
         >
           {{ t('plan.retake.startAgain') }}
@@ -84,15 +85,15 @@
         <button v-else class="btn btn-primary" type="button" @click="save(phase.answers, phase.runToken)">
           {{ t('common.retry') }}
         </button>
-        <RouterLink v-if="phase.unconfirmed" class="btn btn-secondary" :to="planRoute">
+        <RouterLink v-if="phase.unconfirmed" class="btn btn-secondary" :to="planRoute" data-testid="retake-check-plan">
           {{ t('plan.cards.viewPlan') }}
         </RouterLink>
       </template>
     </StatePanel>
-    <section v-else-if="outcome" class="plan-center">
+    <section v-else-if="outcome" class="plan-center" data-testid="level-check-done">
       <span class="plan-icon-tile is-lg" aria-hidden="true"><IconGlyph name="target" :size="28" /></span>
       <h2 ref="doneHeading" class="focus-headline" tabindex="-1">{{ outcome.title }}</h2>
-      <p class="plan-center-lead">{{ outcome.lead }}</p>
+      <p class="plan-center-lead" data-testid="level-check-lead">{{ outcome.lead }}</p>
     </section>
 
     <FocusFooter v-if="phase.kind === 'review' && planSummary">
@@ -100,13 +101,14 @@
         <button
           type="button"
           class="btn btn-secondary btn-lg"
+          data-testid="apply-placement"
           @click="save(phase.answers, phase.runToken)"
         >
           {{ t('plan.retake.useLevel', { level: t(LEVEL_CODE_KEYS[phase.result.level]) }) }}
         </button>
       </template>
       <template #end>
-        <RouterLink class="btn btn-primary btn-lg" :to="planRoute">
+        <RouterLink class="btn btn-primary btn-lg" :to="planRoute" data-testid="keep-level">
           {{ t('plan.retake.keepLevel', { level: t(LEVEL_CODE_KEYS[planSummary.level]) }) }}
         </RouterLink>
       </template>
@@ -116,12 +118,13 @@
         <RouterLink
           class="btn btn-secondary btn-lg"
           :to="{ name: 'student-plan', query: { edit: 'goal' } }"
+          data-testid="retake-new-goal"
         >
           {{ t('plan.retake.setNewGoal') }}
         </RouterLink>
       </template>
       <template #end>
-        <RouterLink class="btn btn-primary btn-lg" :to="planRoute">
+        <RouterLink class="btn btn-primary btn-lg" :to="planRoute" data-testid="back-to-plan">
           {{ t('plan.common.continue') }}
         </RouterLink>
       </template>

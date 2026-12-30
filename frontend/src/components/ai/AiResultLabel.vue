@@ -1,5 +1,5 @@
 <template>
-  <span class="tag is-outline">
+  <span class="tag is-outline" data-testid="ai-result-label">
     <IconGlyph name="ai" :size="14" />
     AI
   </span>

@@ -1,5 +1,5 @@
 <template>
-  <div class="plan-result">
+  <div class="plan-result" data-testid="plan-result">
     <section class="plan-result-card" aria-labelledby="plan-result-level-title">
       <h3 id="plan-result-level-title" class="page-eyebrow">{{ t('plan.result.yourLevel') }}</h3>
       <ol class="plan-ladder" :aria-label="t('plan.level.ladder')">
@@ -23,14 +23,14 @@
       </ol>
       <p class="plan-result-level">{{ t(LEVEL_KEYS[plan.level.placed]) }}</p>
       <!-- Self-placement has no assessed skill evidence. -->
-      <div v-if="plan.level.selfSelected" class="plan-result-list">
+      <div v-if="plan.level.selfSelected" class="plan-result-list" data-testid="plan-result-skipped">
         <h4 class="plan-result-sub">{{ t('plan.result.skippedTitle') }}</h4>
         <ul class="plan-icon-list">
           <li v-if="startMessage"><IconGlyph name="learn" :size="16" />{{ startMessage }}</li>
           <li><IconGlyph name="target" :size="16" />{{ t('plan.result.skippedLater') }}</li>
         </ul>
       </div>
-      <div v-else-if="known.length" class="plan-result-list">
+      <div v-else-if="known.length" class="plan-result-list" data-testid="plan-result-known">
         <h4 class="plan-result-sub">{{ knownHeading }}</h4>
         <ul class="plan-icon-list">
           <li v-for="(item, index) in known" :key="`${index}-${item}`">
@@ -38,7 +38,7 @@
           </li>
         </ul>
       </div>
-      <div v-if="toLearn.length" class="plan-result-list">
+      <div v-if="toLearn.length" class="plan-result-list" data-testid="plan-result-learn">
         <h4 class="plan-result-sub">{{ learnHeading }}</h4>
         <ul class="plan-icon-list">
           <li v-for="(item, index) in toLearn.slice(0, LIST_LENGTH)" :key="`${index}-${item}`">
@@ -56,10 +56,10 @@
         /></span>
         <div>
           <p class="plan-result-goal-title">{{ title }}</p>
-          <p class="type-caption">{{ when }}</p>
+          <p class="type-caption" data-testid="plan-result-when">{{ when }}</p>
         </div>
       </div>
-      <p v-if="plan.milestone" class="callout is-compact" role="note">
+      <p v-if="plan.milestone" class="callout is-compact" role="note" data-testid="plan-result-milestone">
         <IconGlyph name="info" :size="16" /><span>{{ milestoneReason }}</span>
       </p>
       <blockquote v-if="aiQuote" class="plan-result-quote">“{{ aiQuote }}”</blockquote>

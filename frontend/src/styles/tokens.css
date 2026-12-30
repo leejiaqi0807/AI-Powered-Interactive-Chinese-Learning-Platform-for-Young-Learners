@@ -136,9 +136,10 @@
      below 20px (--font-cjk). Segoe UI stands before Noto Sans SC, which newer Windows installs too: without Onest its
      apostrophes, quotation marks and dots would be as wide as a character. system-ui can be a Chinese font. */
   --font-body:
-    'Onest', 'Segoe UI', 'Noto Sans SC', system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  --font-cjk: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'Onest', sans-serif;
-  --font-hanzi: 'Noto Serif SC', 'Songti SC', 'STSong', 'SimSun', serif;
+    'Onest Variable', 'Segoe UI', 'Noto Sans SC Variable', system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei',
+    sans-serif;
+  --font-cjk: 'Noto Sans SC Variable', 'PingFang SC', 'Microsoft YaHei', 'Onest Variable', sans-serif;
+  --font-hanzi: 'Noto Serif SC Variable', 'Songti SC', 'STSong', 'SimSun', serif;
   --font-size-2xs: 0.6875rem; /* 11px */
   --font-size-xs: 0.75rem; /* 12px */
   --font-size-sm: 0.8125rem; /* 13px */

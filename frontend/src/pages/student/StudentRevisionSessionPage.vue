@@ -44,7 +44,7 @@
         </template>
       </StatePanel>
 
-      <section v-else-if="result" class="practice-review-done">
+      <section v-else-if="result" class="practice-review-done" data-testid="review-complete">
         <h2 ref="doneHeading" class="focus-headline" tabindex="-1">{{ doneTitle }}</h2>
         <dl class="learn-done-stats">
           <div class="is-xp">
@@ -60,7 +60,7 @@
             <dd>{{ result.left }}</dd>
           </div>
         </dl>
-        <p v-if="xpNote" class="type-caption">{{ xpNote }}</p>
+        <p v-if="xpNote" class="type-caption" data-testid="review-xp-note">{{ xpNote }}</p>
         <p v-if="result.changed" role="status" class="type-caption">
           {{ t('learn.reviewChanged', result.changed) }}
         </p>
@@ -89,6 +89,7 @@
           class="btn btn-secondary btn-sm"
           type="button"
           :disabled="checking"
+          :data-testid="index === 0 ? 'review-reload' : 'review-omit'"
           @click="recoverReview"
         >
           {{ t(index === 0 ? 'learn.reloadRevision' : isLast ? 'learn.finishReview' : 'learn.skipUnavailable') }}
@@ -102,6 +103,7 @@
           v-if="nextReview?.to"
           class="btn btn-secondary btn-lg"
           :to="nextReview.to"
+          data-testid="review-more"
         >
           {{ nextReview.label }}
         </RouterLink>
@@ -109,6 +111,7 @@
           v-else-if="nextReview"
           class="btn btn-secondary btn-lg"
           type="button"
+          data-testid="review-more"
           @click="reloadBatch"
         >
           {{ nextReview.label }}
@@ -118,7 +121,7 @@
         }}</RouterLink>
       </template>
       <template #end>
-        <RouterLink class="btn btn-primary btn-lg" :to="listRoute">
+        <RouterLink class="btn btn-primary btn-lg" :to="listRoute" data-testid="review-done">
           {{ t('learn.done') }}
         </RouterLink>
       </template>

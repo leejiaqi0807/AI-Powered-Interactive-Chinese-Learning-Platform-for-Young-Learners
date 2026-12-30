@@ -1,0 +1,76 @@
+package com.example.aichinese.config;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Stream;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.env.PropertiesPropertySourceLoader;
+import org.springframework.boot.env.PropertySourceLoader;
+import org.springframework.boot.env.YamlPropertySourceLoader;
+import org.springframework.core.env.EnumerablePropertySource;
+import org.springframework.core.env.PropertySource;
+import org.springframework.core.io.FileSystemResource;
+
+/**
+ * AI credentials and SMTP passwords belong in the environment or the private, unpackaged
+ * {@code backend/config/application-local.yml}.
+ */
+class PackagedCredentialsTests {
+
+    private static final Path RESOURCES = Path.of("src", "main", "resources");
+    /** Canonicalized (relaxed-binding) credential leaf names that must never hold literal values in packaged profiles. */
+    private static final Set<String> CANONICAL_CREDENTIAL_KEYS = Set.of("apikey", "apikeyfile", "secretid", "secretkey");
+    /** An environment variable with an empty default, such as {@code ${AI_API_KEY:}}. */
+    private static final String FROM_ENVIRONMENT = "\\$\\{[A-Z0-9_]+:}";
+
+    private final YamlPropertySourceLoader yamlLoader = new YamlPropertySourceLoader();
+    private final PropertiesPropertySourceLoader propertiesLoader = new PropertiesPropertySourceLoader();
+
+    @Test
+    void packagedProfilesTakeAiCredentialsAndSmtpPasswordsFromTheEnvironmentOnly() throws IOException {
+        List<Path> profiles;
+        try (Stream<Path> files = Files.walk(RESOURCES)) {
+            profiles = files
+                    .filter(Files::isRegularFile)
+                    .filter(file -> file.getFileName().toString()
+                            .matches("application.*\\.(yml|yaml|properties)"))
+                    .toList();
+        }
+        List<String> literalCredentials = new ArrayList<>();
+        for (Path profile : profiles) {
+            PropertySourceLoader loader = profile.getFileName().toString().endsWith(".properties")
+                    ? propertiesLoader
+                    : yamlLoader;
+            List<PropertySource<?>> sources = loader.load(
+                    profile.getFileName().toString(), new FileSystemResource(profile));
+            for (PropertySource<?> source : sources) {
+                if (!(source instanceof EnumerablePropertySource<?> enumerable)) {
+                    continue;
+                }
+                for (String key : enumerable.getPropertyNames()) {
+                    if (isCredential(key) && !String.valueOf(source.getProperty(key)).matches(FROM_ENVIRONMENT)) {
+                        literalCredentials.add(RESOURCES.relativize(profile) + " " + key);
+                    }
+                }
+            }
+        }
+
+        assertThat(profiles).isNotEmpty();
+        // Places only: a failure must not print the credential itself.
+        assertThat(literalCredentials).isEmpty();
+    }
+
+    private static boolean isCredential(String key) {
+        String leaf = key.substring(key.lastIndexOf('.') + 1);
+        return key.equalsIgnoreCase("spring.mail.password")
+                || CANONICAL_CREDENTIAL_KEYS.contains(leaf.replace("-", "").replace("_", "").toLowerCase(Locale.ROOT));
+    }
+}

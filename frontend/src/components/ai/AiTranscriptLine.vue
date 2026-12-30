@@ -14,6 +14,7 @@
           :aria-label="t('aiHelper.reportReplyTitle')"
           :aria-describedby="lineId"
           :title="t('aiHelper.reportReplyTitle')"
+          data-testid="ai-transcript-report"
           @click="emit('report', entry.id)"
         >
           <IconGlyph name="flag" :size="16" />

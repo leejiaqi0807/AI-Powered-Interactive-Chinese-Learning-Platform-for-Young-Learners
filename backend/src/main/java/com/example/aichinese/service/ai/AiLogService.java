@@ -127,18 +127,18 @@ public class AiLogService {
     }
 
     /**
-     * The filtered log as CSV (at most {@link #MAX_EXPORT_ROWS} rows, newest first). Names are the only personal
-     * data in it; the export is recorded in the audit log.
+     * The filtered log as CSV (at most {@link #MAX_EXPORT_ROWS} rows, newest first). Only time, role, feature
+     * and result are included. The export is recorded in the audit log.
      */
     @Transactional
     public String exportUsageLogsCsv(SecurityUserDetails admin, UsageFilter filter) {
         PageRequest limit = PageRequest.of(0, MAX_EXPORT_ROWS, PaginationUtils.NEWEST_FIRST);
         List<AdminAiUsageLogResponse> rows = aiUsageLogRepository.findExportRows(
                 filter.feature(), filter.status(), filter.roleName(), limit);
-        CsvWriter csv = new CsvWriter().row(List.of("Time", "User", "Role", "Feature", "Result", "Detail"));
+        CsvWriter csv = new CsvWriter().row(List.of("Time", "Role", "Feature", "Result"));
         for (AdminAiUsageLogResponse row : rows) {
-            csv.row(Arrays.asList(clock.platformOffsetDateTimeOf(row.createdAt()), row.userName(), row.userRole(),
-                    row.featureKey().name(), row.status(), row.errorSummary()));
+            csv.row(Arrays.asList(clock.platformOffsetDateTimeOf(row.createdAt()), row.userRole(),
+                    row.featureKey().name(), row.status()));
         }
         auditLogService.record(currentAccount.lockForRead(admin), "AI_USAGE_LOG_EXPORTED", "AI_USAGE_LOG", null,
                 "Admin exported " + rows.size() + " AI usage log rows as CSV.");

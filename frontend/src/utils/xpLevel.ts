@@ -1,10 +1,11 @@
 import type { Translate } from '@/plugins/i18n'
 import type { XpLevelTitleKey } from '@/plugins/xpLevelMessages'
 
-export function dailyGoalChoices(t: Translate) {
+export function dailyGoalChoices(t: Translate, prefix = 'daily-goal') {
   return [10, 20, 30].map((xp) => ({
     value: xp,
     label: t('common.dailyGoalOption', { xp }),
+    testId: `${prefix}-${xp}`,
   }))
 }
 

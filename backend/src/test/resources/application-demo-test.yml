@@ -1,0 +1,11 @@
+# Layered on top of demo + test via @DemoProfileTest: keep the real demo seeders on the tests' database,
+# with test-only credentials and isolated upload directories so all demo test classes share one cached context.
+app:
+  bootstrap-admin:
+    email: admin@demo-test.invalid
+    password: DemoTestAdmin123!
+  demo:
+    student-password: DemoStudent123!
+  upload:
+    directory: ${mandarinspark.build.directory:./target}/test-demo-uploads
+    recorded-video-directory: ${app.upload.directory}/recorded-videos

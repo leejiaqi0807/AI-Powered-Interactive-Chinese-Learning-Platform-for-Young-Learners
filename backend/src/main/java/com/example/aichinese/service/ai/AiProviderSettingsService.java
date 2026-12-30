@@ -257,7 +257,7 @@ public class AiProviderSettingsService {
         }
         // Resolving the provider can take time. Recheck the session before starting a billable request.
         currentAccount.require(admin);
-        AiProviderResult result = providerClient.generateText(route.text(), new AiProviderPrompt("CONNECTION_TEST",
+        AiProviderResult result = providerClient.generateText(admin.getUserId(), route.text(), new AiProviderPrompt("CONNECTION_TEST",
                 "This is a connection test from the MandarinSpark admin page. " + TEST_PROMPT,
                 TEST_PROMPT, false, List.of(), null));
         if (result.success() && AiInputSanitizer.sanitizeUnbounded(result.text()) != null) {

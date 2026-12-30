@@ -1,12 +1,13 @@
 <template>
   <!-- The audio of a listening question did not play: it says so, with Retry while the browser can speak at all. -->
-  <div v-if="large && playbackFailed" class="learn-listen is-large is-failed">
+  <div v-if="large && playbackFailed" class="learn-listen is-large is-failed" data-testid="audio-failed">
     <p class="learn-listen-failed" role="alert"><IconGlyph name="alert" :size="20" />{{ t('learn.audioFailed') }}</p>
     <button
       v-if="supportsRetry && hasText"
       ref="retryButton"
       class="btn btn-secondary"
       type="button"
+      data-testid="audio-retry"
       @click="play()"
     >
       <IconGlyph name="retry" :size="16" />{{ t('learn.retryAudio') }}

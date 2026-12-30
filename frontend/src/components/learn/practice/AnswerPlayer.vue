@@ -1,8 +1,8 @@
 <template>
-  <div class="practice-player">
-    <p class="practice-counter" aria-live="polite">{{ counterLabel }}</p>
+  <div class="practice-player" :data-testid="`${set.type.toLowerCase()}-player`">
+    <p class="practice-counter" aria-live="polite" data-testid="practice-counter">{{ counterLabel }}</p>
 
-    <span v-if="isAgain" class="tag is-outline">
+    <span v-if="isAgain" class="tag is-outline" data-testid="once-more">
       <IconGlyph name="retry" :size="12" />{{ t('answer.onceMore') }}
     </span>
 
@@ -56,6 +56,7 @@
           type="button"
           :disabled="run.busy.value"
           :aria-disabled="!hasAnswer"
+          data-testid="reset"
           @click="resetAnswer"
         >
           {{ t('practice.reset') }}
@@ -64,6 +65,7 @@
           class="btn btn-secondary"
           type="button"
           :disabled="run.busy.value"
+          data-testid="skip"
           @click="submit(null, null)"
         >
           {{ t('common.skip') }}
@@ -78,6 +80,7 @@
           :disabled="run.locked.value"
           :aria-busy="run.busy.value"
           :aria-describedby="`${baseId}-verdict`"
+          data-testid="continue"
           @click="next"
         >
           {{ isLast ? t('common.seeResult') : t('practice.nextItem') }}
@@ -92,6 +95,7 @@
               type="button"
               :disabled="answerDisabled"
               :aria-busy="run.busy.value && submittingConfidence === 'GUESS'"
+              data-testid="answer-guess"
               @click="submit(answer, 'GUESS')"
             >
               {{ t('answer.guessing') }}
@@ -101,6 +105,7 @@
               type="button"
               :disabled="answerDisabled || hint.used.value"
               :aria-busy="run.busy.value && submittingConfidence === 'SURE'"
+              data-testid="answer-sure"
               @click="submit(answer, 'SURE')"
             >
               {{ t('answer.sure') }}

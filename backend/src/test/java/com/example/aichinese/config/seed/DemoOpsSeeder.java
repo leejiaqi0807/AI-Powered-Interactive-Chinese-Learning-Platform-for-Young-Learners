@@ -1,0 +1,334 @@
+package com.example.aichinese.config.seed;
+
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.temporal.TemporalAdjusters;
+import java.util.List;
+
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.core.annotation.Order;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.example.aichinese.entity.AiResponseReport;
+import com.example.aichinese.entity.AuditLog;
+import com.example.aichinese.entity.CoursePackage;
+import com.example.aichinese.entity.Notification;
+import com.example.aichinese.entity.SupportMessage;
+import com.example.aichinese.entity.SupportRequest;
+import com.example.aichinese.entity.SystemSetting;
+import com.example.aichinese.entity.User;
+import com.example.aichinese.entity.enums.AiResponseReportStatus;
+import com.example.aichinese.entity.enums.ContentStatus;
+import com.example.aichinese.entity.enums.NotificationStatus;
+import com.example.aichinese.entity.enums.NotificationType;
+import com.example.aichinese.entity.enums.PracticeType;
+import com.example.aichinese.entity.enums.SupportClosedBy;
+import com.example.aichinese.entity.enums.SupportDeliveryStatus;
+import com.example.aichinese.entity.enums.SupportRequestStatus;
+import com.example.aichinese.entity.enums.SupportRequesterRole;
+import com.example.aichinese.entity.enums.SupportTopic;
+import com.example.aichinese.repository.AiResponseReportRepository;
+import com.example.aichinese.repository.CoursePackageRepository;
+import com.example.aichinese.repository.FixtureLessonRepository;
+import com.example.aichinese.repository.NotificationRepository;
+import com.example.aichinese.repository.SupportRequestRepository;
+import com.example.aichinese.repository.SystemSettingRepository;
+import com.example.aichinese.repository.UserRepository;
+import com.example.aichinese.service.AuditLogService;
+import com.example.aichinese.service.PlatformSettingsService;
+import com.example.aichinese.service.account.AuthService;
+import com.example.aichinese.service.admin.AdminUserService;
+import com.example.aichinese.service.ai.AiResponseReportService;
+import com.example.aichinese.service.classes.ClassAuthoringAccess;
+import com.example.aichinese.service.classes.ClassAuthoringService;
+import com.example.aichinese.service.learn.LearnerNotifications;
+import com.example.aichinese.service.learn.LearnerReminderJobs;
+import com.example.aichinese.service.learn.PracticeSetDirectory;
+import com.example.aichinese.service.support.SupportNotices;
+
+import jakarta.persistence.EntityManager;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
+/**
+ * Demo data of the ops module, as in the prototype: support requests (Amira's open #1042 "Lesson video won't play" from
+ * the lesson page's Report a problem, a visitor's open #1041, two answered and one solved), the admins' and learners'
+ * notifications of these events, and a realistic audit log: the learners' accounts, the admins' classes (published,
+ * archived, drafts), the deactivated learner of {@link DemoContentSeeder} and the reviewed AI reports. Dates are
+ * relative to the day the demo starts, on the platform clock ({@link DemoClock}).
+ */
+@Slf4j
+@Component
+@Order(20)
+@DemoOnly
+@RequiredArgsConstructor
+public class DemoOpsSeeder implements CommandLineRunner {
+
+    private static final String VISITOR_EMAIL = "aisyah.k@example.com";
+    private static final String OTHER_VISITOR_EMAIL = "daniel.ng@example.com";
+
+    private final UserRepository userRepository;
+    private final SupportRequestRepository supportRequestRepository;
+    private final CoursePackageRepository coursePackageRepository;
+    private final AiResponseReportRepository aiResponseReportRepository;
+    private final FixtureLessonRepository lessonRepository;
+    private final NotificationRepository notificationRepository;
+    private final SystemSettingRepository systemSettingRepository;
+    private final PracticeSetDirectory practiceSets;
+    private final EntityManager entityManager;
+    private final DemoClock clock;
+
+    @Override
+    @Transactional
+    public void run(String... args) {
+        User student = userRepository.findByEmail(DemoPersonas.STUDENT.email()).orElse(null);
+        if (student == null) {
+            return;
+        }
+        // Seed learner-only notices and reminder watermarks even if no default admin is configured.
+        if (!notificationRepository.existsByUserIdAndNotificationType(student.getId(), NotificationType.DAILY_GOAL_REMINDER)) {
+            seedLearnerNotifications(student);
+        }
+        seedReminderWatermarks();
+
+        User admin = DemoPersonas.defaultAdmin(userRepository);
+        if (admin == null) {
+            log.warn("No default admin account found in demo profile; skipping demo support requests, AI report notices, and audit log.");
+            return;
+        }
+        if (supportRequestRepository.count() > 0) {
+            return;
+        }
+        User deactivated = userRepository.findByEmail(DemoPersonas.ZHANG_YUXI.email()).orElseThrow();
+        List<AiResponseReport> reports = aiResponseReportRepository.findAll();
+
+        seedSupport(admin, student);
+        seedAiReportNotifications(admin, reports);
+        seedAuditLog(admin, student, deactivated, reports);
+    }
+
+    /** Prevent LearnerReminderJobs from immediately duplicating Amira's seeded daily-goal and mistakes notices on boot. */
+    private void seedReminderWatermarks() {
+        LocalDate today = clock.today();
+        seedSettingIfAbsent(LearnerReminderJobs.DAILY_GOAL_LAST_RUN_KEY, today.toString());
+        seedSettingIfAbsent(LearnerReminderJobs.MISTAKES_LAST_RUN_KEY,
+                today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).toString());
+    }
+
+    private void seedSettingIfAbsent(String key, String value) {
+        if (!systemSettingRepository.existsBySettingKey(key)) {
+            entityManager.persist(SystemSetting.of(key, value));
+        }
+    }
+
+    // Support
+
+    private void seedSupport(User admin, User student) {
+        SupportRequest nameRequest = request(1021, student, SupportTopic.ACCOUNT,
+                "Change my display name", null, clock.daysAgo(16, 10, 20));
+        nameRequest.recordSupportReply(clock.daysAgo(15, 9, 0));
+        nameRequest.markSolved(SupportClosedBy.SUPPORT, clock.daysAgo(15, 18, 0));
+        save(nameRequest, "Can I show my name as Amira H. instead of my full name?",
+                admin, "Yes: open Account, change Name and press Save. It shows everywhere at once.");
+
+        SupportRequest goalRequest = request(1038, student, SupportTopic.LEARNING,
+                "Daily goal didn't update", null, clock.daysAgo(2, 22, 40));
+        goalRequest.recordSupportReply(clock.daysAgo(1, 10, 5));
+        save(goalRequest, "I finished a lesson last night, but my daily goal still showed 10 of 20 XP this morning.",
+                admin, "Thanks for telling us. You finished the lesson after midnight, so its XP counts for the next day. "
+                        + "If this happens again, reply here before the request closes.");
+
+        SupportRequest emailRequest = request(1039, null, SupportTopic.ACCOUNT,
+                "How do I change my email address?", OTHER_VISITOR_EMAIL, clock.daysAgo(1, 13, 20));
+        emailRequest.recordSupportReply(clock.daysAgo(1, 15, 0));
+        save(emailRequest, "How do I change my email address? I can't find the setting.",
+                admin, "Sign in, open Account and choose Change email. We send a link to the new address to confirm it.");
+
+        SupportRequest visitorRequest = request(1041, null, SupportTopic.ACCOUNT,
+                "Can't sign in after resetting my password", VISITOR_EMAIL, clock.now().minusHours(2));
+        save(visitorRequest, "I reset my password, but the new one still doesn't work on the sign-in page.");
+        notify(admin, SupportNotices.newRequestDraft(visitorRequest, "A visitor (" + VISITOR_EMAIL + ")"),
+                visitorRequest.getCreatedAt(), false);
+
+        // Sent from "Still not loading? Report a problem" under the lesson video (Topic Classes, the message prefilled).
+        SupportRequest videoRequest = request(1042, student, SupportTopic.CLASSES,
+                "Lesson video won’t play", null, clock.now().minusMinutes(10));
+        save(videoRequest,
+                "The video “Meeting a classmate” in the Meeting Classmates lesson doesn’t load. It stays at 0:00. "
+                        + "I tried Chrome and Edge.");
+        notify(admin, SupportNotices.newRequestDraft(videoRequest, student.getDisplayName()),
+                videoRequest.getCreatedAt(), false);
+    }
+
+    /** A request as its requester sent it, not saved yet: see {@link #save(SupportRequest, String)}. */
+    private static SupportRequest request(int number, User requester, SupportTopic topic,
+            String subject, String visitorEmail, LocalDateTime sentAt) {
+        SupportRequest request = new SupportRequest();
+        request.setNumber(number);
+        request.setRequester(requester);
+        request.setRequesterEmail(requester == null ? visitorEmail : requester.getEmail());
+        request.setRequesterRole(requester == null ? SupportRequesterRole.VISITOR : SupportRequesterRole.STUDENT);
+        request.setTopic(topic);
+        request.setSubject(subject);
+        request.setCreatedAt(sentAt);
+        return request;
+    }
+
+    /**
+     * Saves the request as it stands now, then the requester's message, sent with it. Written once: a request changed
+     * after its first save would show as updated when the demo was seeded (BaseEntity stamps every update), not at its
+     * last event.
+     */
+    private void save(SupportRequest request, String body) {
+        if (request.getStatus() == SupportRequestStatus.OPEN) {
+            request.setWaitingSince(request.getCreatedAt());
+        }
+        request.setUpdatedAt(switch (request.getStatus()) {
+            case OPEN -> request.getCreatedAt();
+            case ANSWERED -> request.getLastSupportReplyAt();
+            case SOLVED -> request.getSolvedAt();
+        });
+        supportRequestRepository.save(request);
+        message(request, request.getRequester(), false, body, request.getCreatedAt());
+    }
+
+    /** {@link #save(SupportRequest, String)} for an answered request, then support's reply at the time of the reply. */
+    private void save(SupportRequest request, String body, User admin, String reply) {
+        save(request, body);
+        message(request, admin, true, reply, request.getLastSupportReplyAt());
+    }
+
+    private void message(SupportRequest request, User author, boolean fromSupport, String body, LocalDateTime at) {
+        SupportMessage message = new SupportMessage();
+        message.setRequest(request);
+        message.setAuthor(author);
+        message.setFromSupport(fromSupport);
+        // The demo's replies were sent: the email transport accepted them (recordSupportReply).
+        message.setDeliveryStatus(fromSupport ? SupportDeliveryStatus.ACCEPTED : null);
+        message.setBody(body);
+        message.setCreatedAt(at);
+        message.setUpdatedAt(at);
+        entityManager.persist(message);
+    }
+
+    // Notifications
+
+    /**
+     * The notifications the real flows send for the demo's AI reports, built through {@link AiResponseReportService}
+     * and stamped with the time of the event.
+     */
+    private void seedAiReportNotifications(User admin, List<AiResponseReport> reports) {
+        for (AiResponseReport report : reports) {
+            boolean waiting = report.getStatus() == AiResponseReportStatus.PENDING_REVIEW;
+            notify(admin, AiResponseReportService.needsReviewDraft(report, report.getStudentUser().getDisplayName()),
+                    report.getCreatedAt(), !waiting);
+            if (report.getStatus() == AiResponseReportStatus.RESOLVED) {
+                notify(report.getStudentUser(), AiResponseReportService.reviewedDraft(report, true),
+                        report.getReviewedAt(), true);
+            }
+        }
+    }
+
+    /**
+     * Amira's inbox as in the prototype: with the AI report reply of {@link #seedAiReportNotifications}, six
+     * notifications, three unread, built through {@link LearnerNotifications} and stamped with the time of their event:
+     * today's daily-goal reminder (her 20 of 30 XP), the new listening set At the Café, the weekly mistakes reminder
+     * (her six mistakes), Rank 3 (reached two days ago, DemoLearnSeeder) and an update of the Greetings lesson of her
+     * class Mandarin Foundations three weeks ago.
+     */
+    private void seedLearnerNotifications(User student) {
+        LocalDateTime todayStart = clock.at(clock.today(), LocalTime.MIDNIGHT);
+        LocalDateTime goalReminderAt = clock.now().minusMinutes(30);
+        if (goalReminderAt.isBefore(todayStart)) {
+            goalReminderAt = todayStart;
+        }
+        notify(student, LearnerNotifications.dailyGoalReminderDraft(10), goalReminderAt, false);
+        com.example.aichinese.support.FixtureSupport.sets(practiceSets, PracticeType.LISTENING, ContentStatus.PUBLISHED).stream()
+                .filter(set -> "At the Café".equals(set.getTitle()))
+                .findFirst()
+                .ifPresent(set -> notify(student,
+                        LearnerNotifications.newPracticeSetDraft(PracticeType.LISTENING, set.getId(), set.getTitle()),
+                        clock.daysAgo(0, 9, 30), false));
+        notify(student, LearnerNotifications.mistakesToReviewDraft(6), clock.daysAgo(1, 10, 0), false);
+        notify(student, LearnerNotifications.rankReachedDraft(3), clock.daysAgo(2, 18, 30), true);
+        lessonRepository.findByClassAndLessonTitle("Mandarin Foundations", DemoClassContent.GREETINGS.title())
+                .ifPresent(greetings -> {
+                    CoursePackage foundations = greetings.getModule().getCoursePackage();
+                    notify(student,
+                            LearnerNotifications.lessonUpdatedDraft(
+                                    foundations.getId(), foundations.getTitle(), greetings.getId(), greetings.getTitle()),
+                            clock.daysAgo(21, 10, 0), true);
+                });
+    }
+
+    private void notify(User recipient, Notification draft, LocalDateTime at, boolean read) {
+        draft.setUser(recipient);
+        draft.setNotificationStatus(read ? NotificationStatus.READ : NotificationStatus.UNREAD);
+        draft.setReadAt(read ? at.plusHours(1) : null);
+        draft.setCreatedAt(at);
+        draft.setUpdatedAt(read ? draft.getReadAt() : at);
+        entityManager.persist(draft);
+    }
+
+    // Audit log
+
+    /** Entries as the real actions write them, about the seeded records and at the times of their events. */
+    private void seedAuditLog(User admin, User student, User deactivated, List<AiResponseReport> reports) {
+        accountCreated(student);
+        for (var persona : DemoPersonas.OTHER_STUDENTS) {
+            accountCreated(userRepository.findByEmail(persona.email()).orElseThrow());
+        }
+        accountCreated(deactivated);
+        audit(admin, AdminUserService.ACTION_DEACTIVATE, AuditLogService.TARGET_USER, deactivated.getId(),
+                deactivated.getDisplayName(), "Shared the account with another person, against the Terms of Service.",
+                "Admin deactivated the account: signed out, sign-in blocked.", clock.daysAgo(6, 9, 15));
+        for (CoursePackage coursePackage : coursePackageRepository.findAll()) {
+            audit(admin, ClassAuthoringService.ACTION_CLASS_CREATE, ClassAuthoringAccess.TARGET_CLASS,
+                    coursePackage.getId(), coursePackage.getTitle(), null,
+                    "Admin created a class as a draft.", coursePackage.getCreatedAt());
+            if (coursePackage.getContentStatus() != ContentStatus.DRAFT) {
+                audit(admin, ClassAuthoringService.ACTION_CLASS_PUBLISH, ClassAuthoringAccess.TARGET_CLASS,
+                        coursePackage.getId(), coursePackage.getTitle(), null,
+                        "Admin published a class.", coursePackage.getCreatedAt().plusDays(2));
+            }
+            if (coursePackage.getContentStatus() == ContentStatus.ARCHIVED) {
+                audit(admin, ClassAuthoringService.ACTION_CLASS_ARCHIVE, ClassAuthoringAccess.TARGET_CLASS,
+                        coursePackage.getId(), coursePackage.getTitle(), null,
+                        "Admin archived a class.", coursePackage.getArchivedAt());
+            }
+        }
+        reports.stream()
+                .filter(report -> report.getStatus() == AiResponseReportStatus.RESOLVED)
+                .forEach(report -> audit(report.getReviewerUser(), AiResponseReportService.REVIEW_RESOLVED_ACTION,
+                        AiResponseReportService.TARGET_TYPE, report.getId(), "#" + report.getId(), null,
+                        "Admin resolved an AI report with a note to the student.", report.getReviewedAt()));
+        audit(admin, PlatformSettingsService.SETTINGS_UPDATED_ACTION, PlatformSettingsService.TARGET_SYSTEM_SETTING,
+                null, null, null,
+                "Admin changed the AI notice.",
+                clock.now().minusHours(4));
+    }
+
+    private void accountCreated(User learner) {
+        audit(learner, AuthService.ACTION_ACCOUNT_CREATED, AuditLogService.TARGET_USER,
+                learner.getId(), null, null, "User created a learner account.", learner.getCreatedAt());
+    }
+
+    private void audit(User actor, String action, String targetType, Long targetId, String targetLabel, String reason,
+            String description, LocalDateTime at) {
+        AuditLog entry = new AuditLog();
+        entry.setActorUser(actor);
+        entry.setActorEmail(actor.getEmail());
+        entry.setActionType(action);
+        entry.setTargetType(targetType);
+        entry.setTargetId(targetId);
+        entry.setTargetLabel(targetLabel);
+        entry.setReason(reason);
+        entry.setDescription(description);
+        entry.setCreatedAt(at);
+        entry.setUpdatedAt(at);
+        entityManager.persist(entry);
+    }
+}

@@ -17,7 +17,8 @@ export const aiHelperMessages = {
     checkAvailability: 'Check availability',
     practiceNote: 'Practice only · no XP',
     leaveChatTitle: 'Leave your chat with Xiaomei?',
-    leaveChatMessage: 'It isn’t saved: the chat ends here without a summary.',
+    leaveChatMessage:
+      'This ends the conversation without a new summary. Earlier requests, existing notes or reports may already have been processed.',
     leaveChatConfirm: 'Leave chat',
     keepTalking: 'Keep talking',
     requestsToday: '{used} of {limit} requests today',
@@ -58,7 +59,8 @@ export const aiHelperMessages = {
     checkAvailability: 'Semak ketersediaan',
     practiceNote: 'Latihan sahaja · tiada XP',
     leaveChatTitle: 'Tinggalkan perbualan dengan Xiaomei?',
-    leaveChatMessage: 'Perbualan ini tidak disimpan dan akan tamat di sini tanpa ringkasan.',
+    leaveChatMessage:
+      'Perbualan tamat tanpa ringkasan baharu. Permintaan terdahulu, nota atau laporan mungkin telah diproses.',
     leaveChatConfirm: 'Tinggalkan perbualan',
     keepTalking: 'Teruskan berbual',
     requestsToday: '{used} daripada {limit} permintaan hari ini',
@@ -99,7 +101,7 @@ export const aiHelperMessages = {
     checkAvailability: '重新检查可用状态',
     practiceNote: '仅供练习 · 不获得 XP',
     leaveChatTitle: '离开与小美的对话？',
-    leaveChatMessage: '对话不会保存，会在这里结束，也不会生成总结。',
+    leaveChatMessage: '本次对话将结束，不生成新总结。此前的请求、已有记忆或举报可能已经处理。',
     leaveChatConfirm: '离开对话',
     keepTalking: '继续聊',
     requestsToday: '今天已用 {used} / {limit} 次请求',

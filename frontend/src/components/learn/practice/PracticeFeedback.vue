@@ -5,6 +5,7 @@
     :class="correct ? 'is-correct' : 'is-wrong'"
     role="status"
     aria-live="polite"
+    data-testid="check-bar"
   >
     <IconGlyph class="practice-feedback-icon" :name="correct ? 'correct' : 'incorrect'" :size="18" />
     <div class="practice-feedback-copy">

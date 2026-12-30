@@ -233,14 +233,13 @@ final class UploadStorageSupport {
 
     /**
      * Removes a stored file (an interrupted copy, a rolled-back upload, a committed deletion); a failure is only logged,
-     * by file name and exception type, never the server path.
+     * by exception type, without the file name or path.
      */
     static void deleteQuietly(Path location) {
         try {
             Files.deleteIfExists(location);
         } catch (IOException exception) {
-            log.warn("Failed to delete stored upload {}: {}",
-                    location.getFileName(),
+            log.warn("Failed to delete stored upload. Reconcile storage with the file index. Error type {}",
                     exception.getClass().getSimpleName());
             ExceptionLogUtils.debugOrigin(log, exception);
         }

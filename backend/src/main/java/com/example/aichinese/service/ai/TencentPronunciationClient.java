@@ -67,6 +67,7 @@ public class TencentPronunciationClient {
     private static final int MATCH_TAG_OMITTED = 2;
     private static final int MATCH_TAG_MISPRONOUNCED = 3;
 
+    private final com.example.aichinese.service.OutboundCostGuard guard;
     private final AiProperties properties;
     private final PracticeAudioDecoder decoder;
     private final TencentSoeSocket socket;
@@ -129,7 +130,7 @@ public class TencentPronunciationClient {
     }
 
     /** Assesses {@code upload} with the account the pronunciation check resolved to ({@link AiAvailabilityService}). */
-    public Assessment assess(Credentials credentials, PracticeUpload upload, String target) {
+    public Assessment assess(long actor, Credentials credentials, PracticeUpload upload, String target) {
         if (!acceptsTarget(target)) {
             return Assessment.failed(Failure.INVALID_TARGET);
         }
@@ -155,9 +156,18 @@ public class TencentPronunciationClient {
             boolean paragraph = !recordingMode || reference.codePointCount(0, reference.length()) > SENTENCE_MAX_CHARACTERS;
             URI uri = signedUri(credentials, reference, paragraph, recordingMode, Instant.now().getEpochSecond(),
                     ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE), UUID.randomUUID().toString());
-            var json = socket.assess(uri, pcm, recordingMode, properties.getTimeoutSeconds());
-            var reply = mapper.treeToValue(json, ProviderReply.class);
-            return readAssessment(reply, reference);
+            try (var permit = guard.speech(actor, reference, pcm, paragraph)) {
+                if (!permit.allowed()) return Assessment.failed(Failure.ACCOUNT_LIMIT);
+                var json = socket.assess(uri, pcm, recordingMode, properties.getTimeoutSeconds());
+                var reply = mapper.treeToValue(json, ProviderReply.class);
+                var result = readAssessment(reply, reference);
+                switch (result.failure()) {
+                    case ACCOUNT_LIMIT, AUTHENTICATION, SERVICE_DISABLED -> permit.upstreamRejected();
+                    case PROVIDER_FAILURE -> permit.complete(false);
+                    case null, default -> permit.complete(true);
+                }
+                return result;
+            }
         } catch (PracticeAudioDecoder.DecodeException exception) {
             return Assessment.failed(exception.failure());
         } catch (InterruptedException exception) {

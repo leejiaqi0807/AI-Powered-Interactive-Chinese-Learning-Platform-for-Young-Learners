@@ -7,17 +7,19 @@
       role="status"
       aria-live="polite"
       tabindex="-1"
+      data-testid="ai-quiz-hint"
     >
       <p class="ai-hint-title"><IconGlyph name="hint" :size="16" />{{ t('hintChrome.hintTitle') }}</p>
       <p class="ai-hint-text">{{ t('aiHelper.hintRuleOut', { number: target.index + 1, option: target.option }) }}</p>
     </div>
-    <div v-else class="ai-hint-offer" role="status">
+    <div v-else class="ai-hint-offer" role="status" data-testid="ai-quiz-hint-offer">
       <IconGlyph name="hint" :size="16" />
       <span>{{ settings.mode === 'ON_REQUEST' ? t('hintChrome.hintOfferAsk') : t('hintChrome.hintOffer') }}</span>
       <button
         ref="showButton"
         class="btn btn-secondary btn-sm"
         type="button"
+        data-testid="ai-quiz-hint-show"
         @click="requestHint(target.index, target.optionIndex)"
       >
         {{ t('hintChrome.showHint') }}

@@ -18,7 +18,7 @@
     </div>
 
     <template v-else>
-      <div v-if="!groups.length" class="practice-set-empty" role="status">
+      <div v-if="!groups.length" class="practice-set-empty" role="status" data-testid="sets-no-match">
         <p class="practice-set-empty-title">{{ t('practice.noSetsMatch', { query: query.trim() }) }}</p>
         <p class="practice-set-empty-text">{{ t('practice.noSetsMatchHint') }}</p>
         <button class="btn btn-secondary btn-sm" type="button" @click="clearSearch">
@@ -49,6 +49,7 @@
               :to="practiceSetRoute(type, set.id)"
               :title="set.title"
               :aria-current="set.id === selectedId ? 'true' : undefined"
+              :data-testid="`set-${set.id}`"
             >
               <span class="practice-set-row-copy">
                 <span class="practice-set-row-title"><CjkText :text="set.title" /></span>

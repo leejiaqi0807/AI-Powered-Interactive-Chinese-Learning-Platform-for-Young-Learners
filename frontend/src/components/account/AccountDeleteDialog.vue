@@ -5,6 +5,7 @@
     :subtitle="unconfirmedVersion === null ? t('account.deleteDialogSubtitle') : undefined"
     :described-by-id="warningId"
     :busy="busy"
+    test-id="account-delete-dialog"
     @close="emit('close')"
   >
     <p v-if="unconfirmedVersion !== null" :id="warningId" class="callout" role="alert">
@@ -49,6 +50,7 @@
         type="button"
         :disabled="busy"
         :aria-busy="busy"
+        data-testid="account-delete-signin"
         @click="goToSignIn"
       >
         {{ t('account.signOut') }}
@@ -60,6 +62,7 @@
         form="account-delete-form"
         :disabled="!confirmed || busy"
         :aria-busy="busy"
+        data-testid="account-delete-confirm"
       >
         <IconGlyph name="trash" :size="16" />
         {{ busy ? t('account.deleting') : t('account.deleteForever') }}

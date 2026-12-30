@@ -4,7 +4,7 @@
       <h2 id="plan-path-title" class="focus-headline" tabindex="-1">
         {{ t('plan.path.title', { goal: goalTitle(t, plan.goal.title, plan.goal.reason) }) }}
       </h2>
-      <p v-if="plan.aiAssisted" class="plan-form-note">
+      <p v-if="plan.aiAssisted" class="plan-form-note" data-testid="path-ai">
         <IconGlyph name="magic" :size="14" />{{ t('plan.path.aiChip') }}
         <PlanReportLink :plan="plan" @sent="emit('reported')" />
       </p>
@@ -14,7 +14,7 @@
         <div :inert="busy">
           <PlanPath :plan="plan" :picked="picked" @pick="emit('pick', $event)" />
         </div>
-        <p v-if="pickError" class="field-error" role="alert">{{ pickError }}</p>
+        <p v-if="pickError" class="field-error" role="alert" data-testid="pick-error">{{ pickError }}</p>
       </div>
       <aside class="panel plan-rail">
         <PlanWeeks :plan="plan" :picked="picked" />

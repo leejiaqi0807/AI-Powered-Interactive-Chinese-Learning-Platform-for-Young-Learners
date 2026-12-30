@@ -66,7 +66,9 @@ export interface PracticeCheckUpload {
 function practiceCheckForm(upload: PracticeCheckUpload): FormData {
   const form = new FormData()
   form.append('type', upload.type)
-  form.append('file', upload.file)
+  const ext = upload.file.name.split('.').pop()?.toLowerCase()
+  const uploadName = ext && /^(png|jpg|jpeg|webm|wav|mp3)$/.test(ext) ? 'practice.' + ext : 'practice'
+  form.append('file', upload.file, uploadName)
   form.append('operationId', upload.operationId)
   form.append('targetText', upload.targetText.trim())
   form.append('languagePreference', upload.languagePreference)

@@ -18,6 +18,7 @@
           v-if="!data.pathFinished"
           class="btn btn-secondary"
           type="button"
+          data-testid="update-goal"
           @click="openUpdate"
         >
           {{ t('plan.page.update') }}
@@ -50,7 +51,7 @@
 
     <template v-else>
       <DataNotice :error="resource.error.value" @retry="refreshPlan" />
-      <section class="panel plan-stats" :aria-label="t('plan.page.statsLabel')">
+      <section class="panel plan-stats" :aria-label="t('plan.page.statsLabel')" data-testid="plan-stats">
         <div class="plan-stat">
           <p class="page-eyebrow">{{ t('plan.page.mandarinLevel') }}</p>
           <p class="plan-stat-value">{{ levelSpan(t, data.level.placed, data.level.target) }}</p>
@@ -80,13 +81,13 @@
       <div class="plan-layout">
         <section class="panel plan-road-card" aria-labelledby="plan-path-heading">
           <h2 id="plan-path-heading" class="card-title">{{ t('plan.page.yourPath') }}</h2>
-          <p v-if="data.progress.lessonsAdded" class="callout is-info">
+          <p v-if="data.progress.lessonsAdded" class="callout is-info" data-testid="plan-lessons-added">
             <IconGlyph name="info" :size="18" />
             <span>{{ t('plan.page.lessonsAdded') }}</span>
             <button class="btn btn-link" type="button" @click="openUpdate">{{ t('plan.page.rebuild') }}</button>
           </p>
           <!-- The server keeps a finished plan: until more is published, a new goal would find no lesson. -->
-          <p v-else-if="data.pathFinished" class="callout is-info">
+          <p v-else-if="data.pathFinished" class="callout is-info" data-testid="plan-path-finished">
             <IconGlyph name="info" :size="18" />
             <span>{{ t('plan.page.pathFinished') }}</span>
             <span class="callout-actions">
@@ -96,24 +97,24 @@
               }}</RouterLink>
             </span>
           </p>
-          <p v-else-if="data.progress.status === 'COMPLETE'" class="callout is-info">
+          <p v-else-if="data.progress.status === 'COMPLETE'" class="callout is-info" data-testid="plan-complete">
             <IconGlyph name="info" :size="18" />
             <span>{{ t('plan.page.planComplete') }}</span>
             <button class="btn btn-link" type="button" @click="openUpdate">{{ t('plan.retake.setNewGoal') }}</button>
           </p>
-          <p v-else-if="data.progress.status === 'NO_LESSONS'" class="callout is-info">
+          <p v-else-if="data.progress.status === 'NO_LESSONS'" class="callout is-info" data-testid="no-plan-lessons">
             <IconGlyph name="info" :size="18" />
             <span>{{ t('plan.cards.noLessonsHint') }}</span>
             <RouterLink class="btn btn-link" to="/student/practice">{{ t('common.openPractice') }}</RouterLink>
           </p>
           <PlanPath :plan="data" live :picked="picked" @pick="trackSave(togglePick($event))" />
-          <p v-if="pickError" class="field-error" role="alert">{{ pickError }}</p>
+          <p v-if="pickError" class="field-error" role="alert" data-testid="pick-error">{{ pickError }}</p>
         </section>
 
         <aside class="panel plan-rail">
           <section v-if="tasks.length" class="plan-rail-block" aria-labelledby="plan-week-heading">
             <h2 id="plan-week-heading" class="card-title">{{ t('plan.page.thisWeek') }}</h2>
-            <ul class="plan-tasks" :aria-label="t('plan.page.tasksLabel')">
+            <ul class="plan-tasks" :aria-label="t('plan.page.tasksLabel')" data-testid="plan-tasks">
               <li v-for="task in tasks" :key="task.key" :class="{ 'is-done': task.done }">
                 <span class="plan-task-box" aria-hidden="true">
                   <IconGlyph v-if="task.done" name="check" :size="14" />
@@ -132,7 +133,7 @@
           <PlanOutcomes :plan="data" heading-tag="h2" />
           <!-- Learners can report suggestions when SparkBot helped build the plan, or ask for its help once it can give
                it. -->
-          <div class="plan-ai-note">
+          <div class="plan-ai-note" data-testid="plan-ai-note">
             <IconGlyph :name="data.aiAssisted ? 'magic' : 'info'" :size="14" />
             <p>
               {{ data.aiAssisted ? t('plan.page.aiNote') : t('plan.path.rulesNote') }}
@@ -142,6 +143,7 @@
                 <button
                   class="btn btn-link plan-report-link"
                   type="button"
+                  data-testid="plan-ask-sparkbot"
                   @click="openUpdate"
                 >
                   {{ t('plan.page.rebuild') }}
@@ -159,6 +161,7 @@
       :title="t('plan.page.update')"
       :busy="rebuilding"
       :loading="options.loading.value"
+      test-id="update-goal-drawer"
       @close="closeUpdate"
     >
       <!-- A failed rebuild says so at the top, where it is seen first; the draft stays to try again. -->
@@ -168,6 +171,7 @@
         class="callout is-danger"
         role="alert"
         tabindex="-1"
+        data-testid="rebuild-error"
       >
         <IconGlyph name="alert" :size="18" /><span>{{ actionError }}</span>
       </p>
@@ -200,6 +204,7 @@
           id="plan-other-goal-hint"
           class="type-caption is-far-left"
           role="status"
+          data-testid="other-goal-hint"
         >
           {{ t('plan.page.otherGoalHint') }}
         </p>
@@ -209,6 +214,7 @@
         <button
           class="btn btn-primary"
           type="button"
+          data-testid="rebuild"
           :disabled="rebuilding || !canRebuild"
           :aria-busy="rebuilding"
           :aria-describedby="otherGoalMissing ? 'plan-other-goal-hint' : undefined"

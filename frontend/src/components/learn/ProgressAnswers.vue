@@ -1,7 +1,7 @@
 <template>
   <DataNotice :error="error" :error-title="t('progress.answersUnavailable')" @retry="reload" />
   <dl v-if="data" class="progress-answers">
-    <div v-if="hasAnswers" class="progress-answers-row">
+    <div v-if="hasAnswers" class="progress-answers-row" data-testid="answers-this-week">
       <dt>{{ t('progress.recentAnswers') }}</dt>
       <dd>
         <span class="tag">{{ t('progress.sureAndRight', { count: data.sureAndRight }) }}</span>

@@ -113,7 +113,11 @@ export const useAuthStore = defineStore('auth', () => {
   function forgetSignedOutAccount(userId: number | null): void {
     forgetEndedSession()
     const owner = sessionOwner()
-    if (owner === undefined || owner === userId) announceSessionOwner(null)
+    if (owner === undefined || owner === userId) {
+      safeRemoveItem(storageKeys.emailChange)
+      safeRemoveItem(storageKeys.changeMarker)
+      announceSessionOwner(null)
+    }
   }
 
   async function runRestore(followed: SignInAnnouncement | null): Promise<void> {

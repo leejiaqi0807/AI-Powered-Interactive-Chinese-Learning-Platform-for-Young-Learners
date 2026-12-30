@@ -16,6 +16,7 @@
       class="plan-road-list"
       :class="{ 'has-side-joined': Boolean(current) && joinedClasses.length === 1 }"
       :aria-label="t('plan.path.listLabel')"
+      data-testid="plan-path"
     >
       <li class="plan-road-here">
         <span class="plan-road-mark is-you" data-road="you" aria-hidden="true">{{ t('plan.result.you') }}</span>
@@ -25,7 +26,7 @@
         </div>
       </li>
 
-      <li v-if="current" class="plan-road-learn">
+      <li v-if="current" class="plan-road-learn" :data-testid="`plan-step-${current.position}`">
         <span class="plan-road-mark is-learn" data-road="learn" aria-hidden="true">
           <IconGlyph name="learn" :size="22" />
         </span>
@@ -58,6 +59,7 @@
         v-for="step in joinedClasses"
         :key="`class-${step.refId}`"
         class="plan-road-joined"
+        :data-testid="`plan-step-${step.position}`"
       >
         <p class="page-eyebrow">{{ step.joined ? t('plan.path.yourClass') : statusLabel(step) }}</p>
         <p class="plan-road-joined-title">
@@ -85,6 +87,7 @@
         v-for="step in quietSteps"
         :key="`quiet-${step.position}`"
         class="sr-only"
+        :data-testid="`plan-step-${step.position}`"
       >
         <template v-if="step.kind === 'LEARN_UNIT'">
           {{ learnTitle(step)
@@ -110,6 +113,7 @@
         :key="`branch-${branch.step.refId}`"
         class="plan-road-branch"
         :class="[branchSide(index), { 'is-picked': branch.step.refId === picked }]"
+        :data-testid="`plan-step-${branch.step.position}`"
       >
         <span class="plan-road-mark is-class" :data-road="`branch-${index}`" aria-hidden="true">
           <IconGlyph name="classes" :size="22" />
@@ -136,6 +140,7 @@
               type="button"
               :aria-pressed="branch.step.refId === picked"
               :aria-describedby="`${baseId}-branch-${branch.step.refId}`"
+              :data-testid="`pick-class-${branch.step.refId}`"
               @click="emit('pick', branch.step.refId)"
             >
               {{ pickLabel(branch.step) }}

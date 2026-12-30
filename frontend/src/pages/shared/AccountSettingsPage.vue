@@ -27,6 +27,7 @@
           type="button"
           :disabled="signingOut"
           :aria-busy="signingOut"
+          data-testid="account-sign-out"
           @click="askToSignOut('/')"
         >
           <IconGlyph name="logout" :size="16" />
@@ -79,6 +80,7 @@
                     ref="changeEmailButton"
                     class="btn btn-secondary"
                     type="button"
+                    data-testid="account-change-email"
                     :disabled="emailBusy || mailPaused"
                     :aria-describedby="mailPaused ? 'account-email-paused' : undefined"
                     @click="emailDialogOpen = true"
@@ -90,7 +92,7 @@
                   {{ t('common.emailLinksPaused') }}
                 </p>
                 <!-- A change waits for its link: send it again, or cancel the change (its link stops working). -->
-                <p v-if="settings.pendingEmail" class="field-hint">
+                <p v-if="settings.pendingEmail" class="field-hint" data-testid="account-email-pending">
                   <span id="account-email-pending">{{
                     t('account.emailPending', { email: settings.pendingEmail })
                   }}</span>
@@ -100,6 +102,7 @@
                     class="btn btn-link"
                     type="button"
                     :disabled="emailBusy || mailPaused"
+                    data-testid="account-email-resend"
                     @click="changePendingEmail('resend')"
                   >
                     {{ t('account.resendLink') }}
@@ -110,12 +113,13 @@
                     class="btn btn-link"
                     type="button"
                     :disabled="emailBusy"
+                    data-testid="account-email-cancel"
                     @click="changePendingEmail('cancel')"
                   >
                     {{ t('account.cancelChange') }}
                   </button>
                 </p>
-                <p v-if="pendingError" class="field-error" role="alert">
+                <p v-if="pendingError" class="field-error" role="alert" data-testid="account-email-pending-error">
                   {{ pendingError }}
                 </p>
               </div>
@@ -139,6 +143,7 @@
                     ref="dailyGoalRetryButton"
                     class="btn btn-link"
                     type="button"
+                    data-testid="account-goal-retry"
                     @click="retryDailyGoal"
                   >
                     {{ t('common.retry') }}
@@ -150,6 +155,7 @@
                 v-if="profileFeedback.length"
                 class="callout is-danger"
                 role="alert"
+                data-testid="account-save-error"
               >
                 <IconGlyph name="alert" :size="18" />
                 <div>
@@ -163,6 +169,7 @@
                   type="submit"
                   :disabled="changingPassword || savingProfile || !displayName || !profileChanged"
                   :aria-busy="savingProfile"
+                  data-testid="account-save"
                   @mousedown.prevent
                 >
                   {{ savingProfile ? t('account.saving') : t('account.save') }}
@@ -195,6 +202,7 @@
                     role="switch"
                     :checked="dailySummary"
                     :disabled="changingPassword || savingSummary"
+                    data-testid="account-pref-daily-summary"
                     @change="toggleDailySummary(($event.target as HTMLInputElement).checked)"
                   />
                 </span>
@@ -226,7 +234,7 @@
           <section class="panel account-card" aria-labelledby="account-device-title">
             <div class="account-device-copy">
               <h2 id="account-device-title" class="card-title">{{ t('account.deviceTitle') }}</h2>
-              <p class="type-caption">{{ deviceLine }}</p>
+              <p class="type-caption" data-testid="account-device">{{ deviceLine }}</p>
             </div>
             <!-- POST /auth/logout ends this browser's session only; a password change signs out the others. -->
             <p class="field-hint">{{ t('account.signOutHint') }}</p>
@@ -234,6 +242,7 @@
               <RouterLink
                 v-if="isAdmin && isLearner && !signingOut && !changingPassword"
                 class="btn btn-secondary"
+                data-testid="account-switch-workspace"
                 :to="defaultRouteForRole(otherWorkspace)"
               >
                 {{ t(otherWorkspace === 'ADMIN' ? 'account.openAdmin' : 'account.openLearner') }}
@@ -243,6 +252,7 @@
                 type="button"
                 :disabled="signingOut"
                 :aria-busy="signingOut"
+                data-testid="account-sign-out"
                 @click="askToSignOut('/')"
               >
                 <IconGlyph name="logout" :size="16" />
@@ -253,6 +263,7 @@
         </div>
       </div>
 
+      <AccountPrivacy :learner="isLearner" />
       <section v-if="isLearner && !isAdmin" class="panel account-danger" aria-labelledby="account-danger-title">
         <div class="row-list-copy">
           <h2 id="account-danger-title" class="card-title">{{ t('account.dangerZone') }}</h2>
@@ -261,6 +272,7 @@
         <button
           class="btn btn-danger-soft"
           type="button"
+          data-testid="account-delete"
           :disabled="changingPassword || signingOut"
           @click="deleteDialogOpen = true"
         >
@@ -302,6 +314,7 @@
 </template>
 
 <script setup lang="ts">
+import AccountPrivacy from '@/components/common/AccountPrivacy.vue'
 import { computed, nextTick, reactive, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
@@ -416,7 +429,7 @@ const profile = reactive<{ name: string; dailyGoal: number | null }>({ name: '',
 const dailySummary = ref(false)
 const latestPreferences = useResource(async () => (await accountOpsApi.settings()).notifications, false)
 
-const dailyGoalOptions = computed(() => dailyGoalChoices(t))
+const dailyGoalOptions = computed(() => dailyGoalChoices(t, 'account-goal'))
 
 watch(
   settings,

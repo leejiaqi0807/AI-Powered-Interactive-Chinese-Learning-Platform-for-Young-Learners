@@ -3,6 +3,13 @@ import type { MessageRow } from './types'
 
 /** Backend messages of the ops module, translated like the rows in utils/serverMessages.ts. */
 export const OPS_MESSAGES: readonly MessageRow[] = [
+  ['Request a large export through Help.', 'Mohon eksport besar melalui Bantuan.', '请通过帮助页面申请大批量导出。'],
+  [
+    'Privacy notice changed. Reload this page.',
+    'Notis privasi berubah. Muat semula halaman ini.',
+    '隐私声明已更新，请重新加载本页。',
+  ],
+  ['Account changed.', 'Akaun telah bertukar.', '账号已切换。'],
   // Accounts, profiles, e-mail change and deletion
   ['User was not found.', 'Pengguna tidak ditemui.', '找不到该用户。'],
   [

@@ -1,0 +1,74 @@
+spring:
+  datasource:
+    # The tests' own MySQL database (created if missing). Every Spring test context rebuilds its tables when it starts,
+    # and only one context is kept open at a time (src/test/resources/spring.properties). Concurrent test runs on one
+    # MySQL server must each set their own TEST_DB_NAME, or they rebuild each other's tables.
+    url: jdbc:mysql://127.0.0.1:${MS_QA_PORT}/${TEST_DB_NAME:ai_chinese_learning_test}?createDatabaseIfNotExist=true&sslMode=DISABLED&allowPublicKeyRetrieval=true&connectionTimeZone=%2B08:00&forceConnectionTimeZoneToSession=true&useUnicode=true&characterEncoding=utf8
+
+logging:
+  level:
+    root: warn
+
+app:
+  # Pinned: the platform day of streaks, daily goals and the background jobs.
+  platform:
+    default-time-zone: Asia/Singapore
+  # No background jobs: the tests call the jobs themselves, with a fixed clock.
+  # Also pinned via Maven Surefire systemPropertyVariables so shell APP_SCHEDULING_ENABLED cannot override this.
+  scheduling:
+    enabled: false
+  security:
+    public-auth-rate-limit:
+      # Integration tests create many accounts from MockMvc's shared IP in one JVM.
+      # The limiter logic is unit-tested in PublicAuthRequestLimiterTests; pin forgot-password-requests here so
+      # host FORGOT_PASSWORD_REQUESTS_PER_WINDOW cannot shift AuthControllerIntegrationTests' 429 threshold.
+      register-requests: 10000
+      forgot-password-requests: 10
+    forwarded:
+      # Also pinned via Maven Surefire systemPropertyVariables so shell APP_SECURITY_FORWARDED_TRUSTED_PROXIES
+      # cannot alter ClientIpResolver behavior in tests.
+      trusted-proxies: ""
+    jwt:
+      secret: RuntimeStyleJwtSecretForTests1234567890AB
+      # Keep test tokens long-lived so slow local verification or a paused
+      # laptop cannot expire a token in the middle of one MockMvc test.
+      expiration: 86400000
+      refresh-token-expiration: 604800000
+      refresh-token-cookie-name: mandarin_spark_refresh
+      refresh-token-cookie-secure: false
+      refresh-token-same-site: Strict
+  upload:
+    # Concurrent builds use separate output directories as well as separate test databases.
+    directory: ${mandarinspark.build.directory:./target}/test-uploads
+    support-screenshot-max-file-size: 1KB
+    ai-audio-max-file-size: 1KB
+    ai-image-max-file-size: 2KB
+    recorded-video-directory: ${mandarinspark.build.directory:./target}/test-recorded-videos
+    max-video-file-size: 3KB
+  # Pinned off so a developer shell with AI_ENABLE_REAL_PROVIDER or SMTP_ENABLED set never makes the test suite call
+  # the paid AI provider or send real e-mail; app.cors.allowed-origins is also pinned in Maven Surefire so shell
+  # APP_CORS_ALLOWED_ORIGINS cannot override the default loopback origins.
+  cors:
+    allowed-origins: ""
+  ai:
+    enable-real-provider: false
+    provider: openai
+    api-base-url: https://api.openai.com/v1
+    api-key: ""
+    api-key-file: ""
+    model-name: gpt-5.6-luna
+    timeout-seconds: 30
+    max-output-tokens: 1200
+    rate-limit:
+      requests-per-minute: 10
+      requests-per-day: 100
+    pronunciation:
+      secret-id: ""
+      secret-key: ""
+      soe-app-id: ""
+      ffmpeg-path: ffmpeg
+    live-video:
+      deployment-id: ""
+  email:
+    enabled: false
+    password-reset-base-url: http://localhost:5175/reset-password

@@ -5,6 +5,7 @@
     :title="t('aiHelper.history')"
     :subtitle="t('aiHelper.historyHint')"
     :loading="loading"
+    test-id="chat-history"
     @close="emit('close')"
   >
     <StatePanel v-if="loading" tone="loading" :title="t('common.loadingTitle')" />
@@ -45,6 +46,7 @@
         v-if="displayedPage === 0"
         class="btn btn-ghost btn-sm ai-history-clear"
         type="button"
+        data-testid="clear-chats"
         @click="confirmClear"
       >
         <IconGlyph name="trash" :size="16" />{{ t('aiHelper.clearChats') }}

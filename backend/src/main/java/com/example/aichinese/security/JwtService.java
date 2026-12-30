@@ -1,11 +1,11 @@
 package com.example.aichinese.security;
 
 import java.nio.charset.StandardCharsets;
+import java.text.ParseException;
 import java.time.LocalDateTime;
 import java.util.Date;
+import java.util.Set;
 import java.util.UUID;
-
-import javax.crypto.SecretKey;
 
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -16,11 +16,13 @@ import com.example.aichinese.repository.UserRepository;
 import com.example.aichinese.service.account.AccountGuards;
 import com.example.aichinese.util.TextUtils;
 
-import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.JwtException;
-import io.jsonwebtoken.JwtParser;
-import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.security.Keys;
+import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.MACSigner;
+import com.nimbusds.jose.crypto.MACVerifier;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
 
 @Service
 public class JwtService {
@@ -36,8 +38,9 @@ public class JwtService {
 
     private final SecurityProperties securityProperties;
     private final UserRepository users;
-    private final SecretKey signingKey;
-    private final JwtParser parser;
+    private final JWSAlgorithm algorithm;
+    private final MACSigner signer;
+    private final MACVerifier verifier;
 
     public JwtService(SecurityProperties securityProperties, UserRepository users) {
         this.securityProperties = securityProperties;
@@ -46,8 +49,15 @@ public class JwtService {
         if (keyBytes.length < MINIMUM_SECRET_BYTES) {
             throw new IllegalStateException("JWT secret is too short. Use a secret with at least 32 characters/bytes.");
         }
-        this.signingKey = Keys.hmacShaKeyFor(keyBytes);
-        this.parser = Jwts.parser().verifyWith(signingKey).build();
+        // Preserve the former issuer's mapping from the UTF-8 key length. Never negotiate from the header.
+        algorithm = keyBytes.length >= 64 ? JWSAlgorithm.HS512
+                : keyBytes.length >= 48 ? JWSAlgorithm.HS384 : JWSAlgorithm.HS256;
+        try {
+            signer = new MACSigner(keyBytes);
+            verifier = new MACVerifier(keyBytes);
+        } catch (JOSEException invalidKey) {
+            throw new IllegalStateException("Cannot initialise access token signing", invalidKey);
+        }
     }
 
     /**
@@ -58,39 +68,36 @@ public class JwtService {
     public String generateToken(User user, boolean persistentSession, String sessionId) {
         Date now = new Date();
         Date expiry = new Date(Math.addExact(now.getTime(), securityProperties.expiration()));
-        return Jwts.builder()
+        var claims = new JWTClaimsSet.Builder()
                 .subject(user.getEmail())
                 .claim(CLAIM_USER_ID, user.getId().toString())
                 .claim(CLAIM_SESSION_VERSION, user.getSessionVersion())
                 .claim(CLAIM_PERSISTENT_SESSION, persistentSession)
                 .claim(CLAIM_SESSION_ID, sessionId)
-                .id(UUID.randomUUID().toString())
-                .issuedAt(now)
-                .expiration(expiry)
-                .signWith(signingKey)
-                .compact();
+                .jwtID(UUID.randomUUID().toString())
+                .issueTime(now)
+                .expirationTime(expiry)
+                .build();
+        var jwt = new SignedJWT(new JWSHeader(algorithm), claims);
+        try {
+            jwt.sign(signer);
+            return jwt.serialize();
+        } catch (JOSEException failure) {
+            throw new IllegalStateException("Cannot issue access token", failure);
+        }
     }
 
     /** Attach a verified token's session only to the current, enabled account it was issued to. */
-    SecurityUserDetails verifiedPrincipal(Claims claims) {
-        String email;
-        String userId;
-        Long version;
-        Boolean persistent;
-        String sessionId;
-        Date expiration;
-        try {
-            email = TextUtils.normalizeEmail(claims.getSubject());
-            expiration = claims.getExpiration();
-            userId = claims.get(CLAIM_USER_ID, String.class);
-            version = claims.get(CLAIM_SESSION_VERSION, Long.class);
-            persistent = claims.get(CLAIM_PERSISTENT_SESSION, Boolean.class);
-            sessionId = claims.get(CLAIM_SESSION_ID, String.class);
-        } catch (JwtException | IllegalArgumentException invalidClaim) {
-            return null;
-        }
-        if (!StringUtils.hasText(email) || !StringUtils.hasText(userId) || !StringUtils.hasText(sessionId)
-                || version == null || persistent == null || expiration == null) {
+    SecurityUserDetails verifiedPrincipal(JWTClaimsSet claims) {
+        String email = TextUtils.normalizeEmail(claims.getSubject());
+        Date expiration = claims.getExpirationTime();
+        // In particular, do not let a fractional session version be coerced to a valid integer.
+        if (!(claims.getClaim(CLAIM_USER_ID) instanceof String userId)
+                || !(claims.getClaim(CLAIM_SESSION_VERSION) instanceof Long version)
+                || !(claims.getClaim(CLAIM_PERSISTENT_SESSION) instanceof Boolean persistent)
+                || !(claims.getClaim(CLAIM_SESSION_ID) instanceof String sessionId)
+                || !StringUtils.hasText(email) || !StringUtils.hasText(userId)
+                || !StringUtils.hasText(sessionId) || expiration == null) {
             return null;
         }
         User user = users.findSessionAccount(email, sessionId, LocalDateTime.now()).orElse(null);
@@ -102,8 +109,30 @@ public class JwtService {
         return new SecurityUserDetails(user, persistent, sessionId);
     }
 
-    /** Parses and verifies the signed token; throws {@link JwtException} or {@link IllegalArgumentException} if it is invalid. */
-    Claims extractAllClaims(String token) {
-        return parser.parseSignedClaims(token).getPayload();
+    /** Accept only the compact signed form emitted by this service. Never parse encrypted or compressed content. */
+    JWTClaimsSet extractAllClaims(String token) {
+        if (!StringUtils.hasText(token)) throw new IllegalArgumentException("Missing access token");
+        if (token.length() > 4096 || token.chars().filter(c -> c == '.').count() != 2) {
+            throw new IllegalArgumentException("Unsupported access token format");
+        }
+        try {
+            SignedJWT jwt = SignedJWT.parse(token);
+            if (!algorithm.equals(jwt.getHeader().getAlgorithm())
+                    || !jwt.getHeader().getIncludedParams().equals(Set.of("alg"))
+                    || !jwt.verify(verifier)) {
+                throw new IllegalArgumentException("Invalid access token");
+            }
+            JWTClaimsSet claims = jwt.getJWTClaimsSet();
+            Date now = new Date();
+            if (claims.getExpirationTime() != null && !claims.getExpirationTime().after(now)) {
+                throw new IllegalArgumentException("Expired access token");
+            }
+            if (claims.getNotBeforeTime() != null && claims.getNotBeforeTime().after(now)) {
+                throw new IllegalArgumentException("Access token not yet valid");
+            }
+            return claims;
+        } catch (ParseException | JOSEException invalid) {
+            throw new IllegalArgumentException("Invalid access token");
+        }
     }
 }

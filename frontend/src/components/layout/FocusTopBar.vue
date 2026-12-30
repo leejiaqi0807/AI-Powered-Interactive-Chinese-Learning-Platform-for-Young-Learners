@@ -7,6 +7,7 @@
       :aria-label="closeText ? undefined : closeLabel"
       :title="closeText ? undefined : closeLabel"
       :disabled="closeDisabled"
+      data-testid="focus-close"
       @click="emit('close')"
     >
       <IconGlyph name="close" :size="closeText ? 18 : 22" />

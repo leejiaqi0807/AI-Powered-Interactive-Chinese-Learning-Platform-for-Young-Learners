@@ -10,7 +10,7 @@
     <template #report-form>
       <I18nT keypath="safety.reportForm">
         <template #link>
-          <RouterLink :to="CONTACT_FORM">{{ t('safety.reportFormLink') }}</RouterLink>
+          <RouterLink :to="CONTACT_FORM" data-testid="safety-help-form">{{ t('safety.reportFormLink') }}</RouterLink>
         </template>
       </I18nT>
     </template>

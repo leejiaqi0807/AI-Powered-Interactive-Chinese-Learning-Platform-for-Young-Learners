@@ -21,6 +21,7 @@
           class="btn"
           :class="selected ? 'btn-primary' : 'btn-secondary'"
           :to="{ name: 'student-support' }"
+          data-testid="new-ticket"
         >
           <IconGlyph name="plus" :size="16" />
           {{ t('inbox.newRequest') }}
@@ -67,7 +68,7 @@
         />
         <template v-else-if="conversation">
           <div class="support-heading">
-            <h2 class="card-title">
+            <h2 class="card-title" data-testid="ticket-title">
               #{{ conversation.request.number }} · {{ conversation.request.subject }}
             </h2>
             <StatusPill :label="statusText(conversation.request.status)" :tone="tone(conversation.request.status)" />
@@ -89,6 +90,7 @@
                 type="button"
                 :disabled="opening.has(entry.id)"
                 :aria-busy="opening.has(entry.id)"
+                data-testid="ticket-screenshot"
                 @click="openScreenshot(entry.id, $event)"
               >
                 {{ t('inbox.openScreenshot') }}
@@ -107,12 +109,15 @@
           <h2 class="card-title">{{ t('inbox.newRequest') }}</h2>
           <p class="field-hint">
             {{ t('inbox.intro') }}
-            <RouterLink class="btn btn-link" :to="{ name: 'help' }">{{
+            <RouterLink class="btn btn-link" :to="{ name: 'help' }" data-testid="support-help">{{
               t('inbox.helpLink')
             }}</RouterLink>
           </p>
         </template>
         <form v-show="!selected || (conversation && !solved)" class="form-grid" @submit.prevent="submit">
+          <p class="row-list-meta">
+            {{ privacyText.support }} <RouterLink to="/privacy">{{ routeTitle({ name: 'privacy' }) }}</RouterLink>
+          </p>
           <fieldset v-show="!selected" class="form-grid" :disabled="!!selected || sending">
             <div class="field">
               <label for="ticket-topic" class="field-label">
@@ -172,6 +177,7 @@
                 :aria-label="t('inbox.removeScreenshot')"
                 :title="t('inbox.removeScreenshot')"
                 :disabled="sending"
+                data-testid="ticket-file-remove"
                 @click="removeScreenshot"
               >
                 <IconGlyph name="close" :size="16" />
@@ -185,6 +191,7 @@
               v-if="conversation && !solved"
               type="button"
               class="btn btn-secondary"
+              data-testid="ticket-close"
               :disabled="busy || !canReply"
               @click="confirming = true"
             >
@@ -193,6 +200,7 @@
             <button
               type="submit"
               class="btn btn-primary"
+              data-testid="ticket-send"
               :disabled="sending || !cleanBody || (selected ? !canReply : !cleanSubject)"
               :aria-busy="sending"
             >
@@ -221,6 +229,8 @@
 </template>
 
 <script setup lang="ts">
+import { routeTitle } from '@/router/pageTitle'
+import { privacyText } from '@/api/privacy'
 import { computed, reactive, ref, shallowReactive, shallowRef, useTemplateRef, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 

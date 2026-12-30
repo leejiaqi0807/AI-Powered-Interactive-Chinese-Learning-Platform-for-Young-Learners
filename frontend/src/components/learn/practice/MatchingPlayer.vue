@@ -1,6 +1,6 @@
 <template>
   <div class="practice-player">
-    <p class="practice-counter" aria-live="polite">
+    <p class="practice-counter" aria-live="polite" data-testid="practice-counter">
       {{ t('practice.pairedOf', { paired: matches.size, total: set.items.length }) }}
       <template v-if="!allMatched"> · {{ instruction }}</template>
     </p>
@@ -14,6 +14,7 @@
             type="button"
             :aria-pressed="selected?.key === item.key"
             :disabled="locked || matches.has(item.key)"
+            :data-testid="`word-${item.key}`"
             @click="selectWord(item)"
           >
             <span class="practice-match-index" aria-hidden="true">{{ pair?.number }}</span>
@@ -43,6 +44,7 @@
             :aria-label="
               pair ? t('practice.pairedWith', { meaning, word: pair.word.hanzi }) + verdictLabel(pair) : meaning
             "
+            :data-testid="`meaning-${meaning}`"
             @click="pairWith(meaning)"
           >
             <span class="practice-match-index" aria-hidden="true">{{ pair?.number }}</span>
@@ -63,6 +65,7 @@
       :id="`${baseId}-verdict`"
       class="callout is-warning is-compact"
       role="status"
+      data-testid="check-bar"
     >
       <IconGlyph name="hint" :size="16" />
       <span>
@@ -94,6 +97,7 @@
           :disabled="run.locked.value"
           :aria-busy="run.busy.value"
           :aria-describedby="`${baseId}-verdict`"
+          data-testid="continue"
           @click="finish"
         >
           {{ t('common.seeResult') }}
@@ -104,6 +108,7 @@
           class="btn btn-primary"
           type="button"
           :disabled="run.locked.value"
+          data-testid="retry-pair"
           @click="retryPair"
         >
           {{ t('common.retry') }}

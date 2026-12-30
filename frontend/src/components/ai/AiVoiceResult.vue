@@ -3,6 +3,7 @@
     ref="rootEl"
     class="panel ai-check-result"
     :aria-labelledby="`${baseId}-result`"
+    data-testid="ai-check-result"
   >
     <header class="section-header">
       <h2 :id="`${baseId}-result`" ref="heading" class="card-title" tabindex="-1">

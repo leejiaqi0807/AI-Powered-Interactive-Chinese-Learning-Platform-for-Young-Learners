@@ -4,6 +4,7 @@
     :title="t('learn.guidebookTitle', { number: unit.number })"
     :subtitle="t('learn.guidebookSubtitle', { title: unit.title, titleZh: unit.titleZh })"
     :loading="guide.loading.value"
+    test-id="guidebook"
     @close="emit('close')"
   >
     <ResourcePanel

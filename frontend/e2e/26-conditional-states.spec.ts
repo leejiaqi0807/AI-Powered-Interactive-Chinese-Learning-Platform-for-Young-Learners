@@ -1,0 +1,150 @@
+import type { PageResponse } from '../src/types/api'
+import type { StudentLesson } from '../src/types/classes'
+import type { AnswerInsights, SkillProgress } from '../src/types/learn'
+import type { LearningPlan } from '../src/types/plan'
+import { E2E_ACCOUNTS } from './accounts'
+import { signInAmira, skipUntil } from './studentSupport'
+import {
+  CONNECTION_RESET,
+  expect,
+  resetNextRequest,
+  requiredAttribute,
+  requireFixture,
+  signIn,
+  test,
+  vary,
+} from './support'
+
+const empty: PageResponse<never> = { items: [], page: 0, totalItems: 0, totalPages: 0 }
+
+test('an empty class catalogue distinguishes failed membership from having joined all classes', async ({
+  page,
+  expectedConsoleErrors,
+}) => {
+  await signInAmira(page)
+  const path = '/student/classes/find'
+  const mine = '/student/classes'
+  const membership = '**/api/v1/students/classes/catalogue/membership'
+  expectedConsoleErrors.push(CONNECTION_RESET)
+  await vary(page, 'students/classes/catalogue?*', empty)
+  await resetNextRequest(page, membership)
+  await page.goto(path)
+  const panel = page.locator('.state-panel')
+  await panel.getByRole('button', { name: 'Try again' }).click()
+  await expect(panel.getByRole('button')).toHaveCount(0)
+  await panel.locator('a[href="/student/classes"]').click()
+  await expect(page).toHaveURL(mine)
+  await resetNextRequest(page, membership)
+  await page.goto(path)
+  await expect(panel.getByRole('button', { name: 'Try again' })).toBeVisible()
+  await panel.locator('a[href="/student/classes"]').click()
+  await expect(page).toHaveURL(mine)
+})
+
+test('unavailable class content returns to its class and a disabled AI tool checks current availability', async ({
+  page,
+}) => {
+  await signInAmira(page)
+  await vary<StudentLesson>(page, 'students/classes/lessons/1', { available: false, archived: true })
+  await page.goto('/student/classes/1/lessons/1')
+  await page.locator('.state-panel a[href="/student/classes/1"]').click()
+  await expect(page).toHaveURL('/student/classes/1')
+  await page.goto('/student/ai/ask')
+  await expect(page.getByTestId('ai-check-availability')).toBeEnabled()
+  const status = page.waitForResponse((r) => r.url().endsWith('/api/v1/ai/status'))
+  await page.getByTestId('ai-check-availability').click()
+  expect((await status).ok()).toBe(true)
+  await expect(page.getByTestId('ai-blocked')).toBeVisible()
+})
+
+test('a plan with no lessons and Progress with incorrect answers lead to usable practice and revision', async ({
+  page,
+}) => {
+  await signInAmira(page)
+  await vary<LearningPlan>(page, 'students/plan', ({ progress }) => ({
+    progress: { ...progress, status: 'NO_LESSONS' },
+  }))
+  await page.goto('/student/progress/plan')
+  await page.getByTestId('no-plan-lessons').getByRole('link').click()
+  await expect(page).toHaveURL(/\/student\/practice\//)
+  await vary<AnswerInsights>(page, 'students/progress/answers', { sureButWrong: 1 })
+  await page.goto('/student/progress')
+  await page.getByTestId('answers-this-week').getByRole('link').click()
+  await expect(page).toHaveURL('/student/practice/revision')
+})
+
+test('progress routes a full skills record to practice and offers the map when no practice is suggested', async ({
+  page,
+}) => {
+  await signInAmira(page)
+  for (const complete of [true, false]) {
+    await vary<SkillProgress>(
+      page,
+      'students/progress/skills',
+      ({ skills }) => ({
+        skills: skills.map((row) => ({ ...row, total: 1, percent: complete ? 100 : 0 })),
+        weakest: requireFixture(skills[0], 'progress skill').skill,
+        nextPractice: null,
+      }),
+      { times: 1 },
+    )
+    await page.goto('/student/progress')
+    await page.locator('.progress-skills-foot a').click()
+    await expect(page).toHaveURL(complete ? /\/student\/practice\// : /\/student\/learn$/)
+  }
+})
+
+test('a class row opens its class, and empty content lists allow authoring and cancellation', async ({ page }) => {
+  await signIn(page, E2E_ACCOUNTS.admin, '/admin/content')
+  const row = page.getByTestId('admin-classes-row').first()
+  const link = await requiredAttribute(row.getByRole('link'), 'href')
+  await row.locator('td').first().click()
+  await expect(page).toHaveURL(link)
+  for (const [target, api] of [
+    ['classes', 'classes'],
+    ['learning-path', 'learning-path/level-check-questions'],
+    ['practice', 'practice-sets'],
+  ]) {
+    const address = target === 'classes' ? '/admin/content' : '/admin/content/' + target
+    await vary(page, 'admin/' + api + '?*', empty)
+    await page.goto(address)
+    const add = page.locator('.state-panel button.btn-primary')
+    await add.click()
+    const overlay = page.getByRole('dialog')
+    await expect(overlay).toBeVisible()
+    if (target === 'practice') {
+      await page.getByTestId('editor-type').selectOption('TRACING')
+      await overlay.locator('input[id$="-chars"]').fill('中文')
+      const strokes = page.getByTestId('editor-character-strokes')
+      await expect(strokes).toHaveCount(2)
+      await strokes.first().fill('4')
+      await strokes.last().fill('4')
+      await expect(strokes.first()).toHaveValue('4')
+    }
+    await overlay.locator('.overlay-footer').getByRole('button', { name: 'Cancel' }).click()
+    if (target === 'practice') await page.getByTestId('confirm-dialog-confirm').click()
+    await expect(overlay).toBeHidden()
+    await expect(add).toBeEnabled()
+  }
+})
+
+test('a skipped revision opens a complete review, which can be repeated without clearing the skipped items', async ({
+  page,
+}) => {
+  await signInAmira(page, '/student/practice/revision')
+  await page.getByTestId('review-one').first().click()
+  const done = page.getByTestId('review-complete')
+  const more = page.getByTestId('review-more')
+  const skip = page.getByTestId('skip')
+  await skip.click()
+  await page.getByTestId('continue').click()
+  await expect(done).toBeVisible()
+  await more.click()
+  await expect(page).toHaveURL(/\/practice\/review$/)
+  await expect(skip).toBeVisible()
+  await skipUntil(page, done)
+  await expect(done.getByRole('definition').nth(1)).toHaveText('0')
+  await more.click()
+  await expect(skip).toBeEnabled()
+  await expect(done).toHaveCount(0)
+})

@@ -5,6 +5,7 @@
     role="alertdialog"
     :busy="busy"
     :described-by-id="message ? messageId : undefined"
+    test-id="confirm-dialog"
     @close="emit('cancel')"
   >
     <p v-if="message" :id="messageId" class="overlay-message">{{ message }}</p>
@@ -15,6 +16,7 @@
         class="btn btn-secondary"
         :disabled="busy"
         data-autofocus
+        data-testid="confirm-dialog-cancel"
         @click="emit('cancel')"
       >
         {{ cancelLabel || t('common.cancel') }}
@@ -26,6 +28,7 @@
         :class="tone === 'danger' ? 'btn-danger' : 'btn-primary'"
         :disabled="busy"
         :aria-busy="busy || undefined"
+        data-testid="confirm-dialog-confirm"
         @click="emit('confirm')"
       >
         {{ confirmLabel }}

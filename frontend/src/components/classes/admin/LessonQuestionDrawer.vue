@@ -97,6 +97,7 @@
             :key="index"
             class="lesson-answer-row"
             data-row-item
+            data-testid="answer-row"
           >
             <div class="lesson-phrase-field">
               <span class="lesson-phrase-label" aria-hidden="true">{{ t('lessonEditor.question.answerColumn') }}</span>
@@ -203,6 +204,7 @@
         :form="formId"
         :disabled="busy || readOnly || missingRequired"
         :aria-busy="busy"
+        data-testid="question-save"
       >
         {{ t('lessonEditor.question.save') }}
       </button>

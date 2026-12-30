@@ -30,7 +30,7 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-for="row in rows" :key="row.tier">
+            <tr v-for="row in rows" :key="row.tier" :data-testid="`hint-rule-${row.tier}`">
               <th scope="row">{{ tierLabels[row.tier] }}</th>
               <td>
                 <select
@@ -63,11 +63,11 @@
               <th scope="row">{{ t('adminAi.hintsLevelCheckRow') }}</th>
               <td colspan="3" class="admin-meta">{{ t('adminAi.hintsNever') }}</td>
             </tr>
-            <tr>
+            <tr data-testid="hint-rule-stories">
               <th scope="row">{{ t('adminAi.hintsStoriesRow') }}</th>
               <td colspan="3" class="admin-meta">{{ t('adminAi.hintsNever') }}</td>
             </tr>
-            <tr>
+            <tr data-testid="hint-rule-class-quizzes">
               <th scope="row">{{ t('adminAi.hintsClassQuizRow') }}</th>
               <td colspan="3" class="admin-meta">{{ t('adminAi.hintsClassQuizNote') }}</td>
             </tr>
@@ -81,6 +81,7 @@
           type="submit"
           :disabled="!changed || saving || conflict"
           :aria-busy="saving"
+          data-testid="save-hint-rules"
         >
           {{ t('adminAi.hintsSave') }}
         </button>

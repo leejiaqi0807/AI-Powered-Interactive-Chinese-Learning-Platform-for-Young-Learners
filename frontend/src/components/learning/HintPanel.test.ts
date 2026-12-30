@@ -1,0 +1,96 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+
+import type { aiHelperApi as aiApi } from '@/api/ai'
+import { acceptReport, byTestId } from '@/test/helpers'
+
+const aiHelperApi = vi.hoisted(() => ({ report: vi.fn<typeof aiApi.report>() }))
+
+vi.mock('@/api/ai', () => ({ aiHelperApi }))
+
+import HintPanel from './HintPanel.vue'
+
+function mountPracticeHint(text: string) {
+  return mount(HintPanel, {
+    attachTo: document.body,
+    props: {
+      variant: 'practice',
+      text,
+      offered: false,
+      loading: false,
+      error: null,
+      footnote: 'Hints never cost XP.',
+      reportContext: 'LISTENING #12 / 0',
+      hintKey: 'step-1',
+      reported: false,
+      ownToast: true,
+    },
+    global: { stubs: { IconGlyph: true } },
+  })
+}
+
+describe('HintPanel', () => {
+  beforeEach(() => {
+    aiHelperApi.report.mockImplementation(acceptReport)
+  })
+
+  it('reports a hint as feature HINT with hint-worded reasons and the page pathname', async () => {
+    const originalUrl = window.location.href
+    onTestFinished(() => window.history.replaceState(null, '', originalUrl))
+    window.history.replaceState(null, '', '/student/practice/listening?set=12&from=invitation')
+
+    const wrapper = mountPracticeHint('The answer starts with the sound “m…”.')
+    await wrapper.get('[data-testid="hint-report"]').trigger('click')
+    await flushPromises()
+
+    const dialog = byTestId('hint-report-dialog')
+    expect(dialog.querySelector('h2')!.textContent).toBe('Report this hint')
+    expect(dialog.textContent).toContain('The question and this hint are attached to the report.')
+    const select = dialog.querySelector<HTMLSelectElement>('select')!
+    expect([...select.options].map((option) => option.textContent.trim())).toEqual([
+      'Hint seems wrong',
+      'Hint is unclear',
+      'Unsafe or inappropriate',
+      'Other',
+    ])
+
+    select.value = 'UNCLEAR_EXPLANATION'
+    select.dispatchEvent(new Event('change'))
+    const note = dialog.querySelector<HTMLTextAreaElement>('textarea')!
+    note.value = '  The word starts with “b”.  '
+    note.dispatchEvent(new Event('input'))
+    byTestId('hint-report-form').dispatchEvent(new Event('submit', { cancelable: true }))
+    await flushPromises()
+
+    expect(aiHelperApi.report).toHaveBeenCalledExactlyOnceWith(
+      {
+        featureKey: 'HINT',
+        reasonCategory: 'UNCLEAR_EXPLANATION',
+        description: 'The word starts with “b”.',
+        promptSnapshot: 'LISTENING #12 / 0 · /student/practice/listening',
+        aiResponseSnapshot: 'The answer starts with the sound “m…”.',
+      },
+      expect.any(String),
+    )
+    expect(wrapper.emitted('reported')).toHaveLength(1)
+  })
+
+  it('keeps a persistent polite status region and closes the report dialog when hidden', async () => {
+    const wrapper = mountPracticeHint('Try tone 3.')
+    const dialog = () => document.body.querySelector('[data-testid="hint-report-dialog"]')
+
+    expect(wrapper.get('[role="status"]').text()).toBe('Try tone 3.')
+    await wrapper.get('[data-testid="hint-report"]').trigger('click')
+    await flushPromises()
+    expect(dialog()).not.toBeNull()
+
+    await wrapper.setProps({ visible: false })
+    await flushPromises()
+    expect(dialog()).toBeNull()
+    expect(wrapper.get('[role="status"]').text()).toBe('')
+
+    await wrapper.setProps({ visible: true })
+    await flushPromises()
+    expect(dialog()).toBeNull()
+  })
+})

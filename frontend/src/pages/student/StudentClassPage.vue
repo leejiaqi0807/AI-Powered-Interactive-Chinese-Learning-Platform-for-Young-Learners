@@ -16,7 +16,7 @@
         :meta="page.joined ? joinedFacts : page.summary.topicName ? classThemeLabel(page.summary.topicName) : undefined"
       >
         <template v-if="page.enrolment && !page.archived" #actions>
-          <button class="btn btn-secondary" type="button" @click="setLeaveOpen(true)">
+          <button class="btn btn-secondary" type="button" data-testid="leave-class" @click="setLeaveOpen(true)">
             {{ t('studentClasses.classPage.leave') }}
           </button>
         </template>
@@ -34,7 +34,7 @@
             <p v-if="page.summary.description" class="student-class-join-about">
               <CjkText :text="page.summary.description" />
             </p>
-            <p class="type-caption">{{ previewFacts }}</p>
+            <p class="type-caption" data-testid="class-preview-facts">{{ previewFacts }}</p>
           </div>
           <button
             ref="joinButton"
@@ -42,6 +42,7 @@
             class="btn btn-primary"
             :disabled="busy"
             :aria-busy="busy"
+            data-testid="join-class"
             @click="changeMembership('join')"
           >
             {{ t('studentClasses.classPage.preview.join') }}
@@ -69,7 +70,7 @@
       </template>
 
       <template v-else>
-        <p v-if="page.archived" class="callout is-compact">
+        <p v-if="page.archived" class="callout is-compact" data-testid="class-archived">
           <IconGlyph name="archive" :size="16" />
           <span>{{ archivedBanner }}</span>
         </p>
@@ -78,6 +79,7 @@
           v-else-if="page.nextStep || page.summary.lessonCount > 0"
           class="panel student-class-next"
           aria-labelledby="class-next-title"
+          data-testid="class-next"
         >
           <div class="row-list-copy">
             <h2 id="class-next-title" class="page-eyebrow">{{ t('studentClasses.classPage.nextStep') }}</h2>
@@ -88,6 +90,7 @@
               v-if="page.nextStep"
               class="btn btn-primary btn-wrap"
               :to="classLessonRoute(page.summary.id, page.nextStep.lessonId)"
+              data-testid="continue-class"
             >
               <span>
                 <CjkText

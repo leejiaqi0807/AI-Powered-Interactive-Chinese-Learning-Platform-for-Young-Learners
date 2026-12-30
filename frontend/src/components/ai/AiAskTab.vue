@@ -22,6 +22,7 @@
             type="button"
             :disabled="asking"
             aria-haspopup="dialog"
+            data-testid="open-chat-history"
             @click="historyOpen = true"
           >
             <IconGlyph name="history" :size="16" />
@@ -132,7 +133,7 @@
             :placeholder="placeholder"
             @keydown.enter.exact="sendOnEnter"
           />
-          <button v-if="asking" class="btn btn-secondary" type="button" @click="stopAsking">
+          <button v-if="asking" class="btn btn-secondary" type="button" data-testid="ai-ask-stop" @click="stopAsking">
             <IconGlyph name="stop" :size="16" />
             {{ t('aiHelper.stop') }}
           </button>
@@ -169,6 +170,7 @@
 </template>
 
 <script setup lang="ts">
+import { permit } from '@/api/privacy'
 import {
   computed,
   nextTick,
@@ -335,10 +337,11 @@ watch(() => [exchanges.value.length, exchanges.value.at(-1)?.answer, asking.valu
 async function ask(text: string): Promise<void> {
   const message = formText(text)
   if (!message || asking.value || props.blocked) return
+  const { session, isStale } = captureSession()
+  if (!(await permit('TEXT')) || isStale() || !activeOnScreen || asking.value || props.blocked) return
   const hadPromptFocus = Boolean(
     composer.value?.contains(document.activeElement) || thread.value?.contains(document.activeElement),
   )
-  const { session, isStale } = captureSession()
   following.value = true
   failure.value = null
   // A sample sends its own question. Keep any different draft in the composer.

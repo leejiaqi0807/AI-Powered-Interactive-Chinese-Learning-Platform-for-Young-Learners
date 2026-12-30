@@ -6,6 +6,7 @@
     :subtitle="subtitle"
     :busy="saving || reopening"
     :loading="!existing.data.value && existing.loading.value"
+    test-id="question-drawer"
     @close="requestClose"
   >
     <ResourcePanel
@@ -46,6 +47,7 @@
           v-bind="errorAttributes('prompt')"
           :disabled="saving"
           :placeholder="t('adminLearning.questionPlaceholder')"
+          data-testid="question-prompt"
           data-autofocus
         />
       </div>
@@ -135,6 +137,7 @@
             v-bind="errorAttributes(`answer-${index}`)"
             :aria-label="t('adminLearning.answerNumber', { number: index + 1 })"
             :placeholder="t('adminLearning.answer')"
+            :data-testid="`answer-${index}`"
           />
           <label class="admin-learning-right" :class="{ 'is-right': rightOption === option }">
             <input
@@ -199,6 +202,7 @@
         :form="formId"
         :disabled="saving || conflict || existing.loading.value || existing.error.value !== null"
         :aria-busy="saving"
+        data-testid="question-save"
       >
         {{ questionId === null ? t('adminLearning.saveQuestion') : t('adminLearning.saveChanges') }}
       </button>

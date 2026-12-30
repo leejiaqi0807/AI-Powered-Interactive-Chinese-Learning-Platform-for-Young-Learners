@@ -80,6 +80,7 @@ public class AuthService {
     private final TransactionalEmailDispatcher transactionalEmailDispatcher;
     private final EmailProperties emailProperties;
     private final EmailConfirmationService emailConfirmationService;
+    private final PrivacyLedger privacy;
     private final CurrentAccount currentAccount;
     private final EntityManager entityManager;
 
@@ -89,6 +90,7 @@ public class AuthService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public LinkTokenResponse registerStudent(RegisterStudentRequest request, String clientIp) {
+        privacy.requireVersion(request.policyVersion());
         validatePasswords(request.password(), request.confirmPassword());
         String email = request.email();
         AccountGuards.requireUnregisteredEmail(userRepository, email);
@@ -102,6 +104,7 @@ public class AuthService {
         StudentProfile profile = new StudentProfile();
         profile.setUser(savedUser);
         studentProfileRepository.save(profile);
+        privacy.record(savedUser, "AGE18_TERMS_NOTICE", "ACCEPT", savedUser.getPreferredLanguage());
         // An unverified learner can start immediately, including when confirmation email is disabled.
         emailConfirmationService.sendFirstLink(savedUser);
         auditUser(savedUser, ACTION_ACCOUNT_CREATED, "User created a learner account.");

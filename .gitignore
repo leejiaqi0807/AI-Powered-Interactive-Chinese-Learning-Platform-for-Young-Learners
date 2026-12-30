@@ -16,3 +16,7 @@
 *.baiduyun.uploading.cfg
 /.env
 /.claude/
+
+/backend/target-probe*/
+/qa/__pycache__/
+/qa/results/

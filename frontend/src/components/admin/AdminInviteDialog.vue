@@ -3,6 +3,7 @@
     :title="t('adminUsers.inviteAdmin')"
     :subtitle="t('adminUsers.inviteIntro')"
     :busy="inviting"
+    test-id="admin-users-invite-dialog"
     @close="emit('close')"
   >
     <EmailPausedNotice
@@ -32,6 +33,7 @@
           :aria-describedby="
             inviteProblem ? 'admin-users-invite-error admin-users-invite-hint' : 'admin-users-invite-hint'
           "
+          data-testid="admin-users-invite-email"
           @blur="validateInvite"
         />
         <p id="admin-users-invite-hint" class="field-hint">{{ t('adminUsers.inviteEmailHint') }}</p>
@@ -51,6 +53,7 @@
         form="admin-users-invite-form"
         :disabled="inviting || mailPaused || Boolean(inviteError)"
         :aria-busy="inviting"
+        data-testid="admin-users-send-invite"
         @mousedown.prevent
       >
         <IconGlyph name="send" :size="16" />

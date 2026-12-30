@@ -3,7 +3,7 @@
     <h1 class="sr-only">{{ greeting }}</h1>
 
     <!-- No connection: say so once, above everything, with a way to try again. -->
-    <div v-if="!online" class="callout home-notice is-warning">
+    <div v-if="!online" class="callout home-notice is-warning" data-testid="home-offline">
       <IconGlyph name="alert" :size="18" />
       <p class="home-notice-copy" role="status">{{ t('studentHome.offline') }}</p>
       <button
@@ -12,6 +12,7 @@
         type="button"
         :disabled="retrying"
         :aria-busy="retrying"
+        data-testid="home-retry"
         @click="retryLoad"
       >
         {{ t('common.retry') }}
@@ -41,7 +42,7 @@
     />
 
     <template v-else-if="home">
-      <div v-if="unconfirmedEmail" class="callout home-notice is-info">
+      <div v-if="unconfirmedEmail" class="callout home-notice is-info" data-testid="home-email">
         <IconGlyph name="mail" :size="18" />
         <p class="home-notice-copy">
           {{
@@ -63,6 +64,7 @@
           type="button"
           :disabled="sending"
           :aria-busy="sending"
+          data-testid="send-again"
           @click="sendAgain"
         >
           {{ t(unconfirmedEmail.linkOpen ? 'studentHome.sendAgain' : 'studentHome.sendLink') }}
@@ -70,7 +72,7 @@
       </div>
 
       <!-- The goal is a strip across the top, the first day included. -->
-      <section v-if="plan" class="panel home-strip" aria-labelledby="home-goal-title">
+      <section v-if="plan" class="panel home-strip" aria-labelledby="home-goal-title" data-testid="home-goal">
         <span class="plan-icon-tile" aria-hidden="true"
           ><IconGlyph :name="REASON_ICONS[plan.reason]" :size="20"
         /></span>
@@ -80,15 +82,15 @@
         </div>
         <div class="home-strip-progress">
           <ProgressBar class="is-sm" :progress="plan.percent" :label="t('plan.page.planProgress')" />
-          <p class="type-caption">{{ goalStatus }}</p>
+          <p class="type-caption" data-testid="home-goal-status">{{ goalStatus }}</p>
         </div>
-        <RouterLink class="btn btn-secondary btn-sm" :to="goalAction.to">
+        <RouterLink class="btn btn-secondary btn-sm" :to="goalAction.to" data-testid="home-goal-action">
           {{ goalAction.label }}
         </RouterLink>
       </section>
 
       <!-- A plan that is behind, or whose date has passed: what happened and what to do, in one line. -->
-      <div v-if="planNotice" class="callout home-notice is-warning" role="status">
+      <div v-if="planNotice" class="callout home-notice is-warning" role="status" data-testid="home-plan-notice">
         <IconGlyph :name="ended ? 'calendar' : 'alert'" :size="18" />
         <p class="home-notice-copy">{{ planNotice }}</p>
       </div>
@@ -104,7 +106,7 @@
 
         <div class="panel home-rail">
           <!-- No plan yet, on any day: the offer to build one. -->
-          <section v-if="!plan" class="home-build" aria-labelledby="home-build-title">
+          <section v-if="!plan" class="home-build" aria-labelledby="home-build-title" data-testid="home-build">
             <h2 id="home-build-title" class="home-build-title">
               <span class="home-build-icon" aria-hidden="true"><IconGlyph name="magic" :size="20" /></span>
               {{ t('plan.cards.buildTitle') }}
@@ -120,6 +122,7 @@
             v-if="!plan && home.firstTime"
             class="home-rail-section"
             aria-labelledby="home-first-week"
+            data-testid="home-week"
           >
             <div class="home-rail-head">
               <h2 id="home-first-week" class="card-title">{{ t('studentHome.firstWeek') }}</h2>
@@ -138,7 +141,7 @@
           </section>
 
           <!-- Every other day, and the first day with a plan: today, against the daily goal. -->
-          <section v-else class="home-rail-section" aria-labelledby="home-today-title">
+          <section v-else class="home-rail-section" aria-labelledby="home-today-title" data-testid="home-today">
             <div class="home-rail-head">
               <h2 id="home-today-title" class="card-title">{{ todayTitle }}</h2>
               <span class="home-rail-figure">{{

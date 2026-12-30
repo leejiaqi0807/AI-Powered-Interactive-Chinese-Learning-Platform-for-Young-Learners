@@ -7,6 +7,7 @@
       type="button"
       :aria-pressed="option.value === model"
       :disabled="disabled"
+      :data-testid="option.testId"
       @click="model = option.value"
     >
       <IconGlyph v-if="option.icon" :name="option.icon" :size="16" />
@@ -23,6 +24,7 @@ export interface SegmentedOption<V> {
   readonly value: V
   readonly label: string
   readonly icon?: IconName
+  readonly testId?: string
 }
 
 defineProps<{

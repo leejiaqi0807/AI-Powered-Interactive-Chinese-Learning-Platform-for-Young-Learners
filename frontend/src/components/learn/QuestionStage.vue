@@ -4,6 +4,7 @@
     :key="question.id"
     class="learn-question"
     :aria-labelledby="`${baseId}-instruction`"
+    data-testid="question-stage"
     @dragend="dragged = null"
   >
     <h2 :id="`${baseId}-instruction`" ref="heading" class="focus-title" tabindex="-1">
@@ -45,6 +46,7 @@
           type="button"
           :aria-pressed="answer === option.text"
           :disabled="locked || option.ruledOut"
+          :data-testid="`option-${index}`"
           @click="answer = option.text"
         >
           <span v-if="index < 9" class="option-keycap" aria-hidden="true">{{ index + 1 }}</span>
@@ -74,6 +76,7 @@
         :class="{ 'is-correct': check?.correct === true, 'is-wrong': check?.correct === false }"
         role="group"
         :aria-label="t('learn.yourSentence')"
+        data-testid="build-answer"
         @dragover="allowDrop"
         @drop.prevent="drop(true)"
       >
@@ -110,6 +113,7 @@
           :lang="tile.han ? 'zh-CN' : undefined"
           type="button"
           :disabled="!tile.available"
+          :data-testid="`tile-${index}`"
           :draggable="draggableTiles && tile.available"
           @click="add(index, $event)"
           @dragstart="startDrag($event, index)"

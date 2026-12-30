@@ -5,6 +5,7 @@
     :loading="!entry && !error"
     :title="title"
     :subtitle="subtitle"
+    test-id="admin-audit-drawer"
     @close="emit('close')"
   >
     <DataNotice v-if="error" :error="error" @retry="emit('retry')" />
@@ -33,7 +34,7 @@
         </template>
         <template v-if="entry.reason">
           <dt>{{ t('adminAudit.kvReason') }}</dt>
-          <dd class="admin-reason">{{ entry.reason }}</dd>
+          <dd class="admin-reason" data-testid="admin-audit-reason">{{ entry.reason }}</dd>
         </template>
         <dt>{{ t('adminAudit.time') }}</dt>
         <dd>{{ formatFullDateTime(entry.createdAt) }}</dd>
@@ -41,7 +42,7 @@
         <dd>{{ auditCategoryLabel(t, entry.category) }}</dd>
         <template v-if="recordedText">
           <dt>{{ t('adminAudit.recordedText') }}</dt>
-          <dd lang="en">{{ recordedText }}</dd>
+          <dd lang="en" data-testid="admin-audit-recorded">{{ recordedText }}</dd>
         </template>
       </dl>
       <p class="callout is-compact">
@@ -53,6 +54,7 @@
       <RouterLink
         class="btn btn-secondary btn-wrap"
         :to="{ name: 'admin-users', query: { user: entry.targetUserId } }"
+        data-testid="admin-audit-open-target"
       >
         {{ t('adminAudit.openTarget', { target: entry.targetLabel }) }}
         <IconGlyph name="chevronRight" :size="16" />

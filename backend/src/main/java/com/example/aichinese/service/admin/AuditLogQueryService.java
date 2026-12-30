@@ -104,12 +104,9 @@ public class AuditLogQueryService {
 
     String renderCsv(List<AuditEntryResponse> rows) {
         CsvWriter csv = new CsvWriter()
-                .row(List.of("Time", "Action", "Category", "Actor", "Actor email", "Target", "Target email", "Reason",
-                        "Description"));
+                .row(List.of("Time", "Action", "Category"));
         for (AuditEntryResponse row : rows) {
-            csv.row(Arrays.asList(clock.platformOffsetDateTimeOf(row.createdAt()), row.actionType(), row.category(),
-                    row.actorName(), row.actorEmail(), row.targetLabel(), row.targetEmail(), row.reason(),
-                    row.description()));
+            csv.row(Arrays.asList(clock.platformOffsetDateTimeOf(row.createdAt()), row.actionType(), row.category()));
         }
         return csv.toString();
     }

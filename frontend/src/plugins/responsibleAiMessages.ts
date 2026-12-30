@@ -13,10 +13,10 @@ export const responsibleAiMessages = {
       'SparkBot and Xiaomei (the speaking partner in AI Helper) write their replies with an AI model. A reply can sound sure and still be wrong, most often with tones, names and cultural details. Check important answers against your lessons, and if an answer looks wrong, use Report so an admin can review it.',
     boundsTitle: 'How answers are bounded',
     boundsCopy:
-      'Answers stay at beginner level (around HSK 1–2), short, about learning Mandarin and labelled as AI. Requests about other things are politely refused. You can ask for explanations in English, Bahasa Melayu or Simplified Chinese, and there is a daily limit of AI requests.',
+      'Answers aim to cover beginner Mandarin. Topic and safety filters can miss problems. Ask in English, Malay or Simplified Chinese. Daily limits apply.',
     voiceTitle: 'Voice, speaking and handwriting',
     voiceCopy:
-      'Pronunciation and handwriting checks give you a practice score and feedback. XP and rank come from your learning progress.',
+      'AI text, photos and voice are optional and enabled separately. Turn them off in Account → Privacy and data. Practice scores are estimates, not certification. Refusal does not prevent ordinary lessons.',
     dataTitle: 'What is sent to the AI provider',
     // The providers the server reports decide which of these are shown: see aiDisclosureParagraphs.
     dataWhat:
@@ -36,7 +36,7 @@ export const responsibleAiMessages = {
       'Live calls with Xiaomei run directly between your browser and Tavus, so this list does not screen them. You can end a call at any time.',
     reportTitle: 'Report an answer',
     reportCopy:
-      'Use Report on any AI reply, quiz, story or score: choose a reason and add a note if you like. An admin reads every report and replies in AI Helper › Ask SparkBot › My reports.',
+      'Report an answer or score to request human review. A report may contain a separate copy of the question, answer and your note. Clearing a chat does not clear its report. Check My reports for the outcome.',
     disclaimerLabel: 'Shown in the AI Helper:',
   },
   ms: {
@@ -49,10 +49,10 @@ export const responsibleAiMessages = {
       'SparkBot dan Xiaomei (rakan bertutur dalam Pembantu AI) menulis balasan mereka dengan model AI. Balasan boleh kedengaran yakin tetapi masih salah, paling kerap tentang nada, nama dan butiran budaya. Semak jawapan penting dengan pelajaran anda, dan jika jawapan kelihatan salah, gunakan Laporkan supaya pentadbir dapat menyemaknya.',
     boundsTitle: 'Bagaimana jawapan dihadkan',
     boundsCopy:
-      'Jawapan kekal pada tahap pemula (sekitar HSK 1–2), ringkas, berkaitan pembelajaran Mandarin dan dilabel sebagai AI. Permintaan tentang perkara lain ditolak dengan sopan. Anda boleh meminta penerangan dalam bahasa Inggeris, Bahasa Melayu atau bahasa Cina Ringkas, dan terdapat had harian permintaan AI.',
+      'Jawapan menyasarkan bahasa Mandarin peringkat asas. Penapis topik dan keselamatan boleh terlepas masalah. Tanya dalam bahasa Inggeris, Melayu atau Cina Ringkas. Had harian dikenakan.',
     voiceTitle: 'Suara, pertuturan dan tulisan tangan',
     voiceCopy:
-      'Semakan sebutan dan tulisan tangan memberi anda markah latihan dan maklum balas. XP dan pangkat datang daripada kemajuan pembelajaran anda.',
+      'Teks AI, foto dan suara ialah pilihan berasingan. Matikan di Akaun → Privasi dan data. Skor latihan ialah anggaran dan bukan pensijilan. Penolakan tidak menghalang pelajaran biasa.',
     dataTitle: 'Apa yang dihantar kepada penyedia AI',
     dataWhat:
       'Permintaan menggunakan teks atau foto tulisan tangan yang anda hantar, serta maklumat berkaitan seperti mesej terdahulu dalam sembang yang sama.',
@@ -72,7 +72,7 @@ export const responsibleAiMessages = {
       'Panggilan langsung dengan Xiaomei berlangsung terus antara pelayar anda dengan Tavus, jadi senarai ini tidak menyaringnya. Anda boleh menamatkan panggilan pada bila-bila masa.',
     reportTitle: 'Laporkan jawapan',
     reportCopy:
-      'Gunakan Laporkan pada mana-mana balasan, kuiz, cerita atau markah AI: pilih sebab dan tambah nota jika mahu. Pentadbir membaca setiap laporan dan membalas dalam Pembantu AI › Tanya SparkBot › Laporan saya.',
+      'Laporkan jawapan atau skor untuk meminta semakan manusia. Laporan mungkin menyimpan salinan soalan, jawapan dan nota secara berasingan. Mengosongkan sembang tidak memadam laporan. Semak hasil di Laporan saya.',
     disclaimerLabel: 'Dipaparkan dalam Pembantu AI:',
   },
   'zh-CN': {
@@ -83,10 +83,10 @@ export const responsibleAiMessages = {
     limitsCopy:
       'SparkBot 和小美（AI 助手里的口语伙伴）都用 AI 模型撰写回复。回复听起来很肯定，也可能是错的，最常见于声调、名字和文化细节。重要的答案请对照课时内容；如果回答看起来不对，请使用“举报”，让管理员审核。',
     boundsTitle: '回答受到哪些限制',
-    boundsCopy:
-      '回答保持初学者水平（约 HSK 1–2），简短、与中文学习相关，并标注为 AI 生成。与学习无关的请求会被礼貌地拒绝。你可以要求用英语、马来语或简体中文解释，AI 请求每天有使用上限。',
+    boundsCopy: '回答以初级中文学习为主。主题及安全过滤可能有遗漏。可用英语、马来语或简体中文提问。每天有使用限额。',
     voiceTitle: '语音、口语和书写',
-    voiceCopy: '发音和书写评测会给出练习分数和反馈。你的 XP 和段位根据学习进度计算。',
+    voiceCopy:
+      'AI 文本、图片和语音均为可选项，分别开启。可在“账号 → 隐私与数据”中撤回。练习评分仅供参考，不能作为认证。拒绝不影响普通学习。',
     dataTitle: '哪些内容会发送给 AI 服务提供方',
     dataWhat: '请求会使用你提交的文字或手写照片，以及相关信息，例如同一对话中较早的消息。',
     dataWhatText: '请求会使用你提交的文字及相关信息，例如同一对话中较早的消息。',
@@ -101,7 +101,7 @@ export const responsibleAiMessages = {
     safetyLiveCalls: '与小美的实时通话由你的浏览器直接连接 Tavus，不经过这份词语列表的筛查。你可以随时结束通话。',
     reportTitle: '举报回答',
     reportCopy:
-      '任何 AI 回复、测验、故事或分数都可以使用“举报”：选择原因，并可添加备注。管理员会阅读每条举报，并在“AI 助手 › 问 SparkBot › 我的举报”中回复。',
+      '可举报回答或评分以申请人工复核。举报可能单独保留提问、回答和备注的副本，清空对话不会清除举报。可在“我的举报”中查看处理结果。',
     disclaimerLabel: 'AI 助手中会显示：',
   },
 } as const

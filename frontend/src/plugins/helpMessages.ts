@@ -38,7 +38,8 @@ export const helpMessages = {
     aiDataAnswer:
       'SparkBot receives your question or the handwriting photo you submit, with relevant context such as earlier messages in the same chat.',
     aiDataText: 'SparkBot receives your question with relevant context such as earlier messages in the same chat.',
-    aiDataCaution: 'Leave personal details out of your text, recordings and photos.',
+    aiDataCaution:
+      'Choose AI text, photo or voice access separately. Withdraw in Account. Avoid sending personal details.',
     aiDataLink: 'See the Responsible AI guidance.',
     email: 'Your email',
     emailPlaceholder: 'Enter your email address',
@@ -105,7 +106,8 @@ export const helpMessages = {
       'SparkBot menerima soalan atau foto tulisan tangan yang anda hantar bersama maklumat berkaitan seperti mesej terdahulu dalam sembang yang sama.',
     aiDataText:
       'SparkBot menerima soalan anda bersama maklumat berkaitan seperti mesej terdahulu dalam sembang yang sama.',
-    aiDataCaution: 'Elakkan memasukkan maklumat peribadi dalam teks, rakaman dan foto anda.',
+    aiDataCaution:
+      'Pilih akses teks AI, foto atau suara secara berasingan. Tarik balik dalam Akaun. Elakkan butiran peribadi.',
     aiDataLink: 'Lihat panduan AI Bertanggungjawab.',
     email: 'E-mel anda',
     emailPlaceholder: 'Masukkan alamat e-mel anda',
@@ -166,7 +168,7 @@ export const helpMessages = {
     aiDataQuestion: '哪些内容会发送给 AI？',
     aiDataAnswer: 'SparkBot 会收到你提交的问题或手写照片，以及同一对话中较早的消息等相关信息。',
     aiDataText: 'SparkBot 会收到你提交的问题，以及同一对话中较早的消息等相关信息。',
-    aiDataCaution: '提交文字、录音或照片时，请避免包含个人信息。',
+    aiDataCaution: 'AI 文本、图片或语音可分别选择，在账号页撤回。请勿发送个人信息。',
     aiDataLink: '查看“负责任 AI 指南”。',
     email: '你的邮箱',
     emailPlaceholder: '输入你的邮箱地址',

@@ -14,17 +14,24 @@
 	<name>MandarinSpark Backend</name>
 	<description>MandarinSpark desktop learning platform REST API</description>
 	<properties>
+		<argLine/>
 		<java.version>27</java.version>
+		<mandarinspark.build.directory>target</mandarinspark.build.directory>
+		<awaitility.version>4.4.1</awaitility.version>
 		<commons-lang3.version>3.22.0</commons-lang3.version>
 		<flyway.version>13.15.0</flyway.version>
 		<glassfish-jaxb.version>4.0.10</glassfish-jaxb.version>
 		<hibernate-validator.version>9.2.0.Final</hibernate-validator.version>
 		<jackson-bom.version>3.3.1</jackson-bom.version>
 		<jakarta-xml-bind.version>4.0.6</jakarta-xml-bind.version>
-		<jjwt.version>0.13.0</jjwt.version>
+		<nimbus-jose-jwt.version>10.11.1</nimbus-jose-jwt.version>
 		<logback.version>1.6.10</logback.version>
 		<maven-enforcer-plugin.version>3.8.0</maven-enforcer-plugin.version>
+		<maven-surefire-plugin.version>3.7.0</maven-surefire-plugin.version>
 		<maven.version>3.10.3</maven.version>
+		<mockito.version>5.25.0</mockito.version>
+		<xmlunit2.version>2.14.1</xmlunit2.version>
+		<mockito.agent.argLine>-javaagent:${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar</mockito.agent.argLine>
 	</properties>
 	<dependencyManagement>
 		<dependencies>
@@ -57,6 +64,18 @@
 				<groupId>org.json</groupId>
 				<artifactId>json</artifactId>
 				<version>20261213</version>
+			</dependency>
+			<!-- Use org.json on the test classpath instead of android-json. -->
+			<dependency>
+				<groupId>org.skyscreamer</groupId>
+				<artifactId>jsonassert</artifactId>
+				<version>${jsonassert.version}</version>
+				<exclusions>
+					<exclusion>
+						<groupId>com.vaadin.external.google</groupId>
+						<artifactId>android-json</artifactId>
+					</exclusion>
+				</exclusions>
 			</dependency>
 		</dependencies>
 	</dependencyManagement>
@@ -110,26 +129,34 @@
 			<optional>true</optional>
 		</dependency>
 		<dependency>
-			<groupId>io.jsonwebtoken</groupId>
-			<artifactId>jjwt-api</artifactId>
-			<version>${jjwt.version}</version>
+			<groupId>com.nimbusds</groupId>
+			<artifactId>nimbus-jose-jwt</artifactId>
+			<version>${nimbus-jose-jwt.version}</version>
 		</dependency>
 		<dependency>
-			<groupId>io.jsonwebtoken</groupId>
-			<artifactId>jjwt-impl</artifactId>
-			<version>${jjwt.version}</version>
-			<scope>runtime</scope>
+			<groupId>org.json</groupId>
+			<artifactId>json</artifactId>
+			<scope>test</scope>
 		</dependency>
 		<dependency>
-			<!-- Use the supported JJWT JSON adapter without a second Jackson runtime. -->
-			<groupId>io.jsonwebtoken</groupId>
-			<artifactId>jjwt-orgjson</artifactId>
-			<version>${jjwt.version}</version>
-			<scope>runtime</scope>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-webmvc-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-data-jpa-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-security-test</artifactId>
+			<scope>test</scope>
 		</dependency>
 	</dependencies>
 
 	<build>
+		<directory>${mandarinspark.build.directory}</directory>
 		<finalName>mandarinspark</finalName>
 		<plugins>
 			<plugin>
@@ -168,6 +195,29 @@
 				</configuration>
 			</plugin>
 			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-surefire-plugin</artifactId>
+				<configuration>
+					<!--
+					  Preload Mockito's agent without dynamic attachment. Quoted,
+					  because the local repository path can contain spaces (C:\Users\First Last\.m2).
+					-->
+					<argLine>@{argLine} -Xmx1536m "${mockito.agent.argLine}"</argLine>
+					<!--
+					  Pin properties whose canonical Spring Boot relaxed-binding env vars (APP_CORS_ALLOWED_ORIGINS,
+					  APP_SCHEDULING_ENABLED, APP_SECURITY_FORWARDED_TRUSTED_PROXIES) otherwise outrank
+					  application-test.yml / application-demo-test.yml.
+					-->
+					<systemPropertyVariables>
+						<app.ai.enable-real-provider>false</app.ai.enable-real-provider>
+						<app.cors.allowed-origins></app.cors.allowed-origins>
+						<app.email.enabled>false</app.email.enabled>
+						<app.scheduling.enabled>false</app.scheduling.enabled>
+						<app.security.forwarded.trusted-proxies></app.security.forwarded.trusted-proxies>
+					</systemPropertyVariables>
+				</configuration>
+			</plugin>
+			<plugin>
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
 				<configuration>
@@ -185,4 +235,25 @@
 		</plugins>
 	</build>
 
+    <profiles>
+        <profile>
+            <id>coverage</id>
+            <build><plugins>
+                <plugin>
+                    <groupId>org.jacoco</groupId>
+                    <artifactId>jacoco-maven-plugin</artifactId>
+                    <version>0.8.16</version>
+                    <executions>
+                        <execution>
+                            <goals><goal>prepare-agent</goal></goals>
+                            <configuration><includes><include>com.example.aichinese.*</include></includes></configuration>
+                        </execution>
+                        <execution><id>coverage-report</id><phase>verify</phase>
+                            <goals><goal>report</goal></goals>
+                        </execution>
+                    </executions>
+                </plugin>
+            </plugins></build>
+        </profile>
+    </profiles>
 </project>

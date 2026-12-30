@@ -16,6 +16,7 @@
         :aria-invalid="Boolean(titleError)"
         :aria-describedby="titleError ? `${baseId}-title-error` : undefined"
         :data-autofocus="autofocus || undefined"
+        data-testid="class-title"
         @blur="emit('titleBlur')"
       />
       <p v-if="titleError" :id="`${baseId}-title-error`" class="field-error" role="alert">{{ titleError }}</p>

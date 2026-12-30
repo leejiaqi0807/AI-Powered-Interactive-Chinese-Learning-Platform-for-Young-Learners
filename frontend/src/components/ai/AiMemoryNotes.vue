@@ -1,6 +1,6 @@
 <template>
   <ul v-if="memory.length" ref="list" class="row-list">
-    <li v-for="(note, index) in memory" :key="note.id">
+    <li v-for="(note, index) in memory" :key="note.id" data-testid="ai-memory-note">
       <span class="row-list-copy">{{ noteText(note) }}</span>
       <span class="row-list-actions">
         <button

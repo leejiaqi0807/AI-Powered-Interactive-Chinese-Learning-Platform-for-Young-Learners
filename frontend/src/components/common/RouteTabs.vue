@@ -11,6 +11,7 @@
         :class="{ 'is-disabled': tab.isDisabled, 'is-active': tab.isCurrent }"
         :aria-disabled="tab.isDisabled ? 'true' : undefined"
         :aria-current="tab.isCurrent ? 'page' : undefined"
+        :data-testid="tab.testId"
       >
         <IconGlyph v-if="tab.icon" :name="tab.icon" :size="16" />
         <span class="route-tab-label" :data-label="tab.label">{{ tab.label }}</span>
@@ -45,6 +46,7 @@ export interface RouteTab {
    * active tab).
    */
   readonly attention?: boolean
+  readonly testId?: string
 }
 
 /**

@@ -72,6 +72,7 @@
                     v-if="activity.cards.length"
                     class="lesson-preview-cards"
                     :aria-label="t('lessonEditor.preview.cards')"
+                    data-testid="preview-cards"
                   >
                     <li v-for="(card, index) in activity.cards" :key="index" class="tag is-outline">
                       <strong class="hanzi" lang="zh-CN">{{ card.chinese }}</strong>

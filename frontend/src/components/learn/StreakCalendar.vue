@@ -79,6 +79,7 @@
       v-if="selected"
       :title="selected.title"
       :subtitle="selected.goalLabel"
+      test-id="xp-day"
       @close="selectedDay = null"
     >
       <dl class="progress-xp-sources">

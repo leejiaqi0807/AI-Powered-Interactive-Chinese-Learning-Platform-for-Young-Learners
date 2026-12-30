@@ -87,6 +87,7 @@
               :class="recorder.isBusy.value ? 'btn btn-danger-soft' : 'btn btn-secondary'"
               type="button"
               :disabled="!recorder.isBusy.value && (!typeAvailable || Boolean(blocked) || checking)"
+              :data-testid="recorder.isBusy.value ? 'ai-record-stop' : 'ai-record'"
               @click="recorder.isBusy.value ? recorder.stop() : mic.request()"
             >
               <IconGlyph :name="recorder.isBusy.value ? 'stop' : 'mic'" :size="16" />
@@ -98,7 +99,7 @@
                     : t('aiHelper.startRecording')
               }}
             </button>
-            <p class="field-hint" role="status">
+            <p class="field-hint" role="status" data-testid="ai-recorder-status">
               <!-- The clock is for the eye: a screen reader is not told every second. -->
               <template v-if="recorder.isRecording.value">
                 {{ t('aiHelper.recordingNow') }}
@@ -194,7 +195,7 @@
           <IconGlyph name="alert" :size="16" />
           <span>{{ error }}</span>
         </p>
-        <p v-if="lessonDropped" class="callout is-compact" role="status">
+        <p v-if="lessonDropped" class="callout is-compact" role="status" data-testid="ai-lesson-dropped">
           <IconGlyph name="info" :size="16" />
           <span>{{ t('aiHelper.lessonDropped') }}</span>
         </p>
@@ -242,6 +243,7 @@
 </template>
 
 <script setup lang="ts">
+import { permit } from '@/api/privacy'
 import { computed, nextTick, onDeactivated, reactive, ref, shallowReactive, shallowRef, useId, watch } from 'vue'
 
 import { aiHelperApi, type PracticeCheckUpload } from '@/api/ai'
@@ -550,6 +552,13 @@ async function submit(): Promise<void> {
   const chosen = upload.value
   if (isStale() || !canCheck.value || !chosen) return
   const request = checkRequest(chosen)
+  if (
+    !(await permit(request.type === 'RECORDING' ? 'SPEECH' : 'IMAGE')) ||
+    isStale() ||
+    chosen !== upload.value ||
+    !canCheck.value
+  )
+    return
   mic.cancel()
   pausePreview()
   const fileName = chosenFile.value?.name ?? null

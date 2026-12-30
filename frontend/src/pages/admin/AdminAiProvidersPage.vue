@@ -22,7 +22,7 @@
           <h2 :id="`${baseId}-title`" class="card-title">{{ t('adminAi.providers.title') }}</h2>
           <p class="admin-meta">{{ t('adminAi.providers.intro') }}</p>
         </div>
-        <div v-if="!providers.masterSwitchOn" class="callout is-warning">
+        <div v-if="!providers.masterSwitchOn" class="callout is-warning" data-testid="ai-master-switch-off">
           <IconGlyph name="alert" :size="18" />
           <span>
             <strong class="row-list-title">{{ t('adminAi.providers.masterOffTitle') }}</strong>
@@ -32,7 +32,7 @@
         <section class="admin-section" :aria-labelledby="`${baseId}-defaults`">
           <h3 :id="`${baseId}-defaults`" class="admin-section-title">{{ t('adminAi.providers.serverDefaults') }}</h3>
           <p class="admin-meta">{{ t('adminAi.providers.serverDefaultsHint') }}</p>
-          <dl class="admin-ai-defaults">
+          <dl class="admin-ai-defaults" data-testid="ai-server-defaults">
             <div v-for="row in defaultRows" :key="row.label">
               <dt class="admin-meta">{{ row.label }}</dt>
               <dd>{{ row.value }}</dd>
@@ -45,6 +45,7 @@
           <RouterLink
             class="btn btn-ghost btn-sm admin-link-action"
             :to="{ name: 'admin-audit-log', query: { q: 'ADMIN_AI_PROVIDER' } }"
+            data-testid="ai-providers-audit-link"
           >
             {{ t('adminAi.viewAuditLog') }}
             <IconGlyph name="chevronRight" :size="16" />

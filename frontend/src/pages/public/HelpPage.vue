@@ -21,7 +21,7 @@
             />
           </span>
           <!-- Always on the page, so every new count is announced while the visitor types. -->
-          <p class="sr-only" role="status">{{ searchSummary }}</p>
+          <p class="sr-only" role="status" data-testid="help-search-status">{{ searchSummary }}</p>
         </form>
 
         <!-- While searching, the results take the place of the topics. -->
@@ -45,7 +45,7 @@
       </aside>
 
       <div class="help-main">
-        <div v-if="query" class="help-search-summary">
+        <div v-if="query" class="help-search-summary" data-testid="help-search-results">
           <p>{{ searchSummary }}</p>
           <button class="btn btn-secondary btn-sm" type="button" @click="clearSearch">
             {{ t('common.clearSearch') }}
@@ -94,7 +94,7 @@
           </p>
           <!-- The toast announces the send; the card keeps the confirmation where the form was. -->
           <template v-if="receipt">
-            <div class="help-sent">
+            <div class="help-sent" data-testid="help-sent">
               <span class="seal help-sent-seal" aria-hidden="true"><IconGlyph name="check" :size="20" /></span>
               <div class="row-list-copy">
                 <h3 class="card-title">{{ t('help.sentTitle') }}</h3>
@@ -108,6 +108,7 @@
                 ref="sendAnotherButton"
                 class="btn btn-secondary"
                 type="button"
+                data-testid="help-send-another"
                 @click="sendAnother"
               >
                 {{ t('help.sendAnother') }}
@@ -116,6 +117,9 @@
           </template>
 
           <form v-else class="help-form" novalidate @submit.prevent="submit">
+            <p class="row-list-meta">
+              {{ privacyText.support }} <RouterLink to="/privacy">{{ routeTitle({ name: 'privacy' }) }}</RouterLink>
+            </p>
             <div class="form-grid two">
               <div class="field">
                 <label class="field-label" for="help-email">
@@ -187,6 +191,7 @@
                 :disabled="sending || hasErrors"
                 :aria-busy="sending"
                 :aria-describedby="sendButtonDescribedBy"
+                data-testid="help-send"
                 @mousedown.prevent
               >
                 {{ sendLabel }}
@@ -205,6 +210,8 @@
 </template>
 
 <script setup lang="ts">
+import { routeTitle } from '@/router/pageTitle'
+import { privacyText } from '@/api/privacy'
 import { computed, nextTick, reactive, ref, shallowRef, useTemplateRef, watch, watchPostEffect } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 

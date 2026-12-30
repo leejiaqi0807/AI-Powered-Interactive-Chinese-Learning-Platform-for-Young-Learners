@@ -1,7 +1,7 @@
 <template>
   <span class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ visible && text ? text : '' }}</span>
   <div v-if="visible && (text || offered || error)" class="hint-panel" :class="`hint-panel--${variant}`">
-    <div v-if="text" ref="card" class="hint-panel-card" tabindex="-1">
+    <div v-if="text" ref="card" class="hint-panel-card" tabindex="-1" :data-testid="ui.cardTestId">
       <div class="hint-panel-head">
         <p class="hint-panel-title">
           <IconGlyph :name="ui.icon" :size="16" />
@@ -13,6 +13,7 @@
           type="button"
           :disabled="reported"
           :aria-label="reported ? undefined : t('hintChrome.hintReportTitle')"
+          :data-testid="ui.reportTestId"
           @click="reporting = true"
         >
           <IconGlyph :name="reported ? 'status' : 'flag'" :size="16" />
@@ -20,10 +21,10 @@
         </button>
       </div>
       <p class="hint-panel-text"><CjkText :text="text" /></p>
-      <p class="hint-panel-note">{{ footnote }}</p>
+      <p class="hint-panel-note" :data-testid="ui.noteTestId">{{ footnote }}</p>
     </div>
 
-    <div v-else-if="offered" class="hint-panel-offer">
+    <div v-else-if="offered" class="hint-panel-offer" :data-testid="ui.offerTestId">
       <IconGlyph :name="ui.icon" :size="16" />
       <span class="hint-panel-offer-text">{{ offerText ?? t('hintChrome.hintOffer') }}</span>
       <button
@@ -32,13 +33,14 @@
         type="button"
         :aria-disabled="loading || undefined"
         :aria-busy="loading"
+        :data-testid="ui.showTestId"
         @click="!loading && emit('show')"
       >
         {{ t('hintChrome.showHint') }}
       </button>
     </div>
 
-    <p v-if="error" ref="failure" class="field-error" role="alert" tabindex="-1">
+    <p v-if="error" ref="failure" class="field-error" role="alert" tabindex="-1" :data-testid="ui.errorTestId">
       {{ error }}
     </p>
   </div>
@@ -71,9 +73,21 @@ import CjkText from './CjkText.vue'
 const VARIANT_UI = {
   practice: {
     icon: 'hint',
+    cardTestId: 'hint-card',
+    reportTestId: 'hint-report',
+    noteTestId: undefined,
+    offerTestId: 'hint-offer',
+    showTestId: 'hint-show',
+    errorTestId: 'hint-failed',
   },
   class: {
     icon: 'sparkles',
+    cardTestId: 'class-hint',
+    reportTestId: 'class-hint-report',
+    noteTestId: 'class-hint-settings',
+    offerTestId: 'class-hint-offer',
+    showTestId: 'class-hint-show',
+    errorTestId: undefined,
   },
 } as const
 

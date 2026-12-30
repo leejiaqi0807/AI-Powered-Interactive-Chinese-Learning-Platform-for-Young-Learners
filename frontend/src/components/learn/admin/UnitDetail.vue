@@ -5,6 +5,7 @@
     :subtitle="unitMeta"
     :loading="detail.loading.value"
     :busy="busy"
+    test-id="unit-detail"
     @close="emit('close')"
   >
     <ResourcePanel
@@ -46,6 +47,7 @@
         type="button"
         :disabled="busy"
         :aria-busy="busy || undefined"
+        :data-testid="published ? 'unit-unpublish' : 'unit-publish'"
         @click="confirming = true"
       >
         {{ t(published ? 'adminLearning.unpublish' : 'adminLearning.publish') }}

@@ -56,7 +56,11 @@ public class AiProviderClient implements AutoCloseable {
     private final ExecutorService callExecutor = Executors.newThreadPerTaskExecutor(
             Thread.ofVirtual().name("ai-provider-call-", 0).factory());
 
-    public AiProviderClient(AiProperties aiProperties, RestClient.Builder builder) {
+    private final com.example.aichinese.service.OutboundCostGuard guard;
+
+    public AiProviderClient(AiProperties aiProperties, RestClient.Builder builder,
+            com.example.aichinese.service.OutboundCostGuard guard) {
+        this.guard = guard;
         this.maxOutputTokens = aiProperties.getMaxOutputTokens();
         this.deadline = Duration.ofSeconds(aiProperties.getTimeoutSeconds());
         // A provider redirect must never forward the configured credential to another host.
@@ -86,22 +90,41 @@ public class AiProviderClient implements AutoCloseable {
     }
 
     /** The provider's answer. Whatever goes wrong is a failure result, never an exception. */
-    public AiProviderResult generateText(AiTextTarget target, AiProviderPrompt prompt) {
+    public AiProviderResult generateText(long actor, AiTextTarget target, AiProviderPrompt prompt) {
         AiProtocol protocol = protocolFor(target.provider());
         if (protocol == null || !target.complete()) {
             return AiProviderResult.failure("AI provider is not configured.");
         }
-        try {
+        try (var permit = guard.text(actor, target, prompt, maxOutputTokens + AiProtocol.THINKING_HEADROOM_TOKENS)) {
+            if (!permit.allowed()) return AiProviderResult.failure(PROVIDER_FAILED_ERROR);
             URI url = URI.create(target.baseUrl() + protocol.path);
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
             headers.setBearerAuth(target.apiKey());
             var body = protocol.request(target, maxOutputTokens, prompt, headers);
-            JsonNode response = within(callExecutor, deadline, () -> restClient.post()
-                    .uri(url)
-                    .headers(outgoing -> outgoing.putAll(headers))
-                    .body(body)
-                    .exchange((request, reply) -> readResponse(reply)));
+            if (guard.enabled()) {
+                body.remove("fallbacks");
+                headers.remove("anthropic-beta");
+            }
+            JsonNode response;
+            try {
+                response = within(callExecutor, deadline, () -> restClient.post()
+                        .uri(url)
+                        .headers(outgoing -> outgoing.putAll(headers))
+                        .body(body)
+                        .exchange((request, reply) -> readResponse(reply)));
+            } catch (RestClientResponseException ex) {
+                if (java.util.Set.of(401, 402, 403, 429).contains(ex.getStatusCode().value())) permit.upstreamRejected();
+                throw ex;
+            }
+            if (guard.enabled()) {
+                var usage = response.path("usage");
+                if (usage.path("input_tokens").isInt() && usage.path("output_tokens").isInt()
+                        && usage.path("cache_creation_input_tokens").asInt(0) == 0
+                        && usage.path("cache_read_input_tokens").asInt(0) == 0) {
+                    permit.tokens(usage.path("input_tokens").intValue(), usage.path("output_tokens").intValue());
+                }
+            }
             return protocol.parse(response, prompt.expectJson());
         } catch (RuntimeException failure) {
             // Provider bodies and exception messages can echo the key or the learner's prompt.

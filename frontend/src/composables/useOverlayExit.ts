@@ -21,7 +21,7 @@ export function useOverlayExit(shown: Ref<boolean>, overlay: Ref<HTMLElement | n
 
     const copy = element.cloneNode(true) as HTMLElement
     for (const node of [copy, ...copy.querySelectorAll('*')]) {
-      for (const name of ['id', 'name', 'role', 'aria-modal']) node.removeAttribute(name)
+      for (const name of ['id', 'name', 'data-testid', 'role', 'aria-modal']) node.removeAttribute(name)
     }
     copy.setAttribute('aria-hidden', 'true')
     copy.inert = true

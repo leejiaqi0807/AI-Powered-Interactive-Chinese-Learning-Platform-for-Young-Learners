@@ -3,6 +3,7 @@
     class="learn-question"
     :aria-labelledby="`${baseId}-title`"
     :inert="paused || undefined"
+    data-testid="say-step"
   >
     <h2 :id="`${baseId}-title`" ref="heading" class="focus-title" tabindex="-1">{{ t('learn.instructionSay') }}</h2>
 
@@ -24,6 +25,7 @@
           ref="stopButton"
           class="btn btn-secondary"
           type="button"
+          data-testid="say-stop"
           @click="recorder.stop"
         >
           <IconGlyph name="stop" :size="16" />
@@ -36,6 +38,7 @@
           type="button"
           :aria-disabled="recorder.isBusy.value || undefined"
           :aria-busy="recorder.isBusy.value"
+          data-testid="say-record"
           @click="requestRecording"
         >
           <IconGlyph name="mic" :size="16" />
@@ -47,6 +50,7 @@
           class="btn btn-secondary"
           type="button"
           :aria-pressed="playing"
+          data-testid="say-play"
           @click="togglePlayback"
         >
           <IconGlyph :name="playing ? 'stop' : 'audio'" :size="16" />
@@ -82,6 +86,7 @@
       v-if="mic.asking.value"
       :title="t('learn.micTitle')"
       :subtitle="t('learn.micLead')"
+      test-id="mic-ask"
       @close="mic.cancel"
     >
       <p class="learn-mic-note">
@@ -89,10 +94,10 @@
         {{ t('learn.micNote') }}
       </p>
       <template #footer>
-        <button class="btn btn-secondary" type="button" @click="mic.cancel">
+        <button class="btn btn-secondary" type="button" data-testid="mic-not-now" @click="mic.cancel">
           {{ t('common.notNow') }}
         </button>
-        <button class="btn btn-primary" type="button" data-autofocus @click="mic.confirm">
+        <button class="btn btn-primary" type="button" data-autofocus data-testid="mic-allow" @click="mic.confirm">
           {{ t('common.allowMicrophone') }}
         </button>
       </template>

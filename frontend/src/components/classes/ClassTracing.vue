@@ -8,7 +8,7 @@
           {{ done ? t('classPlayer.tracing.compare') : t('classPlayer.tracing.instruction') }}
         </p>
         <!-- Where the learner is, once: the character (when there are several) and the strokes drawn on it. -->
-        <strong v-if="!done && current" class="class-player-count" aria-live="polite">
+        <strong v-if="!done && current" class="class-player-count" aria-live="polite" data-testid="tracing-progress">
           {{ progressText }}
         </strong>
       </div>
@@ -39,6 +39,7 @@
           :cell-size="PAD_SIZE"
           :disabled="done || busy"
           :label="t('classPlayer.tracing.padLabel', { character: current.character })"
+          data-testid="tracing-pad"
         />
       </div>
     </div>
@@ -62,6 +63,7 @@
           :disabled="busy"
           :aria-disabled="busy || !strokes.length"
           :aria-busy="busy"
+          data-testid="activity-finish"
           @click="next"
         >
           {{ index < characters.length - 1 ? t('classPlayer.tracing.nextCharacter') : t('classPlayer.tracing.done') }}

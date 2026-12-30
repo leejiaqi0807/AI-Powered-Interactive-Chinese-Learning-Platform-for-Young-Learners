@@ -19,10 +19,21 @@
     />
   </main>
   <RouterView v-else :key="route.meta.roles?.length ? auth.currentUser?.id : undefined" />
+  <ConfirmDialog
+    v-if="privacyPrompt"
+    :title="privacyText[privacyPrompt.purpose]"
+    :message="privacyText.detail[privacyPrompt.purpose] + ' ' + privacyText.hint"
+    :confirm-label="privacyText.allow"
+    :cancel-label="privacyText.deny"
+    @confirm="finishChoice(true)"
+    @cancel="finishChoice(false)"
+  />
   <AppToast :message="toast" :action="toastAction" />
 </template>
 
 <script setup lang="ts">
+import { prompt as privacyPrompt, privacyText, finishChoice, notice as privacyNotice } from '@/api/privacy'
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterView, START_LOCATION, useRoute, useRouter } from 'vue-router'
@@ -76,6 +87,10 @@ onBeforeUnmount(
 )
 
 const { toast, toastAction, showToast, hideToast } = useToast()
+watch(privacyNotice, (msg) => {
+  if (msg) showToast(msg)
+})
+watch([() => route.fullPath, () => auth.currentUser?.id], () => finishChoice(null))
 let clickedLink: string | undefined
 // A disabled button gets a press but no click. Track identity without keeping detached forms and files alive.
 let pressed: WeakRef<Element> | null = null

@@ -24,6 +24,7 @@
         exact-active-class="is-active"
         :aria-label="notificationAriaLabel"
         :title="notificationAriaLabel"
+        data-testid="topbar-notifications"
         @click="isNavItemActive(notificationsPath, route) && refreshNotifications()"
       >
         <IconGlyph name="bell" />
@@ -38,6 +39,7 @@
         exact-active-class="is-active"
         :aria-label="t('dashboard.openAccount', { name: displayName })"
         :title="t('dashboard.openAccount', { name: displayName })"
+        data-testid="topbar-account"
       >
         <PortraitAvatar :size="36" :name="displayName" />
         <strong class="topbar-user-name">{{ displayName }}</strong>

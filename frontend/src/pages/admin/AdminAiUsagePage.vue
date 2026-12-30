@@ -118,6 +118,7 @@
                           :title="t('adminAi.errorDetail')"
                           :aria-expanded="openErrors.has(row.id)"
                           :aria-controls="openErrors.has(row.id) ? `${baseId}-err-${row.id}` : undefined"
+                          :data-testid="`admin-ai-error-toggle-${row.id}`"
                           @click="toggleError(row.id)"
                         >
                           <IconGlyph name="info" :size="14" />
@@ -152,7 +153,7 @@
           :message="hasFilters ? t('adminAi.noRequestsHint') : t('adminAi.noRequestsEmpty')"
         >
           <template v-if="hasFilters" #actions>
-            <button class="btn btn-secondary" type="button" @click="clearFilters">
+            <button class="btn btn-secondary" type="button" data-testid="admin-ai-usage-clear" @click="clearFilters">
               {{ t('common.clearFilters') }}
             </button>
           </template>

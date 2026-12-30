@@ -8,11 +8,11 @@
       </div>
 
       <h1 id="system-title" class="system-title">{{ t(texts.title) }}</h1>
-      <p class="system-copy">{{ t(texts.copy) }}</p>
+      <p class="system-copy" data-testid="system-copy">{{ t(texts.copy) }}</p>
 
       <div ref="actionsRef" class="btn-group">
         <template v-if="notFound">
-          <RouterLink class="btn btn-primary btn-lg" :to="homeRoute">
+          <RouterLink class="btn btn-primary btn-lg" :to="homeRoute" data-testid="system-home">
             {{ homeLabel }}
           </RouterLink>
           <RouterLink class="btn btn-secondary btn-lg" :to="classesRoute">
@@ -25,12 +25,13 @@
             type="button"
             :disabled="busy"
             :aria-busy="busy"
+            data-testid="system-retry"
             @click="tryAgain"
           >
             {{ busy ? t('system.checking') : t('common.retry') }}
           </button>
           <!-- Always in the page, so the answer to "Try again" is announced when its text arrives. -->
-          <p class="system-note" role="status">
+          <p class="system-note" role="status" data-testid="system-still-down">
             <template v-if="stillDown">
               <IconGlyph name="info" :size="16" />
               <span>{{ t('common.stillUnavailable') }}</span>
@@ -40,13 +41,14 @@
         <!-- A lesson of a class the learner has not joined (P3.02): back to the class, or join it here and go on to the
              lesson. -->
         <template v-else-if="classRoute">
-          <RouterLink class="btn btn-secondary btn-lg" :to="classRoute">
+          <RouterLink class="btn btn-secondary btn-lg" :to="classRoute" data-testid="system-class">
             {{ t('system.backToClass') }}
           </RouterLink>
           <a
             v-if="joinedLessonHref"
             class="btn btn-primary btn-lg"
             :href="joinedLessonHref"
+            data-testid="system-open-lesson"
           >
             {{ t('common.openLesson') }}
           </a>
@@ -56,6 +58,7 @@
             type="button"
             :disabled="busy"
             :aria-busy="busy"
+            data-testid="system-join"
             @click="joinClass"
           >
             {{ joinLabel }}
@@ -63,7 +66,7 @@
         </template>
         <!-- A page of the other role (a link opened where another account is signed in). -->
         <template v-else-if="auth.isAuthenticated">
-          <RouterLink class="btn btn-primary btn-lg" :to="homeRoute">
+          <RouterLink class="btn btn-primary btn-lg" :to="homeRoute" data-testid="system-home">
             {{ t('system.myHome') }}
           </RouterLink>
           <button
@@ -71,22 +74,23 @@
             type="button"
             :disabled="busy"
             :aria-busy="busy"
+            data-testid="system-switch-account"
             @click="useAnotherAccount"
           >
             {{ busy ? t('system.signingOut') : t('system.useAnotherAccount') }}
           </button>
         </template>
         <template v-else>
-          <RouterLink class="btn btn-primary btn-lg" :to="signInRoute">
+          <RouterLink class="btn btn-primary btn-lg" :to="signInRoute" data-testid="system-sign-in">
             {{ t('common.signIn') }}
           </RouterLink>
-          <RouterLink class="btn btn-secondary btn-lg" :to="homeRoute">
+          <RouterLink class="btn btn-secondary btn-lg" :to="homeRoute" data-testid="system-home">
             {{ t('system.returnHome') }}
           </RouterLink>
         </template>
       </div>
 
-      <p v-if="actionError" class="system-note is-error" role="alert">
+      <p v-if="actionError" class="system-note is-error" role="alert" data-testid="system-join-error">
         <IconGlyph name="alert" :size="16" />
         <span>{{ actionError }}</span>
       </p>

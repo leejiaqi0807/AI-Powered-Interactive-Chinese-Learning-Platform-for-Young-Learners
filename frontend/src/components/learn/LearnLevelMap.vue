@@ -38,6 +38,7 @@
           aria-haspopup="dialog"
           :aria-expanded="open?.id === stop.id"
           :aria-controls="open?.id === stop.id ? `${baseId}-card-${stop.id}` : undefined"
+          :data-testid="`level-${stop.id}`"
           @click="toggle(stop.id, $event)"
         >
           <svg v-if="stop.state === 'DONE'" class="learn-level-stars" viewBox="0 0 66 26" aria-hidden="true">
@@ -80,6 +81,7 @@
               class="btn btn-block"
               :class="stop.state === 'DONE' ? 'btn-secondary' : 'btn-accent'"
               :to="{ name: 'student-learn-lesson', params: { lessonId: stop.id } }"
+              :data-testid="`start-${stop.id}`"
             >
               {{ stop.state === 'DONE' ? t('common.practiseAgain') : t('learn.startWithXp', { xp: stop.xpReward }) }}
             </RouterLink>

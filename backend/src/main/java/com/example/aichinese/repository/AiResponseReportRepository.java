@@ -85,19 +85,15 @@ public interface AiResponseReportRepository extends JpaRepository<AiResponseRepo
             @Param("studentUserId") Long studentUserId,
             @Param("featureKey") AiFeatureKey featureKey);
 
-    /**
-     * Keep the answer and review decision while removing learner inputs and direct mentions of the deleted account. The
-     * reference goes too: a fingerprint could still be matched against the removed words.
-     */
+    /** Free text, including generated text and review notes, can identify the learner. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
             update ai_response_reports
             set description = null, prompt_snapshot = null, item_ref = null,
                 updated_at = greatest(updated_at + interval 1 microsecond, current_timestamp(6)),
-                ai_response_snapshot = regexp_replace(ai_response_snapshot, :identifiers, '…', 1, 0, 'i'),
-                reviewer_note = regexp_replace(reviewer_note, :identifiers, '…', 1, 0, 'i')
+                ai_response_snapshot = '[removed]',
+                reviewer_note = null
             where student_user_id = :studentUserId
             """, nativeQuery = true)
-    void clearPersonalTextByStudentUserId(@Param("studentUserId") Long studentUserId,
-            @Param("identifiers") String identifiers);
+    void clearPersonalTextByStudentUserId(@Param("studentUserId") Long studentUserId);
 }

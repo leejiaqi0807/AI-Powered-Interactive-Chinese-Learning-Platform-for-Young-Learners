@@ -72,6 +72,7 @@ public class FileStorageService {
     private static final int DELETE_BATCH_SIZE = 500;
 
     private final UploadedFileRepository uploadedFileRepository;
+    private final PendingSupportErasure supportErasure;
     private final UploadProperties uploadProperties;
     private final EntityManager entityManager;
 
@@ -121,7 +122,9 @@ public class FileStorageService {
         AfterCommit.onRollback(() -> UploadStorageSupport.deleteQuietly(staged.path));
         UploadedFile metadata = new UploadedFile();
         metadata.setOwnerUser(owner);
-        metadata.setFileName(staged.metadata.originalFileName());
+        // Staff need the screenshot, not a filename which can contain a name, school or device ID.
+        metadata.setFileName(staged.metadata.policy() == IMAGE_POLICY
+                ? "screenshot" + staged.metadata.extension() : staged.metadata.originalFileName());
         metadata.setStoredFileName(staged.path.getFileName().toString());
         metadata.setContentType(staged.metadata.contentType());
         metadata.setFileSize(staged.metadata.size());
@@ -161,6 +164,7 @@ public class FileStorageService {
         List<UploadStorageSupport.ManagedFileRef> refs = files.stream()
                 .map(UploadStorageSupport.ManagedFileRef::of)
                 .toList();
+        supportErasure.remember(refs);
         List<Long> ids = refs.stream().map(UploadStorageSupport.ManagedFileRef::id).toList();
         ids.stream().gather(Gatherers.windowFixed(DELETE_BATCH_SIZE)).forEach(uploadedFileRepository::deleteAllByIdInBatch);
         files.forEach(entityManager::detach);

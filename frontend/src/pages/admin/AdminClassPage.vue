@@ -17,6 +17,7 @@
               type="button"
               class="btn btn-ghost"
               :disabled="saving"
+              data-testid="delete-class"
               @click="dialog = 'delete'"
             >
               <IconGlyph name="trash" :size="16" />{{ t('adminClasses.page.delete') }}
@@ -27,6 +28,7 @@
               class="btn btn-primary"
               :disabled="!page.canPublish || saving"
               :aria-describedby="page.canPublish ? undefined : noticeId"
+              data-testid="publish-class"
               @click="dialog = 'publish'"
             >
               {{ t('adminClasses.page.publish') }}
@@ -38,6 +40,7 @@
             type="button"
             class="btn btn-ghost"
             :disabled="saving"
+            data-testid="archive-class"
             @click="dialog = 'archive'"
           >
             <IconGlyph name="archive" :size="16" />{{ t('adminClasses.page.archive') }}
@@ -49,6 +52,7 @@
             class="btn btn-secondary"
             :disabled="saving"
             :aria-busy="saving"
+            data-testid="restore-class"
             @click="restore"
           >
             <IconGlyph name="archive" :size="16" />{{ t('adminClasses.page.restore') }}
@@ -74,14 +78,14 @@
         :error="actionError ?? resource.error.value"
         :on-retry="actionError ? undefined : resource.reload"
       />
-      <p v-if="page.status === 'DRAFT'" :id="noticeId" class="callout" role="note">
+      <p v-if="page.status === 'DRAFT'" :id="noticeId" class="callout" role="note" data-testid="class-notice">
         <IconGlyph name="info" :size="18" />
         <span>
           {{ t('adminClasses.page.draftNotice') }}
           <template v-if="!page.canPublish"> {{ t('adminClasses.page.publishCondition') }}</template>
         </span>
       </p>
-      <p v-else-if="page.status === 'ARCHIVED'" class="callout" role="note">
+      <p v-else-if="page.status === 'ARCHIVED'" class="callout" role="note" data-testid="class-notice">
         <IconGlyph name="archive" :size="18" />
         <span>
           {{ t('adminClasses.page.archivedNotice') }}
@@ -129,6 +133,7 @@
             :form="formId"
             :disabled="saving || detailsConflict || !detailsDirty || Boolean(titleError)"
             :aria-busy="saving"
+            data-testid="save-details"
             @mousedown.prevent
           >
             {{ t('adminClasses.details.save') }}
@@ -164,6 +169,7 @@
       :open="dialog === 'publish'"
       :title="t('adminClasses.publish.title', { title: pendingTitle })"
       :busy="saving"
+      test-id="publish-class-dialog"
       @close="dialog = null"
     >
       <ul class="row-list authoring-checklist">
@@ -186,6 +192,7 @@
           class="btn btn-primary"
           :disabled="saving"
           :aria-busy="saving"
+          data-testid="publish-class-confirm"
           @click="changeStatus('publish')"
         >
           {{ t('adminClasses.page.publish') }}

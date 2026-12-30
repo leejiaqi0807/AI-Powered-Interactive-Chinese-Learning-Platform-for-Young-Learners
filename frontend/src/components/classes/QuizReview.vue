@@ -45,7 +45,7 @@
           </template>
         </p>
         <!-- Why the pick was wrong (the admin's feedback on that answer), then why the right one is right. -->
-        <p v-if="question.optionFeedback" class="quiz-review-line">
+        <p v-if="question.optionFeedback" class="quiz-review-line" data-testid="quiz-review-feedback">
           <CjkText :text="question.optionFeedback" />
         </p>
         <p v-if="question.explanation" class="quiz-review-line is-muted"><CjkText :text="question.explanation" /></p>
