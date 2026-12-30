@@ -21,7 +21,6 @@
           class="btn"
           :class="selected ? 'btn-primary' : 'btn-secondary'"
           :to="{ name: 'student-support' }"
-          data-testid="new-ticket"
         >
           <IconGlyph name="plus" :size="16" />
           {{ t('inbox.newRequest') }}
@@ -68,7 +67,7 @@
         />
         <template v-else-if="conversation">
           <div class="support-heading">
-            <h2 class="card-title" data-testid="ticket-title">
+            <h2 class="card-title">
               #{{ conversation.request.number }} · {{ conversation.request.subject }}
             </h2>
             <StatusPill :label="statusText(conversation.request.status)" :tone="tone(conversation.request.status)" />
@@ -90,7 +89,6 @@
                 type="button"
                 :disabled="opening.has(entry.id)"
                 :aria-busy="opening.has(entry.id)"
-                data-testid="ticket-screenshot"
                 @click="openScreenshot(entry.id, $event)"
               >
                 {{ t('inbox.openScreenshot') }}
@@ -109,7 +107,7 @@
           <h2 class="card-title">{{ t('inbox.newRequest') }}</h2>
           <p class="field-hint">
             {{ t('inbox.intro') }}
-            <RouterLink class="btn btn-link" :to="{ name: 'help' }" data-testid="support-help">{{
+            <RouterLink class="btn btn-link" :to="{ name: 'help' }">{{
               t('inbox.helpLink')
             }}</RouterLink>
           </p>
@@ -174,7 +172,6 @@
                 :aria-label="t('inbox.removeScreenshot')"
                 :title="t('inbox.removeScreenshot')"
                 :disabled="sending"
-                data-testid="ticket-file-remove"
                 @click="removeScreenshot"
               >
                 <IconGlyph name="close" :size="16" />
@@ -188,7 +185,6 @@
               v-if="conversation && !solved"
               type="button"
               class="btn btn-secondary"
-              data-testid="ticket-close"
               :disabled="busy || !canReply"
               @click="confirming = true"
             >
@@ -197,7 +193,6 @@
             <button
               type="submit"
               class="btn btn-primary"
-              data-testid="ticket-send"
               :disabled="sending || !cleanBody || (selected ? !canReply : !cleanSubject)"
               :aria-busy="sending"
             >

@@ -1,5 +1,5 @@
 <template>
-  <AppOverlay :title="t('account.changeEmail')" :busy="sending" test-id="account-email-dialog" @close="emit('close')">
+  <AppOverlay :title="t('account.changeEmail')" :busy="sending" @close="emit('close')">
     <form id="account-email-form" class="form-grid" novalidate @submit.prevent="submit">
       <div class="field">
         <label for="account-new-email">
@@ -59,7 +59,6 @@
         form="account-email-form"
         :disabled="sending || !canSend"
         :aria-busy="sending"
-        data-testid="account-email-send"
       >
         {{ sending ? t('common.sending') : t('account.sendLink') }}
       </button>

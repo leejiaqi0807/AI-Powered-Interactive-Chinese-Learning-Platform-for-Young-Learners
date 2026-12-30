@@ -42,7 +42,6 @@
                 class="select-card"
                 type="button"
                 :aria-current="report.id === selected?.id ? 'true' : undefined"
-                :data-testid="`admin-ai-report-${report.id}`"
                 @click="select(report.id, { userInitiated: true })"
               >
                 <span class="admin-select-row">
@@ -81,7 +80,6 @@
           class="panel admin-detail"
           tabindex="-1"
           :aria-labelledby="`${baseId}-detail`"
-          data-testid="admin-ai-report-detail"
         >
           <header class="admin-detail-head">
             <div class="admin-detail-heading">

@@ -2,7 +2,7 @@
   <div class="page-stack">
     <h1 class="sr-only">{{ t('nav.practiceLibrary') }}</h1>
     <AdminContentTabs :skip="hasFilters ? undefined : 'practice'">
-      <button class="btn btn-primary" type="button" data-testid="new-activity" @click="openEditor(null)">
+      <button class="btn btn-primary" type="button" @click="openEditor(null)">
         <IconGlyph name="plus" :size="16" />
         <span>{{ t('adminLearning.newActivity') }}</span>
       </button>
@@ -17,7 +17,6 @@
           ref="searchField"
           v-model="searchTerm"
           :placeholder="t('adminLearning.searchPlaceholder')"
-          data-testid="library-search"
         />
         <div class="field">
           <label class="field-label" for="library-type">{{ t('adminLearning.type') }}</label>
@@ -73,7 +72,6 @@
                 :key="setKeyString(row)"
                 :class="{ 'is-selected': inDrawer(row) }"
                 :data-set-key="setKeyString(row)"
-                data-testid="library-row"
                 @click="onRowClick(row)"
               >
                 <td class="admin-cell-strong">
@@ -108,7 +106,6 @@
                     :disabled="busyKeys.has(setKeyString(row))"
                     :aria-busy="busyKeys.has(setKeyString(row)) || undefined"
                     :aria-label="t('adminLearning.restoreActivity', { title: row.title })"
-                    data-testid="library-restore"
                     @click.stop="runAction('restore', row)"
                   >
                     {{ t('adminLearning.restore') }}
@@ -144,7 +141,7 @@
         :message="searchOnly ? t('adminLearning.noActivitiesSearchHint') : t('adminLearning.noActivitiesHint')"
       >
         <template #actions>
-          <button class="btn btn-secondary" type="button" data-testid="library-clear" @click="clearFilters">
+          <button class="btn btn-secondary" type="button" @click="clearFilters">
             {{ searchOnly ? t('common.clearSearch') : t('common.clearFilters') }}
           </button>
         </template>

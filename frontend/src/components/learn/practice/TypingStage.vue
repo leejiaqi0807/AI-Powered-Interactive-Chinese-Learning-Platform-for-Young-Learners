@@ -16,7 +16,6 @@
       :placeholder="t('answer.typePlaceholder')"
       :disabled="locked"
       :aria-describedby="`${baseId}-help`"
-      data-testid="typing-input"
     />
 
     <p class="sr-only" role="status" aria-live="polite">
@@ -27,7 +26,6 @@
       class="practice-candidates"
       role="group"
       :aria-label="t('answer.candidates', { pinyin })"
-      data-testid="candidates"
     >
       <button
         v-for="(word, index) in candidates"
@@ -38,7 +36,6 @@
         lang="zh-CN"
         :aria-pressed="model === word"
         :disabled="locked"
-        :data-testid="`candidate-${index}`"
         @click="choose(word)"
       >
         <span v-if="index < 9" class="practice-candidate-key" aria-hidden="true">{{ index + 1 }}</span>

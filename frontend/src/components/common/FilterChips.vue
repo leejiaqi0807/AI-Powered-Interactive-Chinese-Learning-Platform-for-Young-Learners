@@ -13,7 +13,6 @@
       type="button"
       :aria-pressed="option.value === model"
       :disabled="disabled"
-      :data-testid="option.testId"
       @click="model = option.value"
     >
       {{ chipLabel(option) }}
@@ -43,7 +42,6 @@ export interface FilterChipOption<V> {
   readonly label: string
   /** Shown as "Label · N"; leave it out for a chip without a count. */
   readonly count?: number
-  readonly testId?: string
 }
 
 withDefaults(

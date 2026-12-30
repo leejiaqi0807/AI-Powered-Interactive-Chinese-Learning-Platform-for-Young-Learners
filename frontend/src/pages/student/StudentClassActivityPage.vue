@@ -66,7 +66,7 @@
             </button>
           </template>
           <template #middle>
-            <div class="class-focus-band" role="status" data-testid="activity-done">
+            <div class="class-focus-band" role="status">
               <span class="class-focus-band-mark" aria-hidden="true"><IconGlyph name="check" :size="24" /></span>
               <div class="class-focus-band-copy">
                 <p class="class-focus-band-title">{{ t('classPlayer.activity.completed') }}</p>
@@ -86,7 +86,6 @@
               v-else
               class="btn btn-primary btn-lg"
               :to="lessonRoute"
-              data-testid="finish-lesson"
               @click="finishLesson"
             >
               {{ completesLesson ? t('classPlayer.finishLesson') : t('common.openLesson') }}

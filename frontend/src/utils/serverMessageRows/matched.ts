@@ -1,6 +1,5 @@
 /**
- * The backend refusals that pages act on, exactly as the backend sends them (see `hasServerMessage`). Each has its row
- * among the translated messages too, so `serverMessages.test.ts` finds one that the backend no longer sends.
+ * The backend refusals that pages act on, exactly as the backend sends them (see `hasServerMessage`). Each has a corresponding translation.
  */
 export const SERVER_MESSAGE = {
   // Accounts, passwords and forms

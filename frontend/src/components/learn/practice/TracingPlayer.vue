@@ -9,7 +9,7 @@
           <span v-if="item.pinyin" lang="zh-Latn">{{ item.pinyin }}</span>
           <template v-if="item.pinyin && item.meaning"> · </template>{{ item.meaning }}
         </p>
-        <p class="practice-counter" aria-live="polite" data-testid="stroke-count">
+        <p class="practice-counter" aria-live="polite">
           {{
             byCharacter
               ? t('practice.characterStrokes', byCharacter, byCharacter.total)
@@ -65,7 +65,6 @@
           type="button"
           :disabled="!ready || run.locked.value"
           :aria-busy="run.busy.value"
-          data-testid="tracing-done"
           @click="finish"
         >
           <IconGlyph name="check" :size="16" />{{ t('practice.done') }}

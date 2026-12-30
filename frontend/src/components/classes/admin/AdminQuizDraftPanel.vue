@@ -27,7 +27,6 @@
           :disabled="controlsDisabled"
           :aria-invalid="Boolean(topicError)"
           :aria-describedby="topicError ? `${baseId}-topic-error` : undefined"
-          data-testid="quiz-draft-topic"
           @blur="validateTopic"
         />
         <p v-if="topicError" :id="`${baseId}-topic-error`" class="field-error" role="alert">{{ topicError }}</p>
@@ -43,9 +42,8 @@
           :max="Math.max(1, remaining)"
           :disabled="controlsDisabled"
           :aria-describedby="countHintId"
-          data-testid="quiz-draft-count"
         />
-        <p :id="countHintId" class="field-hint" data-testid="quiz-draft-count-hint">
+        <p :id="countHintId" class="field-hint">
           {{
             remaining > 0
               ? t('lessonEditor.aiDraft.upTo', { count: remaining, total: QUIZ_SIZE })
@@ -61,7 +59,6 @@
         type="submit"
         :disabled="controlsDisabled || Boolean(topicError)"
         :aria-busy="generating"
-        data-testid="quiz-draft-generate"
         @mousedown.prevent
       >
         <IconGlyph name="ai" :size="16" />

@@ -38,7 +38,6 @@
         icon="practice"
         :title="t(hasSetLink ? 'practice.setUnavailable' : 'practice.noSets')"
         :message="defaultSet ? undefined : t('practice.noSetsHint')"
-        :data-testid="hasSetLink ? 'unavailable-set' : undefined"
       >
         <template #actions>
           <RouterLink v-if="defaultSet" class="btn btn-primary btn-wrap" :to="practiceSetRoute(type, defaultSet.id)">

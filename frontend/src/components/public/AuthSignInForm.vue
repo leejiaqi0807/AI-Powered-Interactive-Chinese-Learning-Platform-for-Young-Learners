@@ -7,7 +7,6 @@
       class="callout is-warning"
       role="alert"
       :aria-live="lockTicked ? 'off' : 'assertive'"
-      data-testid="auth-locked"
     >
       <IconGlyph name="lock" :size="18" />
       <span>{{ t('auth.locked', { minutes: lockedMinutes }, lockedMinutes) }}</span>
@@ -18,18 +17,17 @@
       id="login-deactivated"
       class="callout is-danger"
       role="alert"
-      data-testid="auth-deactivated"
     >
       <IconGlyph name="lock" :size="18" />
       <I18nT keypath="auth.deactivated" tag="span">
         <template #link>
-          <RouterLink class="auth-notice-link" to="/help#contact" data-testid="auth-deactivated-contact">
+          <RouterLink class="auth-notice-link" to="/help#contact">
             {{ t('auth.deactivatedLink') }}
           </RouterLink>
         </template>
       </I18nT>
     </p>
-    <p v-else-if="loginError" id="login-error" class="callout is-danger" role="alert" data-testid="auth-error">
+    <p v-else-if="loginError" id="login-error" class="callout is-danger" role="alert">
       <IconGlyph name="alert" :size="18" />
       <span>{{ loginError }}</span>
     </p>
@@ -38,7 +36,6 @@
       class="callout"
       :class="{ 'is-success': notice.tone === 'success' }"
       role="status"
-      data-testid="auth-notice"
     >
       <IconGlyph :name="notice.tone === 'success' ? 'correct' : 'info'" :size="18" />
       <span>{{ t(notice.message) }}</span>
@@ -81,7 +78,7 @@
 
     <div class="auth-form-row">
       <label class="choice auth-choice">
-        <input v-model="form.keepSignedIn" type="checkbox" data-testid="keep-signed-in" />
+        <input v-model="form.keepSignedIn" type="checkbox" />
         <span>{{ t('auth.keepSignedIn') }}</span>
       </label>
       <!-- The page to go back to after signing in goes along, and comes back with "Back to sign in". -->
@@ -102,7 +99,6 @@
       :disabled="Boolean(blockedNoticeId) || busy"
       :aria-busy="busy"
       :aria-describedby="blockedNoticeId"
-      data-testid="login-submit"
     >
       <span>{{ busy ? t('auth.signingIn') : t('common.signIn') }}</span>
       <IconGlyph name="chevronRight" :size="18" />

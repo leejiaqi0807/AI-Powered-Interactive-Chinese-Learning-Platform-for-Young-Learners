@@ -24,7 +24,7 @@
           {{ hskLevelName(t, level.hskLevel) }}
         </h3>
         <ul class="row-list">
-          <li v-for="unit in level.units" :key="unit.id" :data-testid="`unit-row-${unit.number}`">
+          <li v-for="unit in level.units" :key="unit.id">
             <span class="admin-path-unit">
               <span class="tag is-strong admin-path-tag">{{
                 t('adminLearning.unitTag', { number: unit.number })
@@ -42,7 +42,6 @@
                 class="btn btn-secondary btn-sm"
                 type="button"
                 :aria-label="t('adminLearning.openUnit', { number: unit.number, title: unit.title })"
-                :data-testid="`open-unit-${unit.number}`"
                 @click="openUnit(unit.id)"
               >
                 {{ t('common.open') }}
@@ -72,7 +71,6 @@
             class="btn btn-secondary"
             type="button"
             :disabled="publishingId !== null"
-            data-testid="open-saved-question"
             @click="openQuestion(lastSavedId)"
           >
             {{ t('adminLearning.openLastSaved') }}
@@ -81,7 +79,6 @@
             class="btn btn-primary"
             type="button"
             :disabled="publishingId !== null"
-            data-testid="new-question"
             @click="openQuestion(null)"
           >
             <IconGlyph name="plus" :size="16" />
@@ -96,11 +93,10 @@
           ref="searchField"
           v-model="searchTerm"
           :placeholder="t('adminLearning.questionSearchPlaceholder')"
-          data-testid="question-search"
         />
         <div class="field">
           <label class="field-label" for="level-check-status">{{ t('adminLearning.status') }}</label>
-          <select id="level-check-status" v-model="statusFilter" class="select" data-testid="question-status">
+          <select id="level-check-status" v-model="statusFilter" class="select">
             <option value="">{{ t('adminLearning.statusAll') }}</option>
             <option v-for="status in PUBLISH_STATUSES" :key="status" :value="status">
               {{ t(STATUS_KEYS[status]) }}
@@ -127,7 +123,7 @@
         :message="searchOnly ? t('adminLearning.noQuestionsMatchSearchHint') : t('adminLearning.noQuestionsMatchHint')"
       >
         <template #actions>
-          <button class="btn btn-secondary" type="button" data-testid="questions-clear" @click="clearFilters">
+          <button class="btn btn-secondary" type="button" @click="clearFilters">
             {{ searchOnly ? t('common.clearSearch') : t('common.clearFilters') }}
           </button>
         </template>
@@ -144,7 +140,6 @@
             class="btn btn-primary"
             type="button"
             :disabled="publishingId !== null"
-            data-testid="new-question"
             @click="openQuestion(null)"
           >
             <IconGlyph name="plus" :size="16" />
@@ -179,7 +174,6 @@
                 :key="row.id"
                 :class="{ 'is-selected': row.id === questionId }"
                 :data-question-id="row.id"
-                data-testid="question-row"
                 @click="onQuestionRowClick(row.id)"
               >
                 <td>
@@ -206,7 +200,6 @@
                       :disabled="publishingId !== null"
                       :aria-busy="publishingId === row.id"
                       :aria-label="t('adminLearning.publishQuestionLabel', { question: questionName(row) })"
-                      data-testid="publish-question"
                       @click.stop="setQuestionPublished(row, true)"
                     >
                       {{ t('adminLearning.publish') }}

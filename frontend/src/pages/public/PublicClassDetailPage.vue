@@ -9,7 +9,7 @@
           <p v-if="detail.summary.description" class="pub-class-about">
             <CjkText :text="detail.summary.description" />
           </p>
-          <p class="type-caption" data-testid="pub-class-facts">{{ facts }}</p>
+          <p class="type-caption">{{ facts }}</p>
           <div class="btn-group pub-class-actions">
             <RouterLink
               v-if="isLearner"
@@ -29,7 +29,6 @@
             <RouterLink
               v-else
               class="btn btn-primary btn-lg"
-              data-testid="pub-class-register"
               :to="{ path: '/auth', query: { tab: 'register', redirect: learnerClassPath } }"
             >
               {{ t('classCatalogue.detail.start') }}
@@ -44,7 +43,7 @@
       <section class="panel pub-class-units" aria-labelledby="pub-class-units-title">
         <div class="row-list-copy">
           <h2 id="pub-class-units-title" class="card-title">{{ t('classCatalogue.detail.whatsInside') }}</h2>
-          <p v-if="!isAdmin" class="card-subtitle" data-testid="pub-class-locked-note">
+          <p v-if="!isAdmin" class="card-subtitle">
             {{ isLearner ? t('classCatalogue.detail.lockedNoteLearner') : t('classCatalogue.detail.lockedNote') }}
           </p>
         </div>

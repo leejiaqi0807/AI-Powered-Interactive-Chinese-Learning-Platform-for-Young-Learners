@@ -9,7 +9,7 @@
       :disabled="saving || current === null"
       @update:model-value="choose"
     />
-    <span v-if="current !== null" data-testid="plan-daily-goal-lessons">
+    <span v-if="current !== null">
       {{ t('plan.result.dailyGoalLessons', { count: lessons, xp: LESSON_XP }) }}
     </span>
     <p v-if="error || resource.error.value" class="field-error" role="alert">

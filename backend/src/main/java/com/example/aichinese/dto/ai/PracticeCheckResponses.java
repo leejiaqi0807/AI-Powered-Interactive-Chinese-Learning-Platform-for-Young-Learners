@@ -10,8 +10,6 @@ import com.example.aichinese.entity.enums.AiRequestStatus;
 import com.example.aichinese.entity.enums.PracticeCheckType;
 import com.example.aichinese.entity.value.PronunciationFeedback;
 
-import io.swagger.v3.oas.annotations.media.Schema;
-
 /** Pronunciation and handwriting practice checks: only the student who made them sees them. */
 public final class PracticeCheckResponses {
 
@@ -50,7 +48,6 @@ public final class PracticeCheckResponses {
     }
 
     /** The outcome of "Check with SparkBot": the saved check on SUCCESS, otherwise the fixed message that says why. */
-    @Schema(name = "PracticeCheckResult")
     public record Result(AiRequestStatus status, String message, Check check) {
     }
 
@@ -59,7 +56,6 @@ public final class PracticeCheckResponses {
     }
 
     /** A key phrase of a lesson. */
-    @Schema(name = "PracticeCheckPhrase")
     public record Phrase(String chinese) {
     }
 }

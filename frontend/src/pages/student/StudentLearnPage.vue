@@ -4,7 +4,7 @@
     <DataNotice v-if="path.data.value" :error="path.error.value" @retry="reloadAll" />
 
     <!-- Loading: the map's own skeleton, so the page keeps its shape when the path arrives. -->
-    <div v-if="path.loading.value && !path.data.value" class="learn-layout" data-testid="learn-loading">
+    <div v-if="path.loading.value && !path.data.value" class="learn-layout">
       <p class="sr-only" role="status">{{ t('learn.pathLoading') }}</p>
       <div class="learn-path" aria-hidden="true">
         <header class="learn-path-header">
@@ -52,7 +52,7 @@
         <header class="learn-path-header">
           <h2 class="learn-overline learn-level-title">
             {{ hskLevelName(t, pinned.level.hskLevel) }}
-            <span v-if="pinned.level.optionalReview" class="tag" data-testid="optional-review">{{
+            <span v-if="pinned.level.optionalReview" class="tag">{{
               t('learn.optionalReview')
             }}</span>
           </h2>
@@ -74,13 +74,13 @@
             <template v-for="{ level, levelIndex, nextLevel } in levelRows" :key="level.level">
               <h2 v-if="levelIndex > 0 || level !== pinned.level" class="learn-overline learn-level-title">
                 {{ hskLevelName(t, level.hskLevel) }}
-                <span v-if="level.optionalReview" class="tag" data-testid="optional-review">{{
+                <span v-if="level.optionalReview" class="tag">{{
                   t('learn.optionalReview')
                 }}</span>
               </h2>
 
               <!-- A level behind its checkpoint: what it holds (published units only), each with its lock. -->
-              <ul v-if="level.locked" class="learn-level-overview" data-testid="locked-level">
+              <ul v-if="level.locked" class="learn-level-overview">
                 <li v-for="unit in level.units" :key="unit.id">
                   <IconGlyph name="lock" :size="14" />
                   <span class="learn-level-overview-title">
@@ -123,7 +123,6 @@
                 class="learn-checkpoint"
                 :class="[`is-${level.checkpoint.state.toLowerCase()}`, { 'is-review': level.optionalReview }]"
                 :aria-labelledby="`learn-checkpoint-${level.level}`"
-                data-testid="checkpoint"
               >
                 <span class="learn-checkpoint-tile" aria-hidden="true"><IconGlyph name="trophy" :size="22" /></span>
                 <div class="learn-checkpoint-copy">
@@ -163,7 +162,6 @@
                   v-else-if="level.checkpoint.state === 'AVAILABLE'"
                   class="btn btn-accent"
                   :to="{ name: 'student-learn-lesson', params: { lessonId: level.checkpoint.id } }"
-                  data-testid="checkpoint-start"
                 >
                   {{ t('learn.startWithXp', { xp: level.checkpoint.xpReward }) }}
                 </RouterLink>

@@ -11,8 +11,6 @@ import com.example.aichinese.entity.enums.AiFeature;
 import com.example.aichinese.entity.enums.AiFeatureSource;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
-import io.swagger.v3.oas.annotations.media.Schema;
-
 /**
  * The admin AI providers page ({@code /api/v1/admin/ai/providers}): which provider, key and model each AI feature
  * uses. Secrets are never returned: only whether one is saved and a hint ({@code …} and its last four characters).
@@ -92,9 +90,9 @@ public final class AdminAiProvidersDto {
             String apiBaseUrl,
             String modelName,
             String effort,
-            @Schema(format = "password", accessMode = Schema.AccessMode.WRITE_ONLY) String apiKey,
+            String apiKey,
             String secretId,
-            @Schema(format = "password", accessMode = Schema.AccessMode.WRITE_ONLY) String secretKey,
+            String secretKey,
             String appId,
             String deploymentId) {
 

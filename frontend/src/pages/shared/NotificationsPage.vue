@@ -17,7 +17,7 @@
         :message="emptyMessage"
       >
         <template #actions>
-          <RouterLink class="btn btn-secondary" :to="startPage.to" data-testid="notifications-start-page">
+          <RouterLink class="btn btn-secondary" :to="startPage.to">
             {{ startPage.label }}
           </RouterLink>
         </template>
@@ -39,7 +39,6 @@
           ref="markAllButton"
           class="btn btn-secondary"
           type="button"
-          data-testid="notifications-mark-all"
           :disabled="markAllBusy"
           :aria-busy="markingAll"
           @click="markAllRead"
@@ -70,7 +69,6 @@
             :key="day.key"
             class="notifications-day"
             :aria-labelledby="`notifications-day-${day.key}`"
-            :data-testid="`notifications-day-${day.key}`"
           >
             <h3 :id="`notifications-day-${day.key}`" class="notifications-day-title">{{ day.label }}</h3>
             <ul class="row-list is-flush notifications-list">
@@ -80,7 +78,6 @@
                 :class="{ 'is-unread': item.status === 'UNREAD' }"
                 :aria-busy="markingIds.has(item.id)"
                 tabindex="-1"
-                data-testid="notification-item"
               >
                 <span class="notifications-type" :class="`tint-${item.kind.tone}`" aria-hidden="true">
                   <IconGlyph :name="item.kind.icon" :size="18" />
@@ -102,7 +99,6 @@
                     type="button"
                     :disabled="markReadBusy(item.id)"
                     :aria-label="t('notifications.markReadLabel', { title: item.title })"
-                    data-testid="notification-mark-read"
                     @click="markReadInRow(item, $event)"
                   >
                     {{ t('notifications.markRead') }}
@@ -113,7 +109,6 @@
                     type="button"
                     :disabled="item.status === 'UNREAD' && markReadBusy(item.id)"
                     :aria-label="t('notifications.openLabel', { title: item.title })"
-                    data-testid="notification-open"
                     @click="openNotification(item, item.target)"
                   >
                     {{ t('common.open') }}
@@ -139,10 +134,9 @@
         :icon="emptyFilter.icon"
         :title="emptyFilter.title"
         :message="emptyFilter.message"
-        data-testid="notifications-filter-empty"
       >
         <template #actions>
-          <RouterLink class="btn btn-secondary" :to="startPage.to" data-testid="notifications-start-page">
+          <RouterLink class="btn btn-secondary" :to="startPage.to">
             {{ startPage.label }}
           </RouterLink>
         </template>
@@ -364,19 +358,16 @@ const filterOptions = computed(() => [
     value: 'ALL' as const,
     label: t('notifications.filterAll'),
     count: counts.value.all,
-    testId: 'notifications-filter-all',
   },
   {
     value: 'UNREAD' as const,
     label: t('notifications.unread'),
     count: counts.value.unread,
-    testId: 'notifications-filter-unread',
   },
   {
     value: 'READ' as const,
     label: t('notifications.filterRead'),
     count: counts.value.read,
-    testId: 'notifications-filter-read',
   },
 ])
 

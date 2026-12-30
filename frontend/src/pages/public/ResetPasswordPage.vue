@@ -39,7 +39,6 @@
         type="button"
         :disabled="submitting"
         :aria-busy="submitting"
-        :data-testid="mutationCompleted ? 'link-completed-signin' : 'link-unconfirmed-signin'"
         @click="submit"
       >
         {{ t(auth.currentUser ? 'recovery.signOutToSignIn' : 'recovery.continueToSignIn') }}
@@ -50,7 +49,6 @@
         class="btn btn-secondary btn-lg btn-block"
         type="button"
         :disabled="submitting"
-        data-testid="link-recheck"
         @click="checkLink"
       >
         {{ t('recovery.checkLinkAgain') }}
@@ -65,7 +63,7 @@
 
     <div v-else-if="state === 'invalid'" ref="invalidSection" class="auth-form">
       <RecoveryHeading :icon="headingIcon" :title="invalidTitle" />
-      <p class="callout is-warning" role="alert" data-testid="link-invalid">
+      <p class="callout is-warning" role="alert">
         <IconGlyph name="alert" :size="18" />
         <span>{{ invalidMessage }}</span>
       </p>
@@ -80,7 +78,7 @@
         <IconGlyph name="chevronRight" :size="18" />
       </RouterLink>
       <!-- A deactivated account gets no new link either: support is its way on. -->
-      <I18nT v-if="!isInvite" keypath="recovery.moreHelp" tag="p" class="field-hint" data-testid="link-contact">
+      <I18nT v-if="!isInvite" keypath="recovery.moreHelp" tag="p" class="field-hint">
         <template #link>
           <RouterLink class="auth-notice-link" to="/help#contact">{{ t('shell.footerContact') }}</RouterLink>
         </template>
@@ -98,7 +96,6 @@
         ref="retryButton"
         class="btn btn-primary btn-lg btn-block"
         type="button"
-        data-testid="link-retry"
         @click="checkLink"
       >
         {{ t('common.retry') }}
@@ -107,7 +104,7 @@
 
     <form v-else class="auth-form" novalidate @submit.prevent="submit">
       <RecoveryHeading :icon="headingIcon" :title="formTitle">
-        <p class="auth-hint" data-testid="link-email">
+        <p class="auth-hint">
           <IconGlyph name="mail" :size="16" />
           {{ t(isInvite ? 'recovery.inviteFor' : 'recovery.resetFor', { email: linkEmail }) }}
         </p>

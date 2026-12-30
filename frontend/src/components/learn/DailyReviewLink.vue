@@ -1,5 +1,5 @@
 <template>
-  <div class="daily-review" data-testid="daily-review">
+  <div class="daily-review">
     <strong>{{ t('learn.dailyReviewTitle', { title: review.title }) }}</strong>
     <p class="field-hint">{{ t('learn.dailyReviewRule', { xp: review.xp, limit: review.dailyLimit }) }}</p>
     <RouterLink

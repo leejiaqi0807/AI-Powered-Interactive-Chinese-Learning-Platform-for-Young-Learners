@@ -94,7 +94,6 @@ public class AdminSupportController {
         return ApiResponse.success("Request reopened.", supportService.reopen(currentUser, id, expectedUpdatedAt));
     }
 
-    @StoredFileResponse
     @GetMapping("/attachments/{messageId}")
     public ResponseEntity<Resource> attachment(@PathVariable Long messageId) {
         return FileDownloadResponseBuilder.buildAttachmentDownloadResponse(supportService.attachment(messageId));

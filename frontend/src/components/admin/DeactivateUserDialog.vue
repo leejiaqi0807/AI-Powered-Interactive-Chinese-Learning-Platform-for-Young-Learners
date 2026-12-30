@@ -5,10 +5,9 @@
     :described-by-id="impactId"
     role="alertdialog"
     :busy="busy"
-    test-id="admin-users-status-dialog"
     @close="emit('cancel')"
   >
-    <div :id="impactId" class="callout" data-testid="admin-users-impact">
+    <div :id="impactId" class="callout">
       <IconGlyph name="alert" :size="18" />
       <span>
         <strong>{{ t('adminUsers.impactSignedOut', { name: user.fullName }) }}</strong>
@@ -32,7 +31,6 @@
         :disabled="busy"
         :aria-invalid="Boolean(reasonError)"
         :aria-describedby="reasonError ? 'admin-users-reason-error admin-users-reason-hint' : 'admin-users-reason-hint'"
-        data-testid="admin-users-reason"
         @blur="validate"
       />
       <p id="admin-users-reason-hint" class="field-hint">{{ t('adminUsers.reasonHint') }}</p>
@@ -48,7 +46,6 @@
         class="btn btn-secondary"
         type="button"
         :disabled="busy"
-        data-testid="admin-users-status-dialog-cancel"
         @mousedown.prevent
         @click="emit('cancel')"
       >
@@ -59,7 +56,6 @@
         type="button"
         :disabled="busy || Boolean(reasonError)"
         :aria-busy="busy || undefined"
-        data-testid="admin-users-status-dialog-confirm"
         @mousedown.prevent
         @click="confirm"
       >

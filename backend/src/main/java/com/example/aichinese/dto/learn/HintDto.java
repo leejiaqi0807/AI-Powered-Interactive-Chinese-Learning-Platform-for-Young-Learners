@@ -15,8 +15,6 @@ import jakarta.validation.constraints.Size;
 
 import com.example.aichinese.entity.enums.HintMode;
 
-import io.swagger.v3.oas.annotations.media.Schema;
-
 /**
  * Hints in Practice, Learn lessons and Revision: the student's setting with the rule of their level, a
  * request for an item's hint, and the hint. A hint is one step; how much it says follows the level.
@@ -46,7 +44,6 @@ public final class HintDto {
      * of the copy of the set being played ({@link PracticeSetResponse}): the set's hint limit counts the items of that
      * run, and a run the server did not start is refused.
      */
-    @Schema(name = "PracticeHintRequest")
     public record Request(
             @NotBlank(message = "Item is required.")
             @Size(max = 40, message = "Item is required.")
@@ -109,7 +106,6 @@ public final class HintDto {
      * @param text a clue in words (an explanation with the answer left out) or a sound ("x", "xiexie")
      * @param count a number the sentence names (syllables)
      */
-    @Schema(name = "HintStep")
     public record Step(
             Kind kind,
             List<String> words,

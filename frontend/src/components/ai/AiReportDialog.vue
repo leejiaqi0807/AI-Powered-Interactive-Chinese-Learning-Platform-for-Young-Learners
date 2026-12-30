@@ -3,14 +3,12 @@
     :title="title"
     :subtitle="subtitle ?? t('aiSafety.reportLead')"
     :busy="sending"
-    :test-id="`${testIdPrefix}-dialog`"
     @close="emit('close')"
   >
     <form
       :id="`${baseId}-form`"
       class="form-grid"
       novalidate
-      :data-testid="`${testIdPrefix}-form`"
       @submit.prevent="send"
     >
       <div class="field">
@@ -37,7 +35,7 @@
         <IconGlyph name="status" :size="14" />
         {{ attached }}
       </p>
-      <div v-if="error" class="callout is-danger" role="alert" :data-testid="`${testIdPrefix}-error`">
+      <div v-if="error" class="callout is-danger" role="alert">
         <IconGlyph name="alert" :size="18" />
         <span>{{ error }}</span>
       </div>
@@ -52,7 +50,6 @@
         :form="`${baseId}-form`"
         :disabled="sending"
         :aria-busy="sending"
-        :data-testid="`${testIdPrefix}-send`"
       >
         <IconGlyph name="flag" :size="16" />
         {{ t('aiSafety.sendReport') }}
@@ -106,7 +103,6 @@ function reasonsFor(
 const reasons = reasonsFor(props.payload.featureKey)
 const baseId = useId()
 const isHint = props.payload.featureKey === 'HINT'
-const testIdPrefix = isHint ? 'hint-report' : 'ai-report'
 const reason = ref<AiResponseReportReason>(reasons[0])
 
 function reasonLabel(option: AiResponseReportReason): string {

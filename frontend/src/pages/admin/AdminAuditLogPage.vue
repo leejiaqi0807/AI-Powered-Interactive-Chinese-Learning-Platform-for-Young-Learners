@@ -10,7 +10,6 @@
           :disabled="exporting || Boolean(rangeError) || action === undefined"
           :aria-describedby="totalItems > EXPORT_LIMIT ? 'admin-audit-export-limit' : undefined"
           :aria-busy="exporting"
-          data-testid="admin-audit-export"
           @click="exportCsv"
         >
           <IconGlyph name="download" :size="16" />
@@ -32,7 +31,6 @@
           ref="searchField"
           v-model="searchTerm"
           :placeholder="t('adminAudit.searchPlaceholder')"
-          data-testid="admin-audit-search"
         />
         <div class="field">
           <label class="field-label" for="admin-audit-from">{{ t('adminAudit.fromLabel') }}</label>
@@ -46,7 +44,6 @@
             :max="validTo || MAX_AUDIT_DATE"
             :aria-invalid="Boolean(rangeError)"
             :aria-describedby="rangeError ? 'admin-audit-range-error' : undefined"
-            data-testid="admin-audit-from"
           />
         </div>
         <div class="field">
@@ -61,12 +58,11 @@
             :max="MAX_AUDIT_DATE"
             :aria-invalid="Boolean(rangeError)"
             :aria-describedby="rangeError ? 'admin-audit-range-error' : undefined"
-            data-testid="admin-audit-to"
           />
         </div>
         <div class="field">
           <label class="field-label" for="admin-audit-action">{{ t('adminAudit.actionLabel') }}</label>
-          <select id="admin-audit-action" v-model="action" class="select" data-testid="admin-audit-action">
+          <select id="admin-audit-action" v-model="action" class="select">
             <option value="">{{ t('adminAudit.actionAll') }}</option>
             <option v-for="option in actionOptions" :key="option.value" :value="option.value">
               {{ option.label }}
@@ -99,7 +95,6 @@
           class="filter-chip is-removable"
           type="button"
           :aria-label="t('adminAudit.userChipRemove', { name: userLabel })"
-          data-testid="admin-audit-user-chip"
           @click="clearUser"
         >
           <span>{{ t('adminAudit.userChip', { name: userLabel }) }}</span>
@@ -138,7 +133,6 @@
                 v-for="entry in entries"
                 :key="entry.id"
                 :class="{ 'is-selected': entry.id === selectedEntryId }"
-                data-testid="admin-audit-row"
                 @click="onRowClick(entry.id)"
               >
                 <td>
@@ -194,7 +188,7 @@
         :message="emptyHint"
       >
         <template v-if="hasFilters" #actions>
-          <button class="btn btn-secondary" type="button" data-testid="admin-audit-clear" @click="clearFilters">
+          <button class="btn btn-secondary" type="button" @click="clearFilters">
             {{ searchOnly ? t('common.clearSearch') : t('common.clearFilters') }}
           </button>
         </template>

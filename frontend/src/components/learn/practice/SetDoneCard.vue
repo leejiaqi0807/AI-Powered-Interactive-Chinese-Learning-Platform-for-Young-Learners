@@ -1,6 +1,6 @@
 <template>
-  <div class="practice-player" data-testid="set-done">
-    <p class="practice-counter" aria-live="polite" data-testid="practice-counter">{{ counterLabel }}</p>
+  <div class="practice-player">
+    <p class="practice-counter" aria-live="polite">{{ counterLabel }}</p>
 
     <section class="practice-done" aria-live="polite" :aria-labelledby="titleId">
       <span class="practice-done-stamp" :class="{ 'is-open': !complete }" aria-hidden="true">
@@ -23,7 +23,6 @@
           type="button"
           :disabled="busy"
           :aria-busy="busy"
-          data-testid="practise-again"
           @click="emit('again')"
         >
           <IconGlyph name="retry" :size="16" />{{ t('common.practiseAgain') }}
@@ -35,7 +34,6 @@
           v-if="result.nextSet"
           class="btn btn-primary btn-wrap"
           :to="practiceSetRoute(result.type, result.nextSet.id)"
-          data-testid="next-set"
         >
           <span><CjkText :text="t('practice.nextSet', { title: result.nextSet.title })" /></span>
         </RouterLink>
@@ -44,7 +42,6 @@
           class="btn btn-primary"
           from="receipt"
           :after="result.type"
-          data-testid="next-type"
         />
       </div>
     </div>

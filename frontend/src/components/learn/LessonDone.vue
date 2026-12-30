@@ -1,5 +1,5 @@
 <template>
-  <section class="learn-done" data-testid="lesson-complete" aria-live="polite">
+  <section class="learn-done" aria-live="polite">
     <figure class="learn-stamp">
       <span class="seal learn-stamp-seal" lang="zh-CN" aria-hidden="true">{{ result.passed ? '棒' : '加' }}</span>
       <figcaption class="learn-stamp-caption">
@@ -20,7 +20,7 @@
     <p v-if="!result.passed" class="learn-done-note">
       {{ t('learn.checkpointNotPassed', { need: result.passPercent, got: result.accuracy }) }}
     </p>
-    <p v-else-if="xpNote" class="learn-done-note" data-testid="lesson-xp-note">{{ xpNote }}</p>
+    <p v-else-if="xpNote" class="learn-done-note">{{ xpNote }}</p>
     <p v-if="result.xp.bonusXp > 0" class="learn-done-note">
       {{ t('badges.goalBonusIncluded', { xp: result.xp.bonusXp }) }}
     </p>

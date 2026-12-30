@@ -103,7 +103,6 @@ public class StudentClassController {
         return ApiResponse.success("Video marked as watched.", null);
     }
 
-    @StoredFileResponse
     @GetMapping("/lessons/{lessonId}/video/{videoId}/stream")
     public ResponseEntity<Resource> streamVideo(
             @AuthenticationPrincipal SecurityUserDetails currentUser,

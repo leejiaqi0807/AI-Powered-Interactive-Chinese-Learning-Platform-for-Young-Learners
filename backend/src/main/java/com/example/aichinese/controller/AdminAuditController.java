@@ -2,7 +2,6 @@ package com.example.aichinese.controller;
 
 import java.util.List;
 
-import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -36,7 +35,7 @@ public class AdminAuditController {
     /** {@code userId}: only the entries by or about that account (the Users page's "View all"). */
     @GetMapping
     public ApiResponse<PageResponse<AuditEntryResponse>> search(
-            @ParameterObject @Valid @ModelAttribute AuditQueryParams query,
+            @Valid @ModelAttribute AuditQueryParams query,
             @RequestParam(value = "page", defaultValue = "0") int page,
             @RequestParam(value = "size", defaultValue = "20") int size) {
         return ApiResponse.success(
@@ -55,11 +54,10 @@ public class AdminAuditController {
     }
 
     /** Every entry matching the same filters (newest first, up to 5000) as a CSV download; audited. */
-    @CsvAttachmentResponse
     @GetMapping(value = "/export", produces = "text/csv")
     public ResponseEntity<byte[]> export(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
-            @ParameterObject @Valid @ModelAttribute AuditQueryParams query) {
+            @Valid @ModelAttribute AuditQueryParams query) {
         String csv = auditLogQueryService.exportCsv(currentUser, query);
         return FileDownloadResponseBuilder.csvAttachment("audit-log-" + clock.today() + ".csv", csv);
     }

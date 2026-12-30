@@ -1,5 +1,5 @@
 <template>
-  <span v-if="reported" class="ai-reported plan-report-link" data-testid="plan-reported">
+  <span v-if="reported" class="ai-reported plan-report-link">
     <IconGlyph name="status" :size="14" />{{ t('aiSafety.reported') }}
   </span>
   <button
@@ -7,7 +7,6 @@
     class="btn btn-link plan-report-link"
     type="button"
     :aria-label="t('plan.report.title')"
-    data-testid="plan-report"
     @click="reporting = true"
   >
     {{ t('aiSafety.report') }}

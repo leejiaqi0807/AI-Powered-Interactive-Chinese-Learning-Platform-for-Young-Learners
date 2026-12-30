@@ -68,14 +68,6 @@ public interface LessonRepository extends JpaRepository<Lesson, Long> {
 
     Optional<Lesson> findByRevisionOfId(Long lessonId);
 
-    /** Demo histories refer to the original lesson in a named class. Lesson titles can repeat across classes. */
-    @Query("""
-            select lesson from Lesson lesson
-            where lesson.module.coursePackage.title = :classTitle and lesson.title = :lessonTitle and lesson.revisionOf is null
-            order by lesson.id limit 1
-            """)
-    Optional<Lesson> findByClassAndLessonTitle(@Param("classTitle") String classTitle, @Param("lessonTitle") String lessonTitle);
-
     /** The working copies of these lessons, each with its published lesson. */
     @Query("select copy from Lesson copy join fetch copy.revisionOf lesson where lesson.id in :lessonIds")
     List<Lesson> findByRevisionOfIdIn(@Param("lessonIds") Collection<Long> lessonIds);

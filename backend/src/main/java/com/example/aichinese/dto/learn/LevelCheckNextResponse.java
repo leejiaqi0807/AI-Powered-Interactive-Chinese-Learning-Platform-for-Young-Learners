@@ -7,8 +7,6 @@ import java.util.List;
 import com.example.aichinese.entity.enums.LevelCheckSkill;
 import com.example.aichinese.entity.enums.MandarinLevel;
 
-import io.swagger.v3.oas.annotations.media.Schema;
-
 /**
  * One step of the adaptive level check: feedback on the last answer (null on the first call), the next question
  * without its answer (null when done) and, when done, the placement result. If too few skills are available,
@@ -35,7 +33,6 @@ public record LevelCheckNextResponse(
     public record Feedback(boolean correct, boolean skipped, String correctAnswer, String explanation) {
     }
 
-    @Schema(name = "LevelCheckQuestion")
     public record Question(
             Long id,
             String prompt,
@@ -46,7 +43,6 @@ public record LevelCheckNextResponse(
             List<Option> options) {
     }
 
-    @Schema(name = "LevelCheckAnswerOption")
     public record Option(Long id, String text) {
     }
 

@@ -1,5 +1,5 @@
 <template>
-  <AppOverlay variant="drawer" :title="title" test-id="ai-responsible-drawer" @close="emit('close')">
+  <AppOverlay variant="drawer" :title="title" @close="emit('close')">
     <div class="ai-guidance">
       <section
         v-for="section in sections"

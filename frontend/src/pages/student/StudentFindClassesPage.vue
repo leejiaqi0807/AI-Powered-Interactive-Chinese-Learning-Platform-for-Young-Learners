@@ -13,7 +13,7 @@
           :link-label="t('classCatalogue.find.viewClassNamed', { title: card.title })"
         >
           <template v-if="planClassIds.has(card.id)" #badge>
-            <span class="tag is-strong" data-testid="in-your-plan">
+            <span class="tag is-strong">
               <IconGlyph name="route" :size="14" />{{ t('classCatalogue.find.inYourPlan') }}
             </span>
           </template>

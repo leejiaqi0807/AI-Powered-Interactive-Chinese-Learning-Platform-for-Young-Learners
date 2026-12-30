@@ -6,12 +6,11 @@
       class="callout is-danger"
       role="alert"
       tabindex="-1"
-      data-testid="register-summary"
     >
       <IconGlyph name="alert" :size="18" />
       <span>{{ t('auth.errorSummary', errorCount) }}</span>
     </p>
-    <p v-else-if="registerError" class="callout is-danger" role="alert" data-testid="register-error">
+    <p v-else-if="registerError" class="callout is-danger" role="alert">
       <IconGlyph name="alert" :size="18" />
       <span>
         {{ registerError }}
@@ -120,7 +119,6 @@
           v-model="form.consent"
           type="checkbox"
           required
-          data-testid="register-consent"
           :aria-invalid="Boolean(errors.consent)"
           :aria-describedby="errors.consent ? 'register-consent-error' : undefined"
         />
@@ -152,7 +150,6 @@
       type="submit"
       :disabled="submitting || errorCount > 0"
       :aria-busy="submitting"
-      data-testid="register-submit"
       @mousedown.prevent
     >
       <span>{{ submitting ? t('auth.creating') : t('shell.createAccount') }}</span>

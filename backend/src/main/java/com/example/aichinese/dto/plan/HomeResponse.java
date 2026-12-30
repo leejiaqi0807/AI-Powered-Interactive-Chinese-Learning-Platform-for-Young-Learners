@@ -10,8 +10,6 @@ import com.example.aichinese.dto.learn.TodayResponse;
 import com.example.aichinese.entity.enums.LearnLessonKind;
 import com.example.aichinese.entity.enums.PlanSetupState;
 
-import io.swagger.v3.oas.annotations.media.Schema;
-
 /**
  * Everything the student Home shows in one request: the greeting, today's XP and streak week, the e-mail
  * confirmation state, the next lesson (in the plan, or the next open Learn lesson without one) and the plan at a
@@ -52,7 +50,6 @@ public record HomeResponse(
      * closes and {@code stops} are that level's units ({@code position} = unit number, all done); the unit fields name
      * the level's last unit, which it follows. {@code inPlan} is true while the plan has a unit behind it to do.
      */
-    @Schema(name = "HomeNextLesson")
     public record NextLesson(
             Long lessonId,
             String title,
@@ -71,16 +68,13 @@ public record HomeResponse(
             boolean inPlan) {
     }
 
-    @Schema(name = "HomeClassLesson")
     public record ClassLesson(Long classId, String classTitle, Long lessonId, String lessonTitle) {
     }
 
-    @Schema(name = "HomeLessonPhrase")
     public record Phrase(String hanzi, String meaning) {
     }
 
     /** A step of the mini path: a lesson of the unit, or for a checkpoint a unit of its level. */
-    @Schema(name = "HomeLessonStop")
     public record Stop(Long id, int position, StopState state, boolean current) {
     }
 }

@@ -13,7 +13,7 @@
         <CjkText :text="card.title" />
       </RouterLink>
     </h3>
-    <p v-if="card.description" class="class-catalogue-card-description" data-testid="class-card-description">
+    <p v-if="card.description" class="class-catalogue-card-description">
       <CjkText :text="card.description" />
     </p>
     <p class="class-catalogue-card-meta"><IconGlyph name="learn" :size="15" />{{ meta }}</p>

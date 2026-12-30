@@ -1,7 +1,7 @@
 /**
  * Browser tab titles per route name (FRLANG02). The router writes
  * `<title> | MandarinSpark` to document.title in the active interface language;
- * every named route has a title (checked by pageTitle.test.ts) in every language (checked by messageBundles.test.ts).
+ * every named route has a title in every language.
  */
 const en = {
   landing: 'MandarinSpark',

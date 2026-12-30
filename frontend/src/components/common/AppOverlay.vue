@@ -11,7 +11,6 @@
         :aria-labelledby="titleId"
         :aria-describedby="describedBy"
         :aria-busy="busy || undefined"
-        :data-testid="testId"
         @keydown="keepPanelKeys"
       >
         <div class="overlay-header">
@@ -85,7 +84,6 @@ interface Props {
   role?: 'dialog' | 'alertdialog'
   /** Id of an additional element that describes the overlay; combined with the subtitle when both are set. */
   describedById?: string
-  testId?: string
 }
 
 const props = withDefaults(defineProps<Props>(), {

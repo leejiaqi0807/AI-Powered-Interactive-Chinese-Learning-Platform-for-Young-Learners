@@ -6,8 +6,6 @@ import java.util.List;
 import com.example.aichinese.entity.enums.LearnLessonKind;
 import com.example.aichinese.entity.enums.PublishStatus;
 
-import io.swagger.v3.oas.annotations.media.Schema;
-
 /**
  * The admin Learning path page: units grouped by level. A unit's lesson count, here as on the student path, counts the
  * lessons and reviews only: a bonus chest and a level checkpoint are not lessons.
@@ -16,7 +14,6 @@ public record AdminLearningPathResponse(
         int unitCount,
         List<Level> levels) {
 
-    @Schema(name = "AdminLearningPathLevel")
     public record Level(int level, int hskLevel, List<UnitRow> units) {
     }
 

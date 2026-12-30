@@ -119,15 +119,6 @@ public class PracticeSetDirectory {
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Practice set not found."));
     }
 
-    /** Platform sets for the demo fixtures, oldest first. */
-    public List<PracticeActivityContent> sets(PracticeType type, ContentStatus status) {
-        Source source = SOURCES.get(type);
-        return List.copyOf(entityManager.unwrap(Session.class)
-                .createNativeQuery("select a.*" + source.from() + source.where(STATUS_FILTER) + " order by a.id", source.entity)
-                .addSynchronizedEntityClass(source.entity)
-                .setParameter("status", status == null ? null : status.name(), String.class).list());
-    }
-
     /**
      * Where a set of this level stands among the ones suggested to a student at {@code :level}: that level and those above
      * it first, nearest first, then the easier ones, nearest first as well, and a set without a level last. At HSK 1 it is

@@ -56,7 +56,6 @@
           v-if="restartMessage"
           class="btn btn-secondary btn-sm"
           type="button"
-          data-testid="lesson-restart"
           @click="tryAgain"
         >
           {{ t('learn.tryAgain') }}
@@ -65,7 +64,6 @@
           v-else
           class="btn btn-secondary btn-sm"
           :to="{ name: 'student-learn' }"
-          data-testid="lesson-closed-back"
         >
           {{ t('learn.backToPath') }}
         </RouterLink>
@@ -82,7 +80,6 @@
           v-if="result.accuracy < 100"
           class="btn btn-secondary btn-lg"
           :to="REVISION"
-          data-testid="lesson-revision"
           @click.capture="openRevision"
         >
           {{ t('common.openRevision') }}
@@ -94,7 +91,6 @@
           v-if="result.dailyReview?.outcome === 'OPEN'"
           class="btn btn-secondary btn-lg"
           type="button"
-          data-testid="lesson-review-again"
           @click="tryAgain"
         >
           {{ t('learn.tryAgain') }}
@@ -103,7 +99,6 @@
           class="btn btn-lg"
           :class="result.passed ? 'btn-primary' : 'btn-secondary'"
           type="button"
-          data-testid="lesson-continue"
           @click="finish"
         >
           {{ t('learn.continue') }}
@@ -122,7 +117,6 @@
           type="button"
           :disabled="checking"
           :aria-busy="checking"
-          data-testid="say-done"
           @click="finishSayStep"
         >
           {{ t('learn.continue') }}

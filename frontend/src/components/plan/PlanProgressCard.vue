@@ -3,7 +3,6 @@
     class="panel plan-strip"
     :class="{ 'is-loading': loading }"
     :aria-labelledby="resource.data.value ? 'plan-strip-title' : undefined"
-    data-testid="plan-card"
   >
     <template v-if="loading">
       <span class="plan-icon-tile is-lg" aria-hidden="true"><IconGlyph name="target" :size="28" /></span>
@@ -32,7 +31,7 @@
       <div class="plan-strip-goal">
         <h2 id="plan-strip-title" class="page-eyebrow">{{ t('plan.page.title') }}</h2>
         <p class="plan-strip-title">{{ goalTitle(t, summary.goalTitle, summary.reason) }}</p>
-        <p class="type-caption" data-testid="plan-card-when">{{ whenLine }}</p>
+        <p class="type-caption">{{ whenLine }}</p>
       </div>
       <div class="plan-strip-level">
         <p class="page-eyebrow">{{ t('plan.page.mandarinLevel') }}</p>

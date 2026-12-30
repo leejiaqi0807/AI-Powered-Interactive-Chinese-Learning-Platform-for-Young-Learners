@@ -3,7 +3,6 @@
     v-if="plan.milestone && due.length"
     class="plan-rail-block"
     :aria-labelledby="milestoneId"
-    data-testid="plan-milestone"
   >
     <component :is="headingTag" :id="milestoneId" class="card-title">
       {{ t('plan.side.unitsDue', { date: formatPlanDate(plan.milestone.date, plan.today, locale) }) }}
@@ -16,7 +15,7 @@
       <p>{{ t('plan.side.milestoneAdvice', { text: plan.milestone.text }) }}</p>
     </div>
   </section>
-  <section v-if="items.length" class="plan-rail-block" :aria-labelledby="headingId" data-testid="plan-outcomes">
+  <section v-if="items.length" class="plan-rail-block" :aria-labelledby="headingId">
     <component :is="headingTag" :id="headingId" class="card-title">{{ heading }}</component>
     <ul class="plan-icon-list">
       <li v-for="(item, index) in items" :key="`${index}-${item}`"><IconGlyph name="check" :size="16" />{{ item }}</li>

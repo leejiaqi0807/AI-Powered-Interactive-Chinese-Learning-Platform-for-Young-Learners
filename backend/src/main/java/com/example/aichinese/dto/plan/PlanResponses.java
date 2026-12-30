@@ -20,8 +20,6 @@ import com.example.aichinese.entity.enums.PlanReason;
 import com.example.aichinese.entity.enums.PlanStepKind;
 import com.example.aichinese.entity.enums.PracticeType;
 
-import io.swagger.v3.oas.annotations.media.Schema;
-
 /**
  * What the learning plan pages show. Texts SparkBot wrote are null in a plan built from rules: the pages then write
  * them from the goals (keys the interface translates). Progress always comes from the student's real completions.
@@ -300,7 +298,6 @@ public final class PlanResponses {
      * {@link Progress}; {@code today}: the platform's day the summary was read on (LearnClock), so Progress and Home judge
      * expired plans the same way as the server.
      */
-    @Schema(name = "LearningPlanSummary")
     public record Summary(
             long id,
             String goalTitle,

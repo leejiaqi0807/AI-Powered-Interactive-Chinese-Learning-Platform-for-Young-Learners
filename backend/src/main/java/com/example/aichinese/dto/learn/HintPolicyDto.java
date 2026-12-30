@@ -12,8 +12,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
-import io.swagger.v3.oas.annotations.media.Schema;
-
 /**
  * The hint rules per level, as the admin edits them on AI Settings. A hint is one step; how much it says follows
  * the level and is not an admin setting ({@code HintPolicyService}).
@@ -30,7 +28,6 @@ public final class HintPolicyDto {
      * @param delaySeconds how long a student is stuck before a hint is offered
      * @param perSet hints a set may use; 0 means every question may have one
      */
-    @Schema(name = "HintPolicyLevel")
     public record Level(
             @NotBlank(message = "Level is required.")
             @Size(max = 20, message = "Level is required.")
@@ -49,11 +46,9 @@ public final class HintPolicyDto {
         }
     }
 
-    @Schema(name = "HintPolicyResponse")
     public record Response(List<Level> levels, String revision) {
     }
 
-    @Schema(name = "HintPolicyUpdateRequest")
     public record UpdateRequest(
             @NotNull(message = "Add a rule for each level.")
             @Size(min = 3, max = 3, message = "Add a rule for each level.")

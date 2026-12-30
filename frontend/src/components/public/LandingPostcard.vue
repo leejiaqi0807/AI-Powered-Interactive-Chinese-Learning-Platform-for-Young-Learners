@@ -55,7 +55,6 @@
         class="btn btn-secondary btn-sm landing-listen"
         type="button"
         :aria-label="t('landing.listenGreeting')"
-        data-testid="landing-listen"
         @click="sayGreeting"
       >
         <IconGlyph name="audio" :size="16" />

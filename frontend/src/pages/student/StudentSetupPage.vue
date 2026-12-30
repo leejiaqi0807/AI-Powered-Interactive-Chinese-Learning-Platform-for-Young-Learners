@@ -21,7 +21,6 @@
       class="callout is-danger plan-setup-error"
       role="alert"
       tabindex="-1"
-      :data-testid="setupError.testId"
     >
       <IconGlyph name="alert" :size="18" />
       <span>{{ setupError.message() }}</span>
@@ -31,7 +30,6 @@
         type="button"
         :disabled="actionBusy || options.refreshing.value"
         :aria-busy="pendingAction === 'rebuild' || undefined"
-        data-testid="setup-build-again"
         @click="buildAgain"
       >
         {{ t('plan.setup.buildAgain') }}
@@ -41,7 +39,6 @@
         class="btn btn-secondary btn-sm"
         type="button"
         :disabled="actionBusy"
-        data-testid="setup-pick-new-date"
         @click="pickNewDate"
       >
         {{ t('plan.setup.editGoal') }}
@@ -52,7 +49,6 @@
         type="button"
         :disabled="actionBusy"
         :aria-busy="pendingAction === 'latest' || undefined"
-        data-testid="setup-show-latest"
         @click="followLatestPlan"
       >
         {{ t('plan.setup.showLatest') }}
@@ -129,7 +125,7 @@
           :sections="formStep.sections"
           :suggested-focus="suggestedFocus"
         />
-        <p v-if="step === 'focus' && suggestedFocus" class="plan-form-note" data-testid="focus-suggested">
+        <p v-if="step === 'focus' && suggestedFocus" class="plan-form-note">
           <IconGlyph name="magic" :size="14" />{{ t('plan.setup.suggestedNote') }}
         </p>
       </section>
@@ -149,7 +145,7 @@
         @unavailable="noPlacement"
         @finished="checkFinished"
       >
-        <button type="button" class="btn btn-link" data-testid="change-level" @click="step = 'level'">
+        <button type="button" class="btn btn-link" @click="step = 'level'">
           {{ t('plan.setup.changeLevel') }}
         </button>
       </LevelCheckRunner>
@@ -157,7 +153,6 @@
         v-else-if="step === 'checkDone' && check"
         class="plan-center"
         aria-live="polite"
-        data-testid="level-check-done"
       >
         <h2 class="focus-headline" tabindex="-1">{{ startingLevel }}</h2>
       </section>
@@ -180,7 +175,6 @@
               v-if="needsCheckRestart"
               class="btn btn-primary"
               type="button"
-              data-testid="setup-restart-check"
               @click="startCheck"
             >
               {{ t('plan.retake.startAgain') }}
@@ -190,7 +184,6 @@
                 v-if="buildErrorStatus === 400"
                 class="btn btn-secondary"
                 type="button"
-                data-testid="setup-edit-pace"
                 @click="editGoalFromBuildError"
               >
                 {{ t('plan.setup.editGoal') }}
@@ -226,8 +219,8 @@
         @reported="reported"
       />
 
-      <AppOverlay :open="editing" :title="t('plan.setup.editTitle')" test-id="edit-goal-dialog" @close="cancelEdit">
-        <p v-if="replaced && plan" class="callout is-info" role="status" data-testid="setup-goal-conflict">
+      <AppOverlay :open="editing" :title="t('plan.setup.editTitle')" @close="cancelEdit">
+        <p v-if="replaced && plan" class="callout is-info" role="status">
           <IconGlyph name="info" :size="18" />
           <span>{{ t('plan.page.goalConflict', { goal: goalTitle(t, plan.goal.title, plan.goal.reason) }) }}</span>
         </p>
@@ -247,7 +240,6 @@
             class="btn btn-primary"
             type="button"
             :disabled="!canSaveEdit"
-            data-testid="save-rebuild"
             @click="rebuild"
           >
             {{ t('plan.setup.saveRebuild') }}
@@ -262,7 +254,6 @@
           v-if="footer.secondary"
           class="btn btn-secondary btn-lg"
           type="button"
-          data-testid="setup-secondary"
           :disabled="actionBusy"
           @click="footer.secondary.run"
         >
@@ -279,7 +270,6 @@
           :key="step"
           class="btn btn-primary btn-lg"
           type="button"
-          data-testid="setup-primary"
           :disabled="footer.primary.disabled"
           :aria-busy="(starting && step === 'path') || undefined"
           @click="footer.primary.run"
@@ -396,7 +386,6 @@ interface FooterAction {
 interface SetupError {
   message: () => string
   action?: 'rebuild' | 'pickDate' | 'latest' | null
-  testId?: string
 }
 
 /** The steps that ask for part of the goal. */
@@ -748,7 +737,6 @@ async function finishSetup(action: SetupAction): Promise<void> {
           ? t(skip ? 'plan.setup.skipUnconfirmed' : 'plan.setup.startUnconfirmed')
           : resolveApiError(reason, t(skip ? 'plan.setup.skipError' : 'plan.setup.startError')),
       action: setupErrorAction(action, reason),
-      testId: skip ? undefined : 'plan-start-error',
     })
   } finally {
     if (!isStale()) pendingAction.value = null

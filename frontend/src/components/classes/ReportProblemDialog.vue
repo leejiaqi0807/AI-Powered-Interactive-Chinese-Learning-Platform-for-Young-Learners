@@ -3,7 +3,6 @@
     :title="t('studentClasses.report.title')"
     :subtitle="email ? t('studentClasses.report.lead', { email }) : ''"
     :busy="sending"
-    test-id="report-problem"
     @close="emit('close')"
   >
     <form :id="`${baseId}-form`" class="form-grid" novalidate @submit.prevent="send">
@@ -34,7 +33,6 @@
           :disabled="sending"
           :aria-invalid="messageError ? 'true' : undefined"
           :aria-describedby="messageError ? `${baseId}-message-error` : undefined"
-          data-testid="report-problem-message"
           @blur="checkMessage"
         />
         <p v-if="messageError" :id="`${baseId}-message-error`" class="field-error" role="alert">
@@ -46,7 +44,7 @@
     </form>
 
     <template #footer>
-      <p v-if="sendError" class="field-error" role="alert" data-testid="report-problem-error">{{ sendError }}</p>
+      <p v-if="sendError" class="field-error" role="alert">{{ sendError }}</p>
       <button class="btn btn-secondary" type="button" :disabled="sending" @mousedown.prevent @click="emit('close')">
         {{ t('common.cancel') }}
       </button>
@@ -56,7 +54,6 @@
         :form="`${baseId}-form`"
         :disabled="sending || Boolean(messageError)"
         :aria-busy="sending"
-        data-testid="report-problem-send"
         @mousedown.prevent
       >
         {{ t('studentClasses.report.send') }}

@@ -19,7 +19,6 @@ import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.flyway.autoconfigure.FlywayMigrationStrategy;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Profile;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 
@@ -68,7 +67,6 @@ public class DatasourceGuard {
 
     /** Verify the actual server, including a separately configured migration connection, before applying SQL. */
     @Bean
-    @Profile("!demo & !test")
     FlywayMigrationStrategy persistentMigrations(DataSource application) {
         return flyway -> {
             requireCurrentMySql(application);

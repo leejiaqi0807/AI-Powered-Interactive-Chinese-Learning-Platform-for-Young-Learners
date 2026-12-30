@@ -1,11 +1,11 @@
 <template>
-  <div class="practice-player" data-testid="flashcards-player">
-    <p class="practice-counter" aria-live="polite" data-testid="practice-counter">
+  <div class="practice-player">
+    <p class="practice-counter" aria-live="polite">
       {{ t('practice.cardOf', { current: index + 1, total: set.items.length }) }}
     </p>
 
     <!-- A click anywhere on the card turns it; Show meaning in the footer does the same for the keyboard. -->
-    <div class="practice-card" :class="{ 'is-flipped': flipped }" data-testid="flashcard" @click="flipFromCard">
+    <div class="practice-card" :class="{ 'is-flipped': flipped }" @click="flipFromCard">
       <div class="practice-card-stage" aria-live="polite" aria-atomic="true">
         <Transition name="practice-flip" mode="out-in">
           <div :key="`${index}-${flipped}`" class="practice-card-face">
@@ -36,7 +36,6 @@
           class="btn btn-secondary btn-sm"
           type="button"
           :disabled="locked"
-          data-testid="flip-back"
           @click="flip"
         >
           <IconGlyph name="retry" :size="16" />{{ t('practice.flipBack') }}
@@ -53,7 +52,6 @@
           type="button"
           :disabled="locked"
           :aria-disabled="index === 0"
-          data-testid="previous-card"
           @click="back"
         >
           {{ t('practice.previous') }}
@@ -67,14 +65,12 @@
           class="btn-group"
           role="group"
           :aria-label="t('practice.rateCard')"
-          data-testid="rate-card"
         >
           <button
             class="btn btn-secondary"
             type="button"
             :disabled="ratingDisabled('STILL_LEARNING')"
             :aria-busy="run.busy.value && rated === 'STILL_LEARNING'"
-            data-testid="rate-learning"
             @click="rate('STILL_LEARNING')"
           >
             {{ t('practice.stillLearning') }}
@@ -84,7 +80,6 @@
             type="button"
             :disabled="ratingDisabled('GOT_IT')"
             :aria-busy="run.busy.value && rated === 'GOT_IT'"
-            data-testid="rate-known"
             @click="rate('GOT_IT')"
           >
             {{ t('practice.gotIt') }}
@@ -96,7 +91,6 @@
           class="btn btn-primary"
           type="button"
           :disabled="locked"
-          data-testid="flip"
           @click="flip"
         >
           {{ t('practice.showMeaning') }}

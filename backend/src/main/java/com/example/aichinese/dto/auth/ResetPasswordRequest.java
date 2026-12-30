@@ -6,7 +6,6 @@ import static com.example.aichinese.dto.DtoNormalization.strip;
 
 import org.hibernate.validator.constraints.CodePointLength;
 
-import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
@@ -16,7 +15,6 @@ public record ResetPasswordRequest(
         String token,
         @NotBlank(message = "Password is required")
         @CodePointLength(min = MIN_PASSWORD_CODE_POINTS, message = "Password must be at least {min} characters")
-        @Schema(minLength = MIN_PASSWORD_CODE_POINTS)
         @MaxUtf8Bytes
         String password,
         @NotBlank(message = "Confirm password is required")

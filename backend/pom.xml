@@ -15,8 +15,6 @@
 	<description>MandarinSpark desktop learning platform REST API</description>
 	<properties>
 		<java.version>27</java.version>
-		<mandarinspark.build.directory>target</mandarinspark.build.directory>
-		<awaitility.version>4.4.1</awaitility.version>
 		<commons-lang3.version>3.22.0</commons-lang3.version>
 		<flyway.version>13.15.0</flyway.version>
 		<glassfish-jaxb.version>4.0.10</glassfish-jaxb.version>
@@ -26,12 +24,7 @@
 		<jjwt.version>0.13.0</jjwt.version>
 		<logback.version>1.6.10</logback.version>
 		<maven-enforcer-plugin.version>3.8.0</maven-enforcer-plugin.version>
-		<maven-surefire-plugin.version>3.7.0</maven-surefire-plugin.version>
 		<maven.version>3.10.3</maven.version>
-		<mockito.version>5.25.0</mockito.version>
-		<springdoc.version>3.3.1</springdoc.version>
-		<xmlunit2.version>2.14.1</xmlunit2.version>
-		<mockito.agent.argLine>-javaagent:${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar</mockito.agent.argLine>
 	</properties>
 	<dependencyManagement>
 		<dependencies>
@@ -65,18 +58,6 @@
 				<artifactId>json</artifactId>
 				<version>20261213</version>
 			</dependency>
-			<!-- JSONassert and JJWT share the current org.json implementation on the test classpath. -->
-			<dependency>
-				<groupId>org.skyscreamer</groupId>
-				<artifactId>jsonassert</artifactId>
-				<version>${jsonassert.version}</version>
-				<exclusions>
-					<exclusion>
-						<groupId>com.vaadin.external.google</groupId>
-						<artifactId>android-json</artifactId>
-					</exclusion>
-				</exclusions>
-			</dependency>
 		</dependencies>
 	</dependencyManagement>
 	<dependencies>
@@ -108,17 +89,6 @@
 			<groupId>com.github.ben-manes.caffeine</groupId>
 			<artifactId>caffeine</artifactId>
 		</dependency>
-		<!--
-		  SpringDoc generates an OpenAPI 3 description of every controller in
-		  the application and exposes a Swagger UI at /swagger-ui.html, so
-		  developers can inspect every API contract without having to read
-		  backend source.
-		-->
-		<dependency>
-			<groupId>org.springdoc</groupId>
-			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
-			<version>${springdoc.version}</version>
-		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-flyway</artifactId>
@@ -136,6 +106,7 @@
 		<dependency>
 			<groupId>org.projectlombok</groupId>
 			<artifactId>lombok</artifactId>
+			<scope>provided</scope>
 			<optional>true</optional>
 		</dependency>
 		<dependency>
@@ -156,25 +127,9 @@
 			<version>${jjwt.version}</version>
 			<scope>runtime</scope>
 		</dependency>
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-webmvc-test</artifactId>
-			<scope>test</scope>
-		</dependency>
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-data-jpa-test</artifactId>
-			<scope>test</scope>
-		</dependency>
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-security-test</artifactId>
-			<scope>test</scope>
-		</dependency>
 	</dependencies>
 
 	<build>
-		<directory>${mandarinspark.build.directory}</directory>
 		<finalName>mandarinspark</finalName>
 		<plugins>
 			<plugin>
@@ -210,29 +165,6 @@
 							<version>${lombok.version}</version>
 						</path>
 					</annotationProcessorPaths>
-				</configuration>
-			</plugin>
-			<plugin>
-				<groupId>org.apache.maven.plugins</groupId>
-				<artifactId>maven-surefire-plugin</artifactId>
-				<configuration>
-					<!--
-					  Preload Mockito's agent without dynamic attachment. Quoted,
-					  because the local repository path can contain spaces (C:\Users\First Last\.m2).
-					-->
-					<argLine>"${mockito.agent.argLine}"</argLine>
-					<!--
-					  Pin properties whose canonical Spring Boot relaxed-binding env vars (APP_CORS_ALLOWED_ORIGINS,
-					  APP_SCHEDULING_ENABLED, APP_SECURITY_FORWARDED_TRUSTED_PROXIES) otherwise outrank
-					  application-test.yml / application-demo-test.yml.
-					-->
-					<systemPropertyVariables>
-						<app.ai.enable-real-provider>false</app.ai.enable-real-provider>
-						<app.cors.allowed-origins></app.cors.allowed-origins>
-						<app.email.enabled>false</app.email.enabled>
-						<app.scheduling.enabled>false</app.scheduling.enabled>
-						<app.security.forwarded.trusted-proxies></app.security.forwarded.trusted-proxies>
-					</systemPropertyVariables>
 				</configuration>
 			</plugin>
 			<plugin>

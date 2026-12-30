@@ -1,5 +1,5 @@
 <template>
-  <FocusFooter class="learn-checkbar" :tone="tone" data-testid="check-bar">
+  <FocusFooter class="learn-checkbar" :tone="tone">
     <template #start>
       <div v-if="check" :id="feedbackId" class="learn-checkbar-feedback" role="status" aria-live="polite">
         <span class="learn-checkbar-icon" aria-hidden="true">
@@ -13,7 +13,7 @@
             <span v-if="check.meaning && check.meaning !== check.correctAnswer"> · {{ check.meaning }}</span>
           </p>
           <p v-if="check.explanation" class="learn-checkbar-explanation"><CjkText :text="check.explanation" /></p>
-          <p v-if="note" class="learn-checkbar-explanation" data-testid="answer-note">{{ note }}</p>
+          <p v-if="note" class="learn-checkbar-explanation">{{ note }}</p>
         </div>
       </div>
       <button
@@ -22,7 +22,6 @@
         class="btn btn-secondary btn-lg"
         type="button"
         :disabled="checking"
-        data-testid="skip"
         @click="emit('skip')"
       >
         {{ skipLabel || t('common.skip') }}
@@ -41,7 +40,6 @@
         type="button"
         :disabled="!canCheck || checking"
         :aria-busy="checking"
-        data-testid="check"
         @click="emit('check')"
       >
         {{ t('common.checkAnswer') }}
@@ -54,7 +52,6 @@
         :disabled="checking"
         :aria-busy="checking"
         :aria-describedby="feedbackId"
-        data-testid="continue"
         @click="emit('continue')"
       >
         {{ continueLabel || t('learn.continue') }}

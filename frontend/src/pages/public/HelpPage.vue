@@ -21,7 +21,7 @@
             />
           </span>
           <!-- Always on the page, so every new count is announced while the visitor types. -->
-          <p class="sr-only" role="status" data-testid="help-search-status">{{ searchSummary }}</p>
+          <p class="sr-only" role="status">{{ searchSummary }}</p>
         </form>
 
         <!-- While searching, the results take the place of the topics. -->
@@ -45,7 +45,7 @@
       </aside>
 
       <div class="help-main">
-        <div v-if="query" class="help-search-summary" data-testid="help-search-results">
+        <div v-if="query" class="help-search-summary">
           <p>{{ searchSummary }}</p>
           <button class="btn btn-secondary btn-sm" type="button" @click="clearSearch">
             {{ t('common.clearSearch') }}
@@ -94,7 +94,7 @@
           </p>
           <!-- The toast announces the send; the card keeps the confirmation where the form was. -->
           <template v-if="receipt">
-            <div class="help-sent" data-testid="help-sent">
+            <div class="help-sent">
               <span class="seal help-sent-seal" aria-hidden="true"><IconGlyph name="check" :size="20" /></span>
               <div class="row-list-copy">
                 <h3 class="card-title">{{ t('help.sentTitle') }}</h3>
@@ -108,7 +108,6 @@
                 ref="sendAnotherButton"
                 class="btn btn-secondary"
                 type="button"
-                data-testid="help-send-another"
                 @click="sendAnother"
               >
                 {{ t('help.sendAnother') }}
@@ -188,7 +187,6 @@
                 :disabled="sending || hasErrors"
                 :aria-busy="sending"
                 :aria-describedby="sendButtonDescribedBy"
-                data-testid="help-send"
                 @mousedown.prevent
               >
                 {{ sendLabel }}

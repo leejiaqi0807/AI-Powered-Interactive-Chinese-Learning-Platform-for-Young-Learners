@@ -5,7 +5,6 @@
     :title="existing ? t('adminLearning.editActivity') : t('adminLearning.newActivity')"
     :subtitle="subtitle"
     :busy="inspecting || saving"
-    test-id="set-editor"
     @close="requestClose"
   >
     <form
@@ -29,7 +28,6 @@
           :value="type"
           class="select"
           :disabled="saving"
-          data-testid="editor-type"
           data-autofocus
           @change="changeType"
         >
@@ -54,7 +52,6 @@
           :aria-invalid="Boolean(titleError)"
           :aria-describedby="titleError ? `${formId}-title-error` : undefined"
           :placeholder="t('adminLearning.titlePlaceholder')"
-          data-testid="editor-title"
           :data-autofocus="existing ? '' : undefined"
         />
         <p v-if="titleError" :id="`${formId}-title-error`" class="field-error" role="alert">{{ titleError }}</p>
@@ -93,7 +90,6 @@
           :key="`item-${index}`"
           :class="usesWords ? 'admin-learning-words' : 'admin-learning-item'"
           data-row-item
-          data-testid="editor-item"
         >
           <template v-if="usesWords">
             <div class="admin-learning-word-row" :class="{ 'is-sentence': type === 'DRAG_DROP' }">
@@ -251,7 +247,6 @@
         :disabled="tracing.blocked || conflict"
         :aria-disabled="saving || undefined"
         :aria-busy="saving"
-        data-testid="editor-save"
       >
         {{ existing ? t('adminLearning.saveChanges') : t('adminLearning.saveDraft') }}
       </button>

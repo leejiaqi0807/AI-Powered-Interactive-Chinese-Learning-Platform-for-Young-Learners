@@ -9,7 +9,6 @@
       :label="t('plan.setup.levelTitle')"
       variant="rows"
       :columns="2"
-      test-id="self-level-choices"
       @toggle="choice = $event"
     />
     <p v-if="choice === 'NOT_SURE'" class="callout is-compact" role="status">

@@ -5,7 +5,6 @@
       class="ai-notice-link"
       type="button"
       aria-haspopup="dialog"
-      data-testid="ai-responsible-link"
       @click="guidanceOpen = true"
     >
       {{ t('aiSafety.responsibleAi') }}<IconGlyph name="chevronRight" :size="14" />

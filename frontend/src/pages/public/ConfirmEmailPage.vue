@@ -16,7 +16,7 @@
 
     <template v-else-if="state === 'done'">
       <h1 id="confirm-email-title">{{ t(signup ? 'recovery.signupConfirmedTitle' : 'recovery.confirmedTitle') }}</h1>
-      <p role="status" data-testid="confirm-email-done">{{ t(confirmationKey, { email: newEmail }) }}</p>
+      <p role="status">{{ t(confirmationKey, { email: newEmail }) }}</p>
       <div v-if="homePath" class="btn-group">
         <RouterLink class="btn btn-primary btn-lg" :to="homePath">
           {{ homeCtaLabel }}
@@ -28,7 +28,6 @@
           class="btn btn-secondary btn-lg"
           :disabled="signingOut"
           :aria-busy="signingOut"
-          data-testid="confirm-email-switch-account"
           @click="signOutTo(signup ? '/auth' : EMAIL_CHANGED_AUTH_ROUTE)"
         >
           {{ t('recovery.signOutToSignIn') }}
@@ -40,7 +39,6 @@
         class="btn btn-primary btn-lg"
         :disabled="signingOut"
         :aria-busy="signingOut"
-        data-testid="confirm-email-sign-in"
         @click="signOutTo(EMAIL_CHANGED_AUTH_ROUTE)"
       >
         {{ t('recovery.signOutToSignIn') }}
@@ -54,7 +52,7 @@
 
     <template v-else>
       <h1 id="confirm-email-title">{{ failureTitle }}</h1>
-      <p role="alert" data-testid="confirm-email-error">{{ errorMessage }}</p>
+      <p role="alert">{{ errorMessage }}</p>
       <p v-if="state === 'failed' && !outcomeUnknown && !newLink">{{ failedHint }}</p>
       <template v-if="state === 'failed' || outcomeUnknown">
         <template v-if="signup && studentHomePath">
@@ -63,7 +61,6 @@
             class="callout"
             :class="{ 'is-success': newLink.deliveryAvailable }"
             role="status"
-            data-testid="confirm-email-sent"
           >
             <IconGlyph name="mail" :size="18" />
             <span>{{
@@ -72,7 +69,7 @@
               })
             }}</span>
           </div>
-          <div v-else-if="sendError" class="callout is-danger" role="alert" data-testid="confirm-email-send-error">
+          <div v-else-if="sendError" class="callout is-danger" role="alert">
             <IconGlyph name="alert" :size="18" />
             <span>{{ sendError }}</span>
           </div>
@@ -86,7 +83,6 @@
               type="button"
               :disabled="sending"
               :aria-busy="sending"
-              data-testid="confirm-email-send"
               @click="sendNewLink"
             >
               {{ t('studentHome.sendLink') }}
@@ -105,7 +101,6 @@
           class="btn btn-primary btn-lg"
           :disabled="signingOut"
           :aria-busy="signingOut"
-          data-testid="confirm-email-switch-account"
           @click="signOutTo('/auth')"
         >
           {{ t('recovery.signOutToSignIn') }}
@@ -118,7 +113,6 @@
         :class="outcomeUnknown ? 'btn btn-secondary' : 'btn btn-primary btn-lg'"
         type="button"
         :disabled="signingOut"
-        data-testid="confirm-email-retry"
         @click="confirmLink"
       >
         {{ t('common.retry') }}

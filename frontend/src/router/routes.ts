@@ -33,7 +33,6 @@ declare module 'vue-router' {
   }
 }
 
-/** The app's route table; the page tests mount their pages on it too (src/test/routes.ts). */
 export const routes: readonly RouteRecordRaw[] = [
   {
     path: '/',

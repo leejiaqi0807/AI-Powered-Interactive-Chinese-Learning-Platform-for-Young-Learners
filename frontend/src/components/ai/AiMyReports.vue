@@ -1,5 +1,5 @@
 <template>
-  <section class="panel ai-reports" :aria-labelledby="`${baseId}-title`" data-testid="ai-my-reports">
+  <section class="panel ai-reports" :aria-labelledby="`${baseId}-title`">
     <header class="ai-reports-head">
       <h2 :id="`${baseId}-title`" class="card-title">{{ t('aiHelper.myReports') }}</h2>
       <RouterLink v-if="reportId" to="/student/ai/ask" class="btn btn-link btn-sm">{{

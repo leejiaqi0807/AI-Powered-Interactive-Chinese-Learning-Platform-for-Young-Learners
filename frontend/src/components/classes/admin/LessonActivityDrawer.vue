@@ -4,14 +4,13 @@
     size="lg"
     :title="t('lessonEditor.activities.heading', { number, type: typeName })"
     :busy="busy"
-    test-id="activity-drawer"
     @close="requestClose"
   >
     <form :id="formId" class="form-grid" @submit.prevent="save">
       <!-- The slot decides the type, so it shows as text, not as a choice. -->
       <div class="field" role="group" :aria-labelledby="`${formId}-type`">
         <span :id="`${formId}-type`" class="field-label">{{ t('lessonEditor.activities.type') }}</span>
-        <span class="lesson-activity-kind" data-testid="activity-type">
+        <span class="lesson-activity-kind">
           <IconGlyph :name="ACTIVITY_ICONS[type]" :size="16" />{{
             t('lessonEditor.activities.fixedType', { type: typeName, number, total: CLASS_ACTIVITY_TYPES.length })
           }}
@@ -29,7 +28,6 @@
           maxlength="200"
           :disabled="busy"
           data-autofocus
-          data-testid="activity-title"
         />
       </div>
 
@@ -48,7 +46,7 @@
           </button>
         </div>
         <!-- Only flashcards can be left without rows: their learners then review the lesson's key phrases. -->
-        <p v-if="type === 'FLASHCARDS' && !rows.length" class="callout" data-testid="no-cards">
+        <p v-if="type === 'FLASHCARDS' && !rows.length" class="callout">
           <IconGlyph name="info" :size="18" /><span>{{ t('lessonEditor.activities.noCards') }}</span>
         </p>
         <div v-else ref="rowsBox" class="lesson-rows-box">

@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
  * predictable 32-character placeholder signs attacker-forgeable tokens just
  * as successfully as a random key. A refresh cookie without the {@code Secure}
  * attribute would let the long-lived refresh token travel over clear text (NFRSEC07).
- * Local and demo runs keep the examples and the plain-HTTP default
+ * Local runs keep the examples and the plain-HTTP default
  * {@code JWT_REFRESH_COOKIE_SECURE=false}; an unchanged production template fails closed.</p>
  */
 @Component

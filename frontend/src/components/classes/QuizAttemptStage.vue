@@ -6,7 +6,6 @@
         <button
           type="button"
           class="btn btn-secondary btn-sm"
-          data-testid="quiz-reload"
           :disabled="busy"
           @click="emit('reload')"
         >
@@ -18,14 +17,13 @@
     <!-- Keyed with its answers, so the next question rises in instead of changing its words in place. -->
     <div :key="`q-${question.id}`" class="class-quiz-question">
       <div class="class-player-row">
-        <p class="page-eyebrow" data-testid="quiz-position">
+        <p class="page-eyebrow">
           {{ t('classPlayer.quiz.position', { number: index + 1, total: session.questions.length }) }}
         </p>
         <button
           v-if="!isTypedQuestion(question.type)"
           type="button"
           class="btn btn-link btn-sm"
-          data-testid="quiz-clear"
           :disabled="busy || (!answered && unconfirmedClear === null)"
           @click="choose(question.id, null)"
         >
@@ -93,7 +91,6 @@
         :aria-checked="chosen[question.id] === option.id"
         :aria-disabled="savingOption || undefined"
         :tabindex="optionIndex === tabStop ? 0 : -1"
-        :data-testid="`quiz-option-${option.id}`"
         :disabled="locked"
         @click="choose(question.id, option.id)"
       >
@@ -118,7 +115,7 @@
       </template>
       <!-- A submit that failed says so here, beside the button that tries again. -->
       <template v-if="submitError && !submitConflict" #default>
-        <span class="focus-footer-error" role="alert" data-testid="quiz-submit-error">{{ submitError }}</span>
+        <span class="focus-footer-error" role="alert">{{ submitError }}</span>
       </template>
       <template v-else-if="settings && question.hasHint && (offer.offered.value || hints[question.id])" #middle>
         <HintPanel
@@ -146,7 +143,6 @@
           type="button"
           class="btn btn-primary btn-lg"
           :disabled="!canGoOn"
-          data-testid="quiz-next"
           @click="goTo(index + 1)"
         >
           {{ t('classPlayer.quiz.next') }}
@@ -158,7 +154,6 @@
           class="btn btn-primary btn-lg"
           :disabled="remaining > 0 || busy"
           :aria-busy="submitting"
-          data-testid="quiz-submit"
           @click="submit"
         >
           {{ t('classPlayer.quiz.submit') }}

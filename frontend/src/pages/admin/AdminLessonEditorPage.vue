@@ -25,7 +25,6 @@
             class="btn btn-secondary"
             :disabled="writePending"
             :aria-busy="pendingAction === 'restoreLesson'"
-            data-testid="restore-lesson"
             @click="restoreLesson"
           >
             <IconGlyph name="archive" :size="16" />{{ t('adminClasses.page.restore') }}
@@ -36,7 +35,6 @@
             type="button"
             class="btn btn-ghost"
             :disabled="writePending"
-            data-testid="archive-lesson"
             @click="dialog = 'archive'"
           >
             <IconGlyph name="archive" :size="16" />{{ t('adminClasses.page.archive') }}
@@ -49,7 +47,6 @@
         ref="statusRef"
         class="panel lesson-status"
         tabindex="-1"
-        data-testid="lesson-status"
         :aria-label="t('lessonEditor.status.label')"
       >
         <span class="lesson-status-line">
@@ -61,7 +58,6 @@
           v-if="justPublished && editor.status === 'PUBLISHED'"
           class="btn btn-secondary btn-sm"
           :to="classRoute"
-          data-testid="open-class"
         >
           {{ t('classes.openClass') }}<IconGlyph name="chevronRight" :size="16" />
         </RouterLink>
@@ -84,7 +80,6 @@
             class="btn btn-secondary btn-sm"
             :disabled="writePending"
             :aria-busy="pendingAction === 'review'"
-            data-testid="review-saved"
             @click="reviewSaved"
           >
             {{ t('lessonEditor.reviewSaved') }}
@@ -94,7 +89,6 @@
             type="button"
             class="btn btn-secondary btn-sm"
             :disabled="writePending"
-            data-testid="retry-save"
             @click="failure?.retry?.()"
           >
             {{ t('common.retry') }}
@@ -153,7 +147,7 @@
       <section class="panel lesson-footer" :aria-label="t('lessonEditor.footer.label')">
         <template v-if="editor.editable">
           <div class="lesson-footer-note">
-            <span v-if="publishBlocker" id="lesson-publish-hint" class="lesson-footer-hint" data-testid="publish-hint">
+            <span v-if="publishBlocker" id="lesson-publish-hint" class="lesson-footer-hint">
               <IconGlyph name="edit" :size="16" />{{ publishBlocker }}
             </span>
             <!-- Saved edits of a published lesson can be dropped: learners keep the published version anyway. -->
@@ -162,7 +156,6 @@
               type="button"
               class="btn btn-ghost btn-sm"
               :disabled="writePending"
-              data-testid="discard-changes"
               @click="dialog = 'discard'"
             >
               {{ t('lessonEditor.discard.action') }}
@@ -175,7 +168,6 @@
               class="btn btn-secondary"
               :disabled="writePending || !dirty || !draft.title"
               :aria-busy="pendingAction === 'save'"
-              data-testid="save-draft"
               @click="saveContent()"
             >
               {{ t('lessonEditor.footer.saveDraft') }}
@@ -186,7 +178,6 @@
               class="btn btn-primary"
               :disabled="writePending || Boolean(publishBlocker)"
               :aria-describedby="publishBlocker ? 'lesson-publish-hint' : undefined"
-              data-testid="open-publish"
               @click="dialog = 'publish'"
             >
               <IconGlyph name="send" :size="16" />{{ t('lessonEditor.publish.action') }}
@@ -195,7 +186,7 @@
         </template>
         <template v-else>
           <div class="lesson-footer-note">
-            <span class="lesson-footer-hint" data-testid="read-only-reason"
+            <span class="lesson-footer-hint"
               ><IconGlyph name="lock" :size="16" />{{ readOnlyReason }}</span
             >
           </div>
@@ -231,7 +222,6 @@
       :open="dialog === 'publish'"
       :title="t('adminClasses.publish.title', { title: livePreview?.title ?? '' })"
       :busy="saving"
-      test-id="publish-dialog"
       @close="dialog = null"
     >
       <ul class="row-list authoring-checklist">
@@ -251,7 +241,6 @@
           class="btn btn-primary"
           :disabled="saving"
           :aria-busy="pendingAction === 'publish'"
-          data-testid="publish-confirm"
           @click="confirmAction"
         >
           {{ t('lessonEditor.publish.action') }}

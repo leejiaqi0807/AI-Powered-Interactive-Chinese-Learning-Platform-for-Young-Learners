@@ -18,7 +18,7 @@
       </PageHeaderBlock>
 
       <DataNotice :error="resource.error.value" @retry="resource.reload" />
-      <section class="panel quiz-attempt-summary" data-testid="quiz-result">
+      <section class="panel quiz-attempt-summary">
         <!-- "See best result" opens the best attempt, which says so; another attempt shows its plain score. -->
         <dl class="quiz-attempt-figures">
           <div>

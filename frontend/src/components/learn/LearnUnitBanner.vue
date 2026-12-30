@@ -21,7 +21,6 @@
       class="btn btn-secondary btn-sm"
       type="button"
       :aria-label="t('learn.guidebookTitle', { number: unit.number })"
-      :data-testid="`guidebook-${unit.number}`"
       @click="emit('guidebook', unit)"
     >
       {{ t('learn.guidebook') }}

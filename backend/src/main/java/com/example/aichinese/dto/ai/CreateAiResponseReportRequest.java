@@ -8,7 +8,6 @@ import com.example.aichinese.entity.enums.AiFeatureKey;
 import com.example.aichinese.entity.enums.AiResponseReportReason;
 import com.example.aichinese.util.EnumLookups;
 
-import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
@@ -28,15 +27,10 @@ public record CreateAiResponseReportRequest(
         @Positive(message = "Learning plan id must be positive.")
         Long learningPlanId,
 
-        @Schema(allowableValues = {
-                "CHAT_TUTOR", "XIAOMEI_CONVERSATION", "QUIZ_GENERATOR", "STORY_GENERATOR",
-                "PRACTICE_CHECK", "LEARNING_PLAN", "HINT"
-        })
         @NotBlank(message = "AI feature key is required.")
         @Size(max = 100, message = "AI feature key must be 100 characters or fewer.")
         String featureKey,
 
-        @Schema(implementation = AiResponseReportReason.class)
         @NotBlank(message = "Report reason category is required.")
         @Size(max = 40, message = "Report reason category must be 40 characters or fewer.")
         String reasonCategory,

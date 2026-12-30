@@ -20,7 +20,6 @@
                 maxlength="150"
                 autocomplete="off"
                 :placeholder="t('adminSupport.searchPlaceholder')"
-                data-testid="admin-support-search"
               />
             </div>
           </form>
@@ -31,7 +30,6 @@
             :disabled="queue.pending.value"
             :aria-label="t('adminSupport.refresh')"
             :title="t('adminSupport.refresh')"
-            data-testid="admin-support-refresh"
             @click="refresh"
           >
             <IconGlyph name="retry" :size="16" />
@@ -59,7 +57,6 @@
                 class="select-card"
                 type="button"
                 :aria-current="request.id === selectedId ? 'true' : undefined"
-                data-testid="admin-support-item"
                 @click="selectRequest(request.id)"
               >
                 <span class="admin-meta">{{ requestLead(request) }}</span>
@@ -124,7 +121,6 @@
           v-else
           class="panel admin-detail"
           aria-labelledby="admin-support-title"
-          data-testid="admin-support-detail"
         >
           <header class="admin-detail-head">
             <div class="admin-detail-heading">
@@ -204,7 +200,6 @@
                     type="button"
                     :disabled="actionBusy"
                     :aria-busy="pendingAction === 'publish'"
-                    :data-testid="`admin-support-publish-${message.id}`"
                     @click="changeRequest(current.request.id, { action: 'publish', messageId: message.id })"
                   >
                     {{ t('adminSupport.publishReply') }}
@@ -259,7 +254,6 @@
                 maxlength="4000"
                 :disabled="changingRequest || choosingRecipient"
                 :placeholder="current.request.status === 'ANSWERED' ? t('adminSupport.replyPlaceholder') : undefined"
-                data-testid="admin-support-reply"
               />
             </div>
             <div class="form-actions">
@@ -268,7 +262,6 @@
                 type="button"
                 :disabled="actionBusy"
                 :aria-busy="pendingAction === 'solve'"
-                data-testid="admin-support-solve"
                 @click="changeRequest(current.request.id, { action: 'solve' })"
               >
                 {{ t(cleanReply ? 'adminSupport.solveWithoutSending' : 'adminSupport.markSolved') }}
@@ -279,7 +272,6 @@
                 :disabled="actionBusy || replyPaused || !cleanReply"
                 :aria-describedby="replyPaused ? 'support-email-paused' : undefined"
                 :aria-busy="pendingAction === 'reply'"
-                data-testid="admin-support-send"
               >
                 {{ t('adminSupport.sendReply') }}
               </button>
@@ -292,7 +284,6 @@
               type="button"
               :disabled="actionBusy"
               :aria-busy="pendingAction === 'reopen'"
-              data-testid="admin-support-reopen"
               @click="changeRequest(current.request.id, { action: 'reopen' })"
             >
               {{ t('adminSupport.reopen') }}
@@ -423,7 +414,6 @@ const filterOptions = computed(() =>
     value,
     label: t(QUEUE_STATUS_KEYS[value]),
     count: counts.value?.[value],
-    testId: `admin-support-tab-${value.toLowerCase()}`,
   })),
 )
 

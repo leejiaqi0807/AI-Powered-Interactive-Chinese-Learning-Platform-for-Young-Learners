@@ -8,8 +8,6 @@ import java.util.List;
 import com.example.aichinese.entity.enums.AiRequestStatus;
 import com.example.aichinese.entity.enums.QuizQuestionType;
 
-import io.swagger.v3.oas.annotations.media.Schema;
-
 public record AiQuizGeneratorResponse(
         String title,
         List<Question> questions,
@@ -24,7 +22,6 @@ public record AiQuizGeneratorResponse(
                 + ", message=" + redactLength(message) + "]";
     }
 
-    @Schema(name = "AiGeneratedQuizQuestion")
     public record Question(
             String questionText,
             QuizQuestionType questionType,

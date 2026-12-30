@@ -1,5 +1,5 @@
 <template>
-  <section ref="rootEl" class="ai-talk-summary" :aria-labelledby="`${baseId}-title`" data-testid="ai-talk-summary">
+  <section ref="rootEl" class="ai-talk-summary" :aria-labelledby="`${baseId}-title`">
     <header class="ai-summary-head">
       <div class="ai-summary-heading">
         <p class="page-eyebrow">{{ t('aiHelper.summaryEyebrow', { scenario: scenarioLabel, minutes }) }}</p>
@@ -95,7 +95,6 @@
           v-if="memory && (memory.length || forgotOne || error)"
           class="ai-summary-section"
           :aria-labelledby="`${baseId}-memory`"
-          data-testid="ai-summary-memory"
         >
           <h3 :id="`${baseId}-memory`" class="card-title">{{ t('aiHelper.memoryTitle') }}</h3>
           <AiMemoryNotes :memory="memory" :error="memoryError" @forget="forget" />
@@ -126,7 +125,6 @@
           v-else
           class="btn btn-ghost btn-sm"
           type="button"
-          data-testid="ai-summary-report"
           @click="emit('report')"
         >
           <IconGlyph name="flag" :size="16" />

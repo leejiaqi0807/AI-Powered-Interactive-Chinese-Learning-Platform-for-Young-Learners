@@ -53,7 +53,6 @@
       role="group"
       :aria-labelledby="`${baseId}-title`"
       tabindex="-1"
-      :data-testid="generation && !making && isQuiz ? 'ai-quiz-result' : undefined"
     >
       <header v-if="making || generation" class="ai-panel-head">
         <div class="ai-panel-source">

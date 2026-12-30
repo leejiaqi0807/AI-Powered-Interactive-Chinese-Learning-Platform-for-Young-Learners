@@ -19,8 +19,6 @@ import com.example.aichinese.entity.enums.LevelCheckLevel;
 import com.example.aichinese.entity.enums.LevelCheckSkill;
 import com.example.aichinese.entity.enums.PublishStatus;
 
-import io.swagger.v3.oas.annotations.media.Schema;
-
 /**
  * Level check questions for admins: the list row, the edit form's request and its detail (with answer statistics).
  */
@@ -29,7 +27,6 @@ public final class LevelCheckQuestionDto {
     private LevelCheckQuestionDto() {
     }
 
-    @Schema(name = "LevelCheckQuestionRow")
     public record Row(
             Long id,
             String prompt,

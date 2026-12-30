@@ -28,7 +28,6 @@
           :class="itemClass(word.id)"
           :aria-pressed="selectedWord === word.id"
           :disabled="done || busy"
-          :data-testid="`match-word-${word.id}`"
           @click="pickWord(word.id)"
         >
           <span class="class-matching-copy">
@@ -119,7 +118,6 @@
           ref="checkAgainButton"
           type="button"
           class="btn btn-primary btn-lg"
-          data-testid="matching-check-again"
           @click="check"
         >
           {{ t('classPlayer.matching.checkAgain') }}

@@ -3,7 +3,6 @@ package com.example.aichinese.controller;
 import java.util.List;
 import java.util.UUID;
 
-import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -42,10 +41,6 @@ import com.example.aichinese.service.ai.AiResponseReportService;
 import com.example.aichinese.service.ai.AiService;
 import com.example.aichinese.service.ai.XiaomeiService;
 
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.media.Content;
-import io.swagger.v3.oas.annotations.media.ExampleObject;
-import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 
 import lombok.RequiredArgsConstructor;
@@ -72,34 +67,6 @@ public class AiController {
         return ApiResponse.success("AI Helper status retrieved successfully.", helperStatus.forStudent(currentUser.getUserId()));
     }
 
-    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
-            description = """
-                    UTF-8 server-sent events. Each `delta` carries the next piece of answer text, including any spaces.
-                    A `complete` event carries the full [AiChatResponse](#/components/schemas/AiChatResponse) as JSON.
-                    An `error` event carries a plain-text failure message. A timeout or disconnect can end the stream
-                    before a terminal event arrives.
-                    """,
-            content = @Content(mediaType = MediaType.TEXT_EVENT_STREAM_VALUE,
-                    schema = @Schema(implementation = String.class),
-                    examples = {
-                            @ExampleObject(name = "Completed", value = """
-                                    event:delta
-                                    data: 你好
-
-                                    event:complete
-                                    data: {"sessionId":7,"chatMessageId":9,"aiResponse":"你好","status":"SUCCESS"}
-
-                                    """),
-                            @ExampleObject(name = "Failed", value = """
-                                    event:error
-                                    data: AI chat stream failed. Please try again.
-
-                                    """)
-                    }))
-    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "default",
-            description = "HTTP errors returned before streaming use the API's JSON error envelope.",
-            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-                    schema = @Schema(ref = "#/components/schemas/ApiResponseVoid")))
     @PostMapping(value = "/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter chatStream(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
@@ -143,14 +110,10 @@ public class AiController {
         return ApiResponse.success("AI story draft request processed.", aiService.storyGenerator(currentUser, request));
     }
 
-    @Operation(description = """
-            Send `type`, `targetText` and a `file`. Use RECORDING for audio (WebM, WAV or MP3) or HANDWRITING for
-            a photo (PNG or JPEG). The file is not kept. To retry the same check, reuse the original `operationId`.
-            """)
     @PostMapping(value = "/practice-checks", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ApiResponse<PracticeCheckResponses.Result> createPracticeCheck(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
-            @ParameterObject @Valid @ModelAttribute CreatePracticeCheckRequest request,
+            @Valid @ModelAttribute CreatePracticeCheckRequest request,
             @RequestParam(value = "file", required = false) MultipartFile file,
             @RequestParam(value = "operationId", required = false) UUID operationId) {
         return ApiResponse.success("Practice check processed.", practiceCheckService.check(currentUser, request, file, operationId));

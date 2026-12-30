@@ -7,7 +7,6 @@
         ref="inviteButton"
         class="btn btn-secondary"
         type="button"
-        data-testid="admin-users-invite"
         :disabled="mailPaused"
         :aria-describedby="mailPaused ? 'invites-paused' : undefined"
         @click="openInvite"
@@ -34,18 +33,17 @@
             ref="searchField"
             v-model="searchTerm"
             :placeholder="t('adminUsers.searchPlaceholder')"
-            data-testid="admin-users-search"
           />
           <div class="field">
             <label class="field-label" for="admin-users-role">{{ t('adminUsers.roleLabel') }}</label>
-            <select id="admin-users-role" v-model="role" class="select" data-testid="admin-users-role">
+            <select id="admin-users-role" v-model="role" class="select">
               <option value="">{{ t('adminUsers.roleAll') }}</option>
               <option v-for="option in USER_ROLES" :key="option" :value="option">{{ t(`roles.${option}`) }}</option>
             </select>
           </div>
           <div class="field">
             <label class="field-label" for="admin-users-account">{{ t('adminUsers.accountLabel') }}</label>
-            <select id="admin-users-account" v-model="account" class="select" data-testid="admin-users-account">
+            <select id="admin-users-account" v-model="account" class="select">
               <option value="">{{ t('adminUsers.accountAll') }}</option>
               <option value="ACTIVE">{{ t('adminUsers.accountActive') }}</option>
               <option value="DEACTIVATED">{{ t('adminUsers.accountDeactivated') }}</option>
@@ -98,7 +96,6 @@
                   v-for="user in items"
                   :key="user.id"
                   :class="{ 'is-selected': user.id === selectedId }"
-                  data-testid="admin-users-row"
                   @click="onUserRowClick(user.id)"
                 >
                   <td>
@@ -153,7 +150,7 @@
           :message="searchOnly ? t('adminUsers.emptyHintSearch') : t('adminUsers.emptyHint')"
         >
           <template v-if="hasFilters" #actions>
-            <button class="btn btn-secondary" type="button" data-testid="admin-users-clear" @click="clearFilters">
+            <button class="btn btn-secondary" type="button" @click="clearFilters">
               {{ searchOnly ? t('common.clearSearch') : t('common.clearFilters') }}
             </button>
           </template>
@@ -277,7 +274,6 @@ const tabs = computed<RouteTab[]>(() => [
     to: { name: 'admin-users' },
     icon: 'users',
     count: accounts.data.value,
-    testId: 'admin-users-tab-all',
   },
 ])
 

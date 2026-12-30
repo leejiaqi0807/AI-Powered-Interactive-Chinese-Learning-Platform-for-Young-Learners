@@ -17,8 +17,6 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 
-import io.swagger.v3.oas.annotations.media.Schema;
-
 /** Request bodies of the class endpoints (admin class authoring, the learner's class activities). */
 public final class ClassRequests {
 
@@ -84,7 +82,6 @@ public final class ClassRequests {
         }
     }
 
-    @Schema(name = "ClassKeyPhraseInput")
     public record KeyPhrase(
             @NotBlank(message = "Chinese is required for every key phrase.")
             @Size(max = 100, message = "Chinese must be 100 characters or fewer.")
@@ -123,7 +120,6 @@ public final class ClassRequests {
         }
     }
 
-    @Schema(name = "ClassTraceCharacterInput")
     public record TraceCharacter(
             @NotBlank(message = "Enter the character to trace.")
             @Size(max = 4, message = "Enter one character per row.")
@@ -143,7 +139,6 @@ public final class ClassRequests {
         }
     }
 
-    @Schema(name = "ClassMatchPairInput")
     public record MatchPair(
             @NotBlank(message = "Chinese is required for every pair.")
             @Size(max = 100, message = "Chinese must be 100 characters or fewer.")
@@ -195,7 +190,6 @@ public final class ClassRequests {
      * An activity of a lesson. Send {@code cards} for flashcards (an empty list selects the lesson's key phrases),
      * {@code characters} for tracing and {@code pairs} for matching.
      */
-    @Schema(name = "ClassActivityInput")
     public record Activity(
             @NotBlank(message = "Activity type is required.")
             @Size(max = 20, message = "Activity type must be 20 characters or fewer.")
@@ -211,7 +205,6 @@ public final class ClassRequests {
             @Size(max = 12, message = "A matching activity can have at most 12 pairs.")
             List<@NotNull(message = "Pair must not be null.") @Valid MatchPair> pairs,
 
-            @Schema(description = "Required for FLASHCARDS. An empty array selects the lesson's key phrases.")
             @Size(max = 20, message = "A flashcards activity can have at most 20 cards.")
             List<@NotNull(message = "Card must not be null.") @Valid Card> cards) {
 

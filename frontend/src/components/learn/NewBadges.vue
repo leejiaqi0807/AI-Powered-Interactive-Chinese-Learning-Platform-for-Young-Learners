@@ -1,5 +1,5 @@
 <template>
-  <ul v-if="badges.length" class="new-badges" data-testid="new-badges">
+  <ul v-if="badges.length" class="new-badges">
     <li v-for="badge in badges" :key="badge">
       <IconGlyph :name="BADGES[badge].icon" :size="16" />
       {{ t('badges.newBadge', { badge: t(BADGES[badge].nameKey) }) }}

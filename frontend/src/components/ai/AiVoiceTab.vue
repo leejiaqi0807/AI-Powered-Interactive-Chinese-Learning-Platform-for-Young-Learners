@@ -87,7 +87,6 @@
               :class="recorder.isBusy.value ? 'btn btn-danger-soft' : 'btn btn-secondary'"
               type="button"
               :disabled="!recorder.isBusy.value && (!typeAvailable || Boolean(blocked) || checking)"
-              :data-testid="recorder.isBusy.value ? 'ai-record-stop' : 'ai-record'"
               @click="recorder.isBusy.value ? recorder.stop() : mic.request()"
             >
               <IconGlyph :name="recorder.isBusy.value ? 'stop' : 'mic'" :size="16" />
@@ -99,7 +98,7 @@
                     : t('aiHelper.startRecording')
               }}
             </button>
-            <p class="field-hint" role="status" data-testid="ai-recorder-status">
+            <p class="field-hint" role="status">
               <!-- The clock is for the eye: a screen reader is not told every second. -->
               <template v-if="recorder.isRecording.value">
                 {{ t('aiHelper.recordingNow') }}
@@ -195,7 +194,7 @@
           <IconGlyph name="alert" :size="16" />
           <span>{{ error }}</span>
         </p>
-        <p v-if="lessonDropped" class="callout is-compact" role="status" data-testid="ai-lesson-dropped">
+        <p v-if="lessonDropped" class="callout is-compact" role="status">
           <IconGlyph name="info" :size="16" />
           <span>{{ t('aiHelper.lessonDropped') }}</span>
         </p>

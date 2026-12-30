@@ -58,7 +58,6 @@ const tabs = computed<RouteTab[]>(() => [
       label: t(`practiceType.${type}`),
       to: { name: 'student-practice', params: { type: slug } },
       icon,
-      testId: `type-${slug}`,
     }
   }),
   {

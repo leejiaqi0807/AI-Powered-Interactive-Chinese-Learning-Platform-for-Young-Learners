@@ -8,8 +8,6 @@ import java.util.List;
 
 import com.example.aichinese.entity.enums.SupportDeliveryStatus;
 
-import io.swagger.v3.oas.annotations.media.Schema;
-
 /** A support request with its whole thread, oldest message first. */
 public record SupportRequestDetailResponse(
         SupportRequestSummaryResponse request,
@@ -19,7 +17,6 @@ public record SupportRequestDetailResponse(
         boolean readsInbox,
         List<Message> messages) {
 
-    @Schema(name = "AdminSupportMessage")
     public record Message(
             Long id,
             boolean fromSupport,

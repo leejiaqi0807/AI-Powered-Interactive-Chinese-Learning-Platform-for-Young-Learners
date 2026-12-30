@@ -23,9 +23,6 @@ public interface StudentProfileRepository extends JpaRepository<StudentProfile, 
 
     Optional<CurrentUserResponse.StudentProfileSummary> findSummaryByUser(User user);
 
-    /** A demo persona's profile (addresses are stored in lower case). */
-    Optional<StudentProfile> findByUserEmail(String email);
-
     /** A bounded page of recently active learners. Calculate each remaining goal only after locking the page. */
     @Query("""
             select s.user.id from StudentProfile s

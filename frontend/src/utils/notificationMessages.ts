@@ -12,7 +12,7 @@ import { collapseWhitespace, messageKey } from './serverMessages'
 
 type MessageLocalizer = (message: string, locale: AppLanguage) => string
 
-/** A placeholder of a template row: `{title}`. Exported for the catalogue tests. */
+/** A placeholder of a template row: `{title}`. */
 export const PLACEHOLDER = /\{[A-Za-z][A-Za-z0-9]*\}/g
 
 /** Fixed text of a template as a pattern: any run of spaces matches any other (case is ignored by the `i` flag). */

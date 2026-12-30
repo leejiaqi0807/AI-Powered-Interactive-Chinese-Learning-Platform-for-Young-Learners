@@ -72,7 +72,7 @@
       </div>
 
       <div class="ai-talk-middle">
-        <div v-if="listening" class="ai-talk-script" data-testid="ai-talk-listening">
+        <div v-if="listening" class="ai-talk-script">
           <p class="ai-talk-line hanzi is-faded" lang="zh-CN">{{ currentEntry.chinese }}</p>
           <p class="page-eyebrow">{{ t('aiHelper.youTimer', { time: formatClock(listenSeconds) }) }}</p>
           <p class="ai-talk-heard hanzi" :lang="speech.heard.value ? 'zh-CN' : undefined">
@@ -88,7 +88,7 @@
             }}</span>
             <span lang="zh-CN">{{ lastReply.chinese }}</span>
           </p>
-          <p v-if="lastReply?.natural && !liveCall" class="ai-talk-tip" data-testid="ai-talk-tip">
+          <p v-if="lastReply?.natural && !liveCall" class="ai-talk-tip">
             <span class="page-eyebrow">{{ t('aiHelper.tip') }}</span>
             <span>
               {{ t('aiHelper.moreNatural') }} <strong lang="zh-CN">{{ lastReply.natural }}</strong>
@@ -99,7 +99,7 @@
                rises in. -->
           <div :key="currentEntry.id" class="ai-talk-now" :class="{ 'is-thinking': thinking }">
             <p v-if="thinking" class="ai-dots" aria-hidden="true"><span /><span /><span /></p>
-            <p class="ai-talk-line hanzi" lang="zh-CN" data-testid="ai-talk-line">{{ currentEntry.chinese }}</p>
+            <p class="ai-talk-line hanzi" lang="zh-CN">{{ currentEntry.chinese }}</p>
             <div
               v-if="(showPinyin && currentEntry.pinyin) || (showTranslation && currentTranslation)"
               class="ai-talk-gloss"
@@ -198,7 +198,6 @@
             :aria-label="micLabel"
             :title="micLabel"
             :aria-describedby="`${baseId}-mic-status`"
-            data-testid="ai-talk-mic"
             @click="toggleMicrophone"
           >
             <IconGlyph :name="listening ? 'stop' : 'mic'" :size="24" />
@@ -213,7 +212,7 @@
             {{ t('aiHelper.send') }}
           </button>
         </div>
-        <p v-if="typing && hasMicMode && notHeard" class="ai-talk-hint" role="status" data-testid="ai-talk-not-heard">
+        <p v-if="typing && hasMicMode && notHeard" class="ai-talk-hint" role="status">
           {{ t('aiHelper.micNoSpeech') }}
         </p>
         <button
@@ -225,7 +224,7 @@
         >
           {{ t(error ? 'aiHelper.retryMicrophone' : 'aiHelper.useMicrophone') }}
         </button>
-        <p v-else :id="`${baseId}-mic-status`" class="ai-talk-hint" role="status" data-testid="ai-talk-status">
+        <p v-else :id="`${baseId}-mic-status`" class="ai-talk-hint" role="status">
           <template v-if="listening">{{ t('aiHelper.hintListening') }}</template>
           <template v-else-if="notHeard">{{ t('aiHelper.micNoSpeech') }}</template>
           <template v-else-if="typing && !blocked">{{ t('aiHelper.hintTyping') }}</template>
@@ -236,7 +235,6 @@
           class="ai-talk-hint-action"
           type="button"
           :disabled="!canSend"
-          data-testid="ai-talk-type-instead"
           @click="chooseTyping"
         >
           {{ t('aiHelper.typeInstead') }}
@@ -280,12 +278,11 @@
             type="button"
             :disabled="!canEnd || thinking || listening"
             :aria-describedby="`${baseId}-end`"
-            data-testid="ai-talk-end"
             @click="endConversation"
           >
             {{ t('aiHelper.endConversation') }}
           </button>
-          <p :id="`${baseId}-end`" class="field-hint" data-testid="ai-talk-end-hint">{{ endHint }}</p>
+          <p :id="`${baseId}-end`" class="field-hint">{{ endHint }}</p>
           <!-- Reached at any time, also while no reply can be sent: the notes are the learner's own. -->
           <button
             ref="notesButton"
@@ -293,12 +290,11 @@
             type="button"
             :aria-expanded="notesOpen"
             :aria-controls="notesOpen ? `${baseId}-notes` : undefined"
-            data-testid="ai-talk-notes"
             @click="toggleNotes"
           >
             {{ t(notesOpen ? 'aiHelper.memoryClose' : 'aiHelper.memoryOpen') }}
           </button>
-          <div v-if="notesOpen" :id="`${baseId}-notes`" class="ai-talk-memory" data-testid="ai-talk-memory">
+          <div v-if="notesOpen" :id="`${baseId}-notes`" class="ai-talk-memory">
             <AiMemoryNotes v-if="memory" :memory="memory" :error="memoryError" @forget="forgetNote" />
             <p v-else-if="memoryError" class="field-error" role="alert">
               {{ memoryError }}

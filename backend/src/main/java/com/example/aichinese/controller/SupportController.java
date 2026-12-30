@@ -3,7 +3,6 @@ package com.example.aichinese.controller;
 import java.time.Instant;
 import java.util.UUID;
 
-import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.core.io.Resource;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -27,7 +26,6 @@ import com.example.aichinese.security.PublicAuthRequestLimiter;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.support.SupportService;
 
-import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 
 import lombok.RequiredArgsConstructor;
@@ -54,7 +52,6 @@ public class SupportController {
         return ApiResponse.success("Support request retrieved.", supportService.conversation(currentUser, number));
     }
 
-    @StoredFileResponse
     @GetMapping("/{number}/attachments/{messageId}")
     public ResponseEntity<Resource> screenshot(@AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable int number, @PathVariable long messageId) {
@@ -62,17 +59,12 @@ public class SupportController {
                 supportService.learnerScreenshot(currentUser, number, messageId));
     }
 
-    @Operation(description = """
-            Send the reply `body` and a unique `operationId` (UUID). Reuse that ID when retrying the same reply.
-            The ID, `lastMessageId` and `expectedUpdatedAt` can go in the form or query string.
-            The two optional version checks guard against new messages and changes to the ticket.
-            """)
     @PostMapping(value = "/{number}/replies", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ApiResponse<LearnerSupport.Conversation> followUp(
             @AuthenticationPrincipal SecurityUserDetails currentUser, @PathVariable int number,
             @RequestParam UUID operationId, @RequestParam(required = false) Long lastMessageId,
             @RequestParam(required = false) Instant expectedUpdatedAt,
-            @ParameterObject @Valid @ModelAttribute SupportReplyRequest reply,
+            @Valid @ModelAttribute SupportReplyRequest reply,
             @RequestParam(value = "screenshot", required = false) MultipartFile screenshot) {
         rateLimiter.checkLearnerSupportAllowed(currentUser.getUserId());
         return ApiResponse.success("Support request sent.", supportService.followUp(
@@ -87,14 +79,10 @@ public class SupportController {
                 supportService.solveMine(currentUser, number, lastMessageId, operationId, expectedUpdatedAt));
     }
 
-    @Operation(description = """
-            Send `topic`, `subject` and `message`. A PNG or JPEG `screenshot` is optional.
-            To avoid duplicate tickets on retry, include the same `operationId` (UUID) on both requests.
-            """)
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ApiResponse<SupportRequestCreatedResponse> create(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
-            @ParameterObject @Valid @ModelAttribute CreateSupportRequest request,
+            @Valid @ModelAttribute CreateSupportRequest request,
             @RequestParam(value = "screenshot", required = false) MultipartFile screenshot) {
         rateLimiter.checkLearnerSupportAllowed(currentUser.getUserId());
         return ApiResponse.success("Support request sent.", supportService.create(currentUser, request, screenshot));

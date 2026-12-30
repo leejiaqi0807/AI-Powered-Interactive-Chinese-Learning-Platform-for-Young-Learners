@@ -9,8 +9,6 @@ import com.example.aichinese.entity.enums.RewardBadge;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 
-import io.swagger.v3.oas.annotations.media.Schema;
-
 /** A class lesson as the learner works through it: the lesson page, its activities and its quiz. */
 public final class LessonResponses {
 
@@ -25,7 +23,6 @@ public final class LessonResponses {
      * The lesson video; {@code streamPath} is set for an uploaded file, {@code externalUrl} for a link (neither in an
      * archived class, where the video no longer plays).
      */
-    @Schema(name = "StudentLessonVideo")
     public record Video(
             Long id,
             String title,
@@ -153,7 +150,6 @@ public final class LessonResponses {
             String lessonTitle) {
     }
 
-    @Schema(oneOf = { QuizSession.class, QuizResult.class })
     public sealed interface AttemptState permits QuizSession, QuizResult {
     }
 
@@ -166,7 +162,7 @@ public final class LessonResponses {
             LocalDateTime updatedAt,
             QuizIntro quiz,
             List<QuizQuestion> questions,
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<SavedAnswer> answers,
+            List<SavedAnswer> answers,
             boolean revised) implements AttemptState {
     }
 
@@ -223,7 +219,7 @@ public final class LessonResponses {
     public record QuizResult(
             Long attemptId,
             QuizIntro quiz,
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDateTime submittedAt,
+            LocalDateTime submittedAt,
             int percent,
             int bestPercent,
             int bestCorrect,

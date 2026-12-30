@@ -4,7 +4,6 @@
     class="panel admin-detail admin-ai-provider"
     :aria-labelledby="`${baseId}-title`"
     novalidate
-    :data-testid="`ai-provider-${config.feature}`"
     @submit.prevent="save"
   >
     <header class="admin-ai-provider-head">
@@ -12,9 +11,9 @@
         <h3 :id="`${baseId}-title`" class="card-title">{{ name }}</h3>
         <p class="admin-meta">{{ t(`adminAi.providers.featureHint.${config.feature}`) }}</p>
       </div>
-      <StatusPill :label="statusView.label" :tone="statusView.tone" data-testid="ai-provider-status" />
+      <StatusPill :label="statusView.label" :tone="statusView.tone" />
     </header>
-    <p v-if="usesLine" class="admin-meta" data-testid="ai-provider-uses">{{ usesLine }}</p>
+    <p v-if="usesLine" class="admin-meta">{{ usesLine }}</p>
 
     <fieldset class="field-set admin-ai-provider-body" :disabled="locked">
       <fieldset class="field-set">
@@ -26,12 +25,11 @@
               type="radio"
               :name="`${baseId}-source`"
               :value="option.value"
-              :data-testid="`ai-provider-source-${option.value}`"
             />
             {{ t(option.label) }}
           </label>
         </div>
-        <p v-if="draft.source !== 'CUSTOM'" class="field-hint" data-testid="ai-provider-source-hint">
+        <p v-if="draft.source !== 'CUSTOM'" class="field-hint">
           {{ t(sourceHint) }}
           {{ keptKeyHint }}
         </p>
@@ -116,7 +114,7 @@
             :toggle-label="t('adminAi.providers.showKey')"
             v-bind="fieldAttrs(keyField, true)"
           />
-          <p :id="`${fieldId(keyField)}-hint`" class="field-hint" data-testid="ai-provider-key-hint">
+          <p :id="`${fieldId(keyField)}-hint`" class="field-hint">
             {{ keyHint }}
           </p>
           <p v-if="fieldError(keyField)" :id="`${fieldId(keyField)}-error`" class="field-error" role="alert">
@@ -128,12 +126,12 @@
 
     <DataNotice v-if="conflict && !saving" :error="t('adminAi.editConflict')">
       <template #actions>
-        <button type="button" class="btn btn-secondary btn-sm" data-testid="ai-provider-load-saved" @click="loadSaved">
+        <button type="button" class="btn btn-secondary btn-sm" @click="loadSaved">
           {{ t('adminAi.loadSaved') }}
         </button>
       </template>
     </DataNotice>
-    <p v-else-if="saveError || unplacedError" class="field-error" role="alert" data-testid="ai-provider-error">
+    <p v-else-if="saveError || unplacedError" class="field-error" role="alert">
       {{ saveError || unplacedError }}
     </p>
 
@@ -147,7 +145,6 @@
           :disabled="testing || locked"
           :aria-busy="testing || undefined"
           :aria-describedby="dirty ? `${baseId}-test-note` : undefined"
-          data-testid="ai-provider-test"
           @click="runTest"
         >
           {{ t('adminAi.providers.test') }}
@@ -157,7 +154,6 @@
           class="btn btn-ghost btn-sm"
           :disabled="!canApplyAll"
           :aria-describedby="canApplyAll ? undefined : `${baseId}-apply-note`"
-          data-testid="ai-provider-apply-all"
           @click="emit('applyAll', config)"
         >
           {{ t('adminAi.providers.applyAll') }}
@@ -169,7 +165,6 @@
         type="submit"
         :disabled="!dirty || locked || conflict"
         :aria-busy="saving || undefined"
-        data-testid="ai-provider-save"
         @mousedown.prevent
       >
         {{ t('adminAi.providers.save') }}
@@ -186,14 +181,13 @@
         class="field-hint admin-ai-provider-test"
         :class="{ 'is-ok': testOutcome?.ok, 'is-failed': testOutcome && !testOutcome.ok }"
         role="status"
-        data-testid="ai-provider-test-result"
       >
         {{ testLine
         }}<template v-if="testDetail"
           >{{ ' '
           }}<I18nT keypath="adminAi.providers.testDetail" tag="span" class="admin-ai-provider-test-detail"
             ><template #detail
-              ><span lang="en" data-testid="ai-provider-test-detail">{{ testDetail }}</span></template
+              ><span lang="en">{{ testDetail }}</span></template
             ></I18nT
           ></template
         >

@@ -59,7 +59,6 @@
         spacious
         :title="t('classPlayer.quiz.discardedTitle')"
         :message="actionError ?? t('classPlayer.quiz.discardedMessage')"
-        data-testid="quiz-discarded"
       >
         <template #actions>
           <!-- A fresh document can retry a failed lesson import cached by the current page. -->
@@ -90,7 +89,7 @@
       @cancel="leaveOpen = false"
     >
       <template #actions>
-        <button type="button" class="btn btn-primary" data-testid="quiz-pause" :disabled="leaving" @click="pause">
+        <button type="button" class="btn btn-primary" :disabled="leaving" @click="pause">
           {{ t('classPlayer.quiz.pause') }}
         </button>
       </template>

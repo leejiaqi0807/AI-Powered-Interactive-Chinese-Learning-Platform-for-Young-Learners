@@ -49,7 +49,6 @@
         id="forgot-sent"
         class="callout recovery-confirmation"
         role="status"
-        data-testid="forgot-sent"
       >
         <IconGlyph name="inbox" :size="18" />
         <span>
@@ -68,14 +67,13 @@
         :disabled="mailPaused || submitting || Boolean(emailError)"
         :aria-busy="submitting"
         :aria-describedby="submitDescribedBy"
-        data-testid="forgot-submit"
         @mousedown.prevent
       >
         <IconGlyph :name="sent ? 'refresh' : 'mail'" :size="18" />
         <span>{{ submitLabel }}</span>
       </button>
       <!-- An address without an active account gets no mail, which must not show here: everyone is offered this. -->
-      <I18nT v-if="sent" keypath="recovery.noEmail" tag="p" class="field-hint" data-testid="forgot-contact">
+      <I18nT v-if="sent" keypath="recovery.noEmail" tag="p" class="field-hint">
         <template #link>
           <RouterLink class="auth-notice-link" to="/help#contact">{{ t('shell.footerContact') }}</RouterLink>
         </template>

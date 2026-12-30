@@ -11,7 +11,6 @@ import org.hibernate.validator.constraints.CodePointLength;
 import com.example.aichinese.dto.DtoNormalization;
 import com.example.aichinese.util.LanguageCodes;
 
-import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -30,7 +29,6 @@ public record AcceptAdminInviteRequest(
         String fullName,
         @NotBlank(message = "Password is required")
         @CodePointLength(min = MIN_PASSWORD_CODE_POINTS, message = "Password must be at least {min} characters")
-        @Schema(minLength = MIN_PASSWORD_CODE_POINTS)
         @MaxUtf8Bytes
         String password,
         @NotBlank(message = "Confirm password is required")

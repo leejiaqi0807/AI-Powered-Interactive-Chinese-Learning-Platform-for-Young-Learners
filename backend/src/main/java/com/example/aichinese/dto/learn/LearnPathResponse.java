@@ -4,8 +4,6 @@ import java.util.List;
 
 import com.example.aichinese.entity.enums.LearnLessonKind;
 
-import io.swagger.v3.oas.annotations.media.Schema;
-
 /**
  * The student's Learn path: levels with their units and stops (done / open / locked), each level's checkpoint and the
  * next lesson to do. Draft units are not part of it. Every count is of lessons (a unit's lessons and its review): a
@@ -21,7 +19,6 @@ public record LearnPathResponse(
      * Lower levels remain available for optional review. {@code checkpoint} is the gate of the level: it opens
      * once every lesson of the level is done and, passed, opens the next level.
      */
-    @Schema(name = "LearnPathLevel")
     public record Level(int level, int hskLevel, boolean locked, boolean optionalReview, List<Unit> units, Checkpoint checkpoint) {
     }
 
@@ -30,7 +27,6 @@ public record LearnPathResponse(
      * lessons). {@code unlockAfterUnit} is the unit number to finish first while this unit is locked (null for the first
      * unit, and for the first unit of a level that waits for the checkpoint before it).
      */
-    @Schema(name = "LearnPathUnit")
     public record Unit(
             Long id,
             int number,
@@ -67,7 +63,6 @@ public record LearnPathResponse(
             Integer unlockAfterUnit) {
     }
 
-    @Schema(name = "LearnPathNextLesson")
     public record NextLesson(
             Long id,
             String title,

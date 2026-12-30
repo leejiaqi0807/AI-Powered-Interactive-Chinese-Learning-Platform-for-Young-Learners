@@ -2,7 +2,7 @@
   <aside class="sidebar" :aria-label="t('dashboard.sidebar')">
     <AppBrand class="sidebar-brand" :to="homePath">
       <template #subtitle>
-        <span data-testid="sidebar-role">{{ t(`roles.${role}`) }}</span>
+        <span>{{ t(`roles.${role}`) }}</span>
       </template>
     </AppBrand>
 
@@ -25,7 +25,7 @@
 
     <div class="sidebar-spacer" />
 
-    <div v-if="role === 'ADMIN'" class="sidebar-status" data-testid="sidebar-status">
+    <div v-if="role === 'ADMIN'" class="sidebar-status">
       <div class="sidebar-status-row" :class="{ 'has-pill': healthPill }">
         <span class="sidebar-status-copy">
           <span class="sidebar-status-title">{{ t('dashboard.systemStatus') }}</span>
@@ -33,7 +33,7 @@
         <StatusPill v-if="healthPill" :label="healthPill.label" :tone="healthPill.tone" />
       </div>
     </div>
-    <RouterLink v-else to="/student/progress" class="sidebar-status" data-testid="sidebar-status">
+    <RouterLink v-else to="/student/progress" class="sidebar-status">
       <div class="sidebar-status-row">
         <span class="sidebar-status-tile" aria-hidden="true">{{ learner.rank.level }}</span>
         <span class="sidebar-status-copy">

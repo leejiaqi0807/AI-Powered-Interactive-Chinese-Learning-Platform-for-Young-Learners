@@ -8,8 +8,7 @@
  * In-app notifications live separately in `notificationMessages.ts` / `serverMessageRows/notifications.ts` so Vite
  * code-splits notification templates and the regex template matcher out of the main bundle into `NotificationsPage.vue`.
  *
- * Matching ignores case, repeated spaces and a final full stop. `serverMessages.test.ts` scans the backend Java
- * sources to verify every visible backend error message is translated and no stale row remains.
+ * Matching ignores case, repeated spaces and a final full stop.
  */
 import type { AppLanguage } from '@/types/api'
 import { documentLanguage } from '@/utils/locale'
@@ -202,7 +201,7 @@ const SHARED_REQUEST_MESSAGES: readonly MessageRow[] = [
   ['Requested video could not be found.', 'Video yang diminta tidak ditemui.', '找不到请求的视频。'],
 ]
 
-/** Every fixed API/request message row; module-specific rows live in `serverMessageRows/`. Exported for catalogue tests. */
+/** Every fixed API/request message row; module-specific rows live in `serverMessageRows/`. */
 export const MESSAGE_ROWS: readonly MessageRow[] = [
   ...GENERAL_MESSAGES,
   ...SHARED_REQUEST_MESSAGES,

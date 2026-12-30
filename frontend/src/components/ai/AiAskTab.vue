@@ -22,7 +22,6 @@
             type="button"
             :disabled="asking"
             aria-haspopup="dialog"
-            data-testid="open-chat-history"
             @click="historyOpen = true"
           >
             <IconGlyph name="history" :size="16" />
@@ -133,7 +132,7 @@
             :placeholder="placeholder"
             @keydown.enter.exact="sendOnEnter"
           />
-          <button v-if="asking" class="btn btn-secondary" type="button" data-testid="ai-ask-stop" @click="stopAsking">
+          <button v-if="asking" class="btn btn-secondary" type="button" @click="stopAsking">
             <IconGlyph name="stop" :size="16" />
             {{ t('aiHelper.stop') }}
           </button>

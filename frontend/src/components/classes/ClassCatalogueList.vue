@@ -56,7 +56,7 @@
     />
     <div v-if="audience === 'public' && theme !== null" class="class-catalogue-more">
       <p>{{ t('classCatalogue.lookingElse') }}</p>
-      <button class="btn btn-secondary" type="button" data-testid="catalogue-see-all" @click="seeAllClasses">
+      <button class="btn btn-secondary" type="button" @click="seeAllClasses">
         {{ t('classCatalogue.seeAll') }}
       </button>
     </div>

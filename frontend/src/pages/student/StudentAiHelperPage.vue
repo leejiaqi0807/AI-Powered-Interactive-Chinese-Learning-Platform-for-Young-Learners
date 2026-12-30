@@ -5,7 +5,7 @@
     <RouteTabs :tabs="tabs" :label="t('aiHelper.tabsLabel')">
       <span class="route-tabs-note">{{ t('aiHelper.practiceNote') }}</span>
       <!-- Today's count matters only once it stops the AI: before that it would be a number to keep an eye on. -->
-      <span v-if="status && limitReached" class="tag is-strong ai-helper-requests" data-testid="ai-requests-today">
+      <span v-if="status && limitReached" class="tag is-strong ai-helper-requests">
         <IconGlyph name="ai" :size="14" />
         {{ t('aiHelper.requestsToday', { used: status.usedToday, limit: status.dailyLimit }) }}
       </span>
@@ -17,7 +17,6 @@
       v-if="blocked && (tab !== 'talk' || publicSettingsAnswered)"
       class="callout is-warning"
       role="status"
-      data-testid="ai-blocked"
     >
       <IconGlyph name="alert" :size="18" />
       <div>
@@ -29,7 +28,7 @@
           <strong>{{ t('aiHelper.limitTitle', { limit: status?.dailyLimit }) }}</strong>
           <template v-if="tavusDeploymentId">
             {{ ' ' }}{{ t('aiHelper.liveQuotaSeparate') }}
-            <RouterLink data-testid="quota-live-call" :to="{ name: 'student-ai', params: { tab: 'talk' } }">
+            <RouterLink :to="{ name: 'student-ai', params: { tab: 'talk' } }">
               {{ t('aiHelper.talk') }}
             </RouterLink>
           </template>
@@ -41,7 +40,7 @@
         <time v-if="blocked === 'limit' && quotaReset" :datetime="status?.dailyQuotaResetsAt">
           {{ ' ' }}{{ t('aiHelper.limitReset', { time: formatDateTime(quotaReset, locale) }) }}
         </time>
-        <span v-if="checkedInVain" data-testid="ai-still-unavailable">
+        <span v-if="checkedInVain">
           {{ ' ' }}{{ t('aiHelper.stillUnavailable') }}
         </span>
       </div>
@@ -52,7 +51,6 @@
           class="btn btn-link"
           :disabled="checkingStatus"
           :aria-busy="checkingStatus"
-          data-testid="ai-check-availability"
           @click="checkAvailability"
         >
           {{ t('aiHelper.checkAvailability') }}

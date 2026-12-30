@@ -44,12 +44,6 @@ public class SecurityConfig {
                     + "form-action 'self'; img-src 'self' data: https:; font-src 'self' data:; "
                     + "script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'";
 
-    private static final String[] API_DOC_ENDPOINTS = {
-            "/v3/api-docs/**",
-            "/v3/api-docs.yaml",
-            "/swagger-ui.html",
-            "/swagger-ui/**"
-    };
     /**
      * The POST endpoints that need no access token: sign-up, sign-in, the session refresh, the account links and the
      * Help page form. Also the endpoints whose validation errors are answered without field errors
@@ -104,11 +98,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(authorize -> {
                     authorize
                             .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
-                            .requestMatchers(HEALTH_PATH).permitAll();
-                    if (!production) {
-                        authorize.requestMatchers(API_DOC_ENDPOINTS).permitAll();
-                    }
-                    authorize
+                            .requestMatchers(HEALTH_PATH).permitAll()
                             .requestMatchers(HttpMethod.POST, PUBLIC_POST_ENDPOINTS.toArray(String[]::new)).permitAll()
                             .requestMatchers(HttpMethod.GET, PUBLIC_API_ROOT + "/**").permitAll()
                             // Learner AI tools stay learner-only; the admins' AI quiz draft is under /api/v1/admin/ai/**.

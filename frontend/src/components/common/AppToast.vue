@@ -8,7 +8,6 @@
           class="toast"
           :class="{ 'toast--action': action }"
           :data-tone="tone"
-          data-testid="toast"
           @mouseenter="onPointerEnter"
           @mouseleave="onPointerLeave"
           @focusin="onFocusIn"

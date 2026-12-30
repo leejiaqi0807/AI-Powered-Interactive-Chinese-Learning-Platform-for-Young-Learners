@@ -1,6 +1,6 @@
 <template>
   <div class="focus-stage class-quiz-result">
-    <header class="class-focus-head" data-testid="quiz-result">
+    <header class="class-focus-head">
       <h1 ref="scoreHeading" class="focus-headline" tabindex="-1">
         {{
           t('classPlayer.result.scored', {
@@ -39,7 +39,6 @@
         <RouterLink
           class="btn btn-primary btn-lg btn-wrap"
           :to="resultNext.to"
-          data-testid="quiz-result-next"
           @click="finishLesson"
         >
           {{ resultNext.label }}

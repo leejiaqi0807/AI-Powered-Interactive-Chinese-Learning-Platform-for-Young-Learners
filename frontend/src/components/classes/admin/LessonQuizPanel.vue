@@ -11,7 +11,6 @@
             class="btn btn-secondary btn-sm"
             :disabled="full || working"
             :aria-describedby="full ? countHintId : undefined"
-            data-testid="add-question"
             @click="openQuestion(null)"
           >
             <IconGlyph name="plus" :size="16" />{{ t('lessonEditor.quiz.addQuestion') }}
@@ -20,7 +19,7 @@
         <p v-if="quiz?.questionsLocked" class="callout">
           <IconGlyph name="lock" :size="18" /><span
             >{{ t(editor.editable ? 'lessonEditor.quiz.lockedCorrect' : 'lessonEditor.quiz.locked') }}
-            <strong v-if="editor.editable && quiz.correctionsWaiting" data-testid="corrections-waiting">{{
+            <strong v-if="editor.editable && quiz.correctionsWaiting">{{
               t('lessonEditor.quiz.correctionsWaiting')
             }}</strong></span
           >
@@ -29,7 +28,6 @@
             type="button"
             class="btn btn-secondary btn-sm"
             :disabled="working"
-            data-testid="copy-lesson"
             @click="emit('copy')"
           >
             <IconGlyph name="copy" :size="16" />{{ t('lessonEditor.copy.action') }}
@@ -39,12 +37,12 @@
           {{ t('lessonEditor.quiz.openAnswers') }}
         </p>
         <ol ref="questionList" class="row-list lesson-questions">
-          <li v-for="(question, index) in questions" :key="question.id" data-testid="quiz-question">
+          <li v-for="(question, index) in questions" :key="question.id">
             <span class="authoring-tile is-sm" aria-hidden="true">{{ index + 1 }}</span>
             <div class="lesson-question-copy">
               <span class="lesson-question-tags">
                 <span class="tag is-sm">{{ t(questionTypeKey(question.type)) }}</span>
-                <span v-if="question.aiDraft" class="tag is-sm" data-testid="ai-draft-tag">
+                <span v-if="question.aiDraft" class="tag is-sm">
                   {{ t('lessonEditor.quiz.aiDraftTag') }}
                 </span>
               </span>
@@ -93,7 +91,6 @@
                 :disabled="working"
                 :data-question-keep="index + 1"
                 :aria-label="t('lessonEditor.quiz.keepLabel', { number: index + 1 })"
-                data-testid="keep-question"
                 @click="changeQuestion(question, 'keep')"
               >
                 <IconGlyph name="check" :size="16" />{{ t('lessonEditor.quiz.keep') }}
@@ -127,7 +124,6 @@
               type="button"
               class="btn btn-primary"
               :disabled="working"
-              data-testid="add-first-question"
               @click="openQuestion(null)"
             >
               <IconGlyph name="plus" :size="16" />{{ t('lessonEditor.quiz.addQuestion') }}
@@ -195,7 +191,6 @@
               :checked="hintsChecked"
               :disabled="!editor.editable || working"
               :aria-describedby="`${baseId}-hints-note`"
-              data-testid="quiz-hints"
               @change="setHints($event.target as HTMLInputElement)"
             />
           </span>

@@ -489,25 +489,6 @@ public class LearningPlanService {
     }
 
     /**
-     * A plan built earlier from a known SparkBot draft, for the demo data: composed by the same rules as of
-     * {@code builtAt} and saved as started then.
-     */
-    @Transactional(isolation = Isolation.READ_COMMITTED)
-    public void seed(
-            StudentProfile student,
-            PlanComposer.Goal goal,
-            PlanComposer.Placement placement,
-            Optional<PlanComposer.AiDraft> draft,
-            LocalDateTime builtAt) {
-        // builtAt is server-local; a plan's days are platform days, like everywhere else in the plan.
-        LocalDate startsOn = clock.dayOf(builtAt);
-        PlanComposer.Candidates candidates = PlanComposer.candidates(goal, placement, planCatalogue.forNewPlan(student));
-        PlanComposer.Composed composed = PlanComposer.compose(goal, placement, candidates, draft, startsOn);
-        LearningPlan plan = newVersion(accessService.lockProfile(student), false, goal, startsOn, builtAt);
-        save(plan, placement, placement.checked() ? builtAt : null, composed, draft, null);
-    }
-
-    /**
      * Caller holds the student row lock; public writes also hold and validate the account. Any earlier draft goes; a
      * draft leaves the learner's plan and setup state as they are, a plan replaces the active version.
      */

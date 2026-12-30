@@ -8,7 +8,6 @@
     v-if="!invites.error.value && listed.length"
     ref="stripRef"
     class="callout admin-users-invites"
-    data-testid="admin-users-invites"
   >
     <IconGlyph name="mail" :size="18" />
     <div class="admin-list-head">
@@ -30,7 +29,6 @@
             :disabled="mailPaused || busy !== null"
             :aria-busy="busy?.id === invite.id && busy.action === 'resend'"
             :aria-label="t('adminUsers.resendInviteLabel', { email: invite.email })"
-            data-testid="admin-users-resend-invite"
             @click="changeInvite(invite, 'resend')"
           >
             {{ t('adminUsers.resendInvite') }}
@@ -42,7 +40,6 @@
             :disabled="busy !== null"
             :aria-busy="busy?.id === invite.id && busy.action === 'cancel'"
             :aria-label="t('adminUsers.cancelInviteLabel', { email: invite.email })"
-            data-testid="admin-users-cancel-invite"
             @click="changeInvite(invite, 'cancel')"
           >
             {{ t('adminUsers.cancelInvite') }}
@@ -58,7 +55,6 @@
     class="field-error"
     role="alert"
     tabindex="-1"
-    data-testid="admin-users-invite-error"
   >
     {{ actionError }}
   </p>

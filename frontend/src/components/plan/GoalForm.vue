@@ -4,7 +4,6 @@
       v-if="model.deadline === undefined && deadlinePassed(savedDeadline, options.today)"
       class="callout is-compact"
       role="status"
-      data-testid="deadline-passed"
     >
       <IconGlyph name="calendar" :size="16" /><span>{{
         t(savedDeadline === options.today ? 'plan.page.deadlineToday' : 'plan.page.deadlinePassed')
@@ -26,7 +25,6 @@
         :variant="compact ? 'chips' : 'cards'"
         :columns="3"
         :compact="compact"
-        test-id="reason-choices"
         @toggle="pickReason"
       />
       <div v-if="model.reason === 'OTHER'" class="field">
@@ -65,7 +63,6 @@
         variant="chips"
         :columns="compact ? 2 : 4"
         :compact="compact"
-        test-id="goal-choices"
         @toggle="update({ goals: toggledGoals(model.goals, $event) })"
       />
       <div class="field">
@@ -100,7 +97,6 @@
           type="button"
           aria-haspopup="dialog"
           :aria-expanded="calendarOpen"
-          data-testid="date-field"
           @click="calendarOpen = true"
         >
           <span :class="{ 'is-placeholder': !model.deadline }">{{ dateFieldText }}</span>
@@ -111,13 +107,12 @@
           :class="{ 'is-selected': model.deadline === null }"
           type="button"
           :aria-pressed="model.deadline === null"
-          data-testid="date-none"
           @click="chooseDate(null)"
         >
           <IconGlyph v-if="model.deadline === null" name="check" :size="14" />{{ t('plan.date.noDate') }}
         </button>
       </div>
-      <p v-if="!show('pace') && studyLine" class="plan-form-note" aria-live="polite" data-testid="study-line">
+      <p v-if="!show('pace') && studyLine" class="plan-form-note" aria-live="polite">
         <IconGlyph name="calendarCheck" :size="14" />{{ studyLine }}
       </p>
     </section>
@@ -131,10 +126,9 @@
         :variant="compact ? 'chips' : 'cards'"
         :columns="compact ? 2 : 4"
         :compact="compact"
-        test-id="pace-choices"
         @toggle="update({ pace: $event })"
       />
-      <p v-if="studyLine" class="plan-form-note" aria-live="polite" data-testid="study-line">
+      <p v-if="studyLine" class="plan-form-note" aria-live="polite">
         <IconGlyph name="calendarCheck" :size="14" />{{ studyLine }}
       </p>
     </section>
@@ -151,7 +145,6 @@
         :label="t('plan.setup.focusTitle')"
         :variant="compact ? 'chips' : 'cards'"
         :compact="compact"
-        test-id="focus-choices"
         @toggle="pickFocus"
       />
       <p v-if="focusLimit" class="field-error" role="alert">{{ t('plan.setup.focusLimit') }}</p>

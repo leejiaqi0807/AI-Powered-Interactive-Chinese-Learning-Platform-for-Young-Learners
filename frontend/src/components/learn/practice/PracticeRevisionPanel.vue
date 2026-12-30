@@ -36,7 +36,7 @@
         />
         <div v-if="reviewTotal && !changingSource && !revisionList.error.value" class="practice-footer-end">
           <p class="practice-revision-call">{{ reviewLine }}</p>
-          <RouterLink class="btn btn-primary" :to="reviewRoute()" data-testid="start-review">
+          <RouterLink class="btn btn-primary" :to="reviewRoute()">
             <IconGlyph name="retry" :size="16" />{{ t('practice.startReview') }}
           </RouterLink>
         </div>
@@ -59,7 +59,7 @@
       />
       <template v-else>
         <ul v-if="rows.length" class="practice-revision-list">
-          <li v-for="row in rows" :key="row.id" class="practice-revision-item" data-testid="revision-row">
+          <li v-for="row in rows" :key="row.id" class="practice-revision-item">
             <div class="practice-revision-item-copy">
               <p :id="`${titleId}-question-${row.id}`" class="practice-revision-item-question">
                 <CjkText :text="questionOf(row)" />
@@ -76,7 +76,6 @@
               class="btn btn-secondary btn-sm"
               :to="reviewRoute(row.id)"
               :aria-describedby="`${titleId}-question-${row.id}`"
-              data-testid="review-one"
             >
               {{ t('practice.reviewOne') }}
             </RouterLink>
@@ -195,12 +194,11 @@ const reviewLine = computed(() => {
 
 const filters = computed(() => [
   { value: null, label: t('practice.filterAll'), count: counts.value.all },
-  { value: 'LEARN' as const, label: t('nav.learn'), count: counts.value.learn, testId: 'filter-learn' },
+  { value: 'LEARN' as const, label: t('nav.learn'), count: counts.value.learn },
   {
     value: 'PRACTICE' as const,
     label: t('nav.practice'),
     count: counts.value.practice,
-    testId: 'filter-practice',
   },
 ])
 

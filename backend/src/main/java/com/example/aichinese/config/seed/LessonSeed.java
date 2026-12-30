@@ -21,7 +21,7 @@ import com.example.aichinese.service.classes.TracingCharacters;
 
 import jakarta.persistence.EntityManager;
 
-/** Writes the ordered parts of a local or demo lesson, inheriting the lesson's publication status. */
+/** Writes the ordered parts of a local lesson, inheriting the lesson's publication status. */
 record LessonSeed(EntityManager entityManager, Lesson lesson, User author) {
 
     record Word(String chinese, String pinyin, String meaning) {

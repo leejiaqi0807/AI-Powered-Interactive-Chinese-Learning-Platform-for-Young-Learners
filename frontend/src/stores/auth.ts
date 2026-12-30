@@ -64,7 +64,7 @@ export const useAuthStore = defineStore('auth', () => {
   const pendingSignIn = shallowRef<SignInAnnouncement | null>(null)
   const signedInElsewhere = computed(() => pendingSignIn.value?.userId ?? null)
 
-  // Scoped to the Pinia store instance so separate apps or test runs never share in-flight promises.
+  // Scoped to the Pinia store instance so separate apps never share in-flight promises.
   let bootstrapped = false
   let restoreInFlight: { announcement: SignInAnnouncement | null; promise: Promise<void> } | null = null
   let languageQueue: LanguageQueue = { next: null, saving: null }

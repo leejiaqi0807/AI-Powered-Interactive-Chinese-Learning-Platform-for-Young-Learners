@@ -1,5 +1,5 @@
 <template>
-  <AppOverlay :title="title" :described-by-id="messageId" test-id="rank-up" @close="emit('close')">
+  <AppOverlay :title="title" :described-by-id="messageId" @close="emit('close')">
     <div class="learn-rank-up">
       <span class="rank-medal learn-rank-medal" aria-hidden="true">
         <span>{{ rankUp.rank }}</span>
@@ -12,7 +12,6 @@
         class="btn btn-primary"
         type="button"
         data-autofocus
-        data-testid="rank-up-keep-going"
         @click="emit('close')"
       >
         {{ t('learn.keepGoing') }}

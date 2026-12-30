@@ -69,7 +69,7 @@ public class MistakeService {
 
     /**
      * Keeps a wrong answer for review. The same item answered wrong again updates its waiting row, or reopens it when
-     * it was cleared before. Returns the saved row, which the demo data dates back. The check request runs read
+     * it was cleared before. The check request runs read
      * committed: the locked lookup of a missing row then locks no index gap, which another learner's first
      * mistake could share, so two learners' first mistakes cannot block or deadlock each other.
      */

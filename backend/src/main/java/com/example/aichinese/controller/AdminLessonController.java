@@ -3,7 +3,6 @@ package com.example.aichinese.controller;
 import java.time.Instant;
 import java.util.UUID;
 
-import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.core.io.Resource;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -27,7 +26,6 @@ import com.example.aichinese.dto.classes.QuizQuestionRequest;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.classes.LessonEditorService;
 
-import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 
 import lombok.RequiredArgsConstructor;
@@ -43,10 +41,6 @@ public class AdminLessonController {
 
     private final LessonEditorService editor;
 
-    @Operation(description = """
-            Supply the video upload's operationId after a lost response to confirm that this is still the recording
-            saved by that operation. A missing or superseded upload returns 409.
-            """)
     @GetMapping
     public ApiResponse<LessonEditor> lesson(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
@@ -65,24 +59,18 @@ public class AdminLessonController {
                 editor.saveContent(currentUser, lessonId, expectedUpdatedAt, request));
     }
 
-    @Operation(description = """
-            Upload a `file` (MP4, WebM or MOV) and a `title`. Include the lesson's `expectedUpdatedAt` in the form
-            or query string to prevent overwriting a newer edit. An optional, single-use operationId lets a
-            subsequent GET confirm this upload without transferring the file again.
-            """)
     @PostMapping(value = "/video", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ApiResponse<LessonEditor> saveVideo(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long lessonId,
             @RequestParam(required = false) Instant expectedUpdatedAt,
             @RequestParam(required = false) UUID operationId,
-            @ParameterObject @Valid @ModelAttribute ClassRequests.VideoUpload request,
+            @Valid @ModelAttribute ClassRequests.VideoUpload request,
             @RequestParam(value = "file", required = false) MultipartFile file) {
         return ApiResponse.success("Video saved.",
                 editor.saveVideo(currentUser, operationId, lessonId, expectedUpdatedAt, request.title(), request.durationSeconds(), file));
     }
 
-    @StoredFileResponse
     @GetMapping("/video/{videoId}/stream")
     public ResponseEntity<Resource> streamVideo(@PathVariable Long lessonId, @PathVariable Long videoId) {
         return FileDownloadResponseBuilder.buildInlineDownloadResponse(editor.streamVideo(lessonId, videoId));

@@ -5,7 +5,6 @@
     :style="{ '--plan-choice-columns': columns }"
     role="group"
     :aria-label="label"
-    :data-testid="testId"
   >
     <button
       v-for="choice in choices"
@@ -80,7 +79,6 @@ const props = withDefaults(
     columns?: number
     /** 32 high chips, for the drawer and the dialog. */
     compact?: boolean
-    testId: string
   }>(),
   { columns: 4 },
 )

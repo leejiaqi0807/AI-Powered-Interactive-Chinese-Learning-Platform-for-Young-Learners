@@ -3,7 +3,6 @@
     class="panel home-next"
     :class="{ 'is-done': !tile }"
     aria-labelledby="home-next-title"
-    data-testid="home-next"
   >
     <template v-if="tile">
       <div class="home-next-body">
@@ -35,7 +34,6 @@
         <RouterLink
           class="btn btn-accent btn-lg"
           :to="{ name: 'student-learn-lesson', params: { lessonId: tile.next.lessonId } }"
-          data-testid="home-continue"
         >
           {{ tile.actionLabel }}
           <IconGlyph name="chevronRight" :size="18" />

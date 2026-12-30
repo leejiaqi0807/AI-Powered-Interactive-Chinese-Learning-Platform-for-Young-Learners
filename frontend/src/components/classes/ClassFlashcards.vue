@@ -70,7 +70,6 @@
           class="btn btn-primary btn-lg"
           :disabled="busy"
           :aria-busy="busy"
-          :data-testid="isLast ? 'activity-finish' : 'flashcard-next'"
           @click="isLast ? $event.detail !== 2 && finish() : go(index + 1)"
         >
           {{ t('classPlayer.flashcards.next') }}

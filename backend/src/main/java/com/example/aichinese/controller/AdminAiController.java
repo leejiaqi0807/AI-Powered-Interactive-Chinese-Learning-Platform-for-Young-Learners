@@ -2,7 +2,6 @@ package com.example.aichinese.controller;
 
 import java.util.Map;
 
-import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -145,7 +144,7 @@ public class AdminAiController {
 
     @GetMapping("/usage-logs")
     public ApiResponse<PageResponse<AdminAiUsageLogResponse>> listUsageLogs(
-            @ParameterObject @Valid @ModelAttribute UsageLogQueryParams query,
+            @Valid @ModelAttribute UsageLogQueryParams query,
             @RequestParam(value = "page", defaultValue = "0") int page,
             @RequestParam(value = "size", defaultValue = "20") int size) {
         return ApiResponse.success(
@@ -154,11 +153,10 @@ public class AdminAiController {
     }
 
     /** The filtered log as a CSV file (newest first, at most AiLogService.MAX_EXPORT_ROWS rows); audited. */
-    @CsvAttachmentResponse
     @GetMapping(value = "/usage-logs/export", produces = "text/csv")
     public ResponseEntity<byte[]> exportUsageLogs(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
-            @ParameterObject @Valid @ModelAttribute UsageLogQueryParams query) {
+            @Valid @ModelAttribute UsageLogQueryParams query) {
         String csv = aiLogService.exportUsageLogsCsv(currentUser, query.toFilter());
         return FileDownloadResponseBuilder.csvAttachment("ai-usage-log-" + clock.today() + ".csv", csv);
     }

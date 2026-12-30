@@ -1,6 +1,6 @@
 <template>
   <aside class="panel learn-rail" :aria-label="t('learn.railLabel')">
-    <section class="learn-rail-section learn-rail-goal" data-testid="next-goal">
+    <section class="learn-rail-section learn-rail-goal">
       <h2 class="learn-overline">{{ t('learn.nextGoal') }}</h2>
       <template v-if="goal.kind === 'lessons'">
         <p class="learn-rail-title">{{ goal.title }}</p>
@@ -32,7 +32,7 @@
     <section v-if="today" class="learn-rail-section">
       <DailyGoalMeter :today="today" :pending-hint="goalHint" />
     </section>
-    <section v-if="todayError" class="learn-rail-section" data-testid="today-error">
+    <section v-if="todayError" class="learn-rail-section">
       <DataNotice :error="todayError" :on-retry="onRetryToday" />
     </section>
 
@@ -40,7 +40,7 @@
       <DailyReviewLink :review="today.dailyReview" />
     </section>
 
-    <section v-if="today && today.mistakesWaiting > 0" class="learn-rail-section" data-testid="practise-card">
+    <section v-if="today && today.mistakesWaiting > 0" class="learn-rail-section">
       <h2 class="learn-rail-heading">{{ t('learn.practiseWhatYouLearned') }}</h2>
       <p class="type-caption">
         {{ t('learn.revisionItemsWaiting', today.mistakesWaiting) }}

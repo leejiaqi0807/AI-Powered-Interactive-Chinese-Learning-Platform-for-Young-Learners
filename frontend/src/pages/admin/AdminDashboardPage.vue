@@ -9,7 +9,6 @@
       class="admin-home"
       aria-busy="true"
       :aria-label="t('adminHome.loading')"
-      data-testid="admin-home-loading"
     >
       <span class="skeleton skeleton-line admin-home-skeleton-title" aria-hidden="true" />
       <div class="admin-home-grid" aria-hidden="true">
@@ -42,7 +41,6 @@
           :key="queue.key"
           class="panel admin-home-card"
           :aria-labelledby="`admin-home-queue-${queue.key}`"
-          :data-testid="`admin-home-queue-${queue.key}`"
         >
           <header class="section-header">
             <h3 :id="`admin-home-queue-${queue.key}`" class="card-title title-with-count">
