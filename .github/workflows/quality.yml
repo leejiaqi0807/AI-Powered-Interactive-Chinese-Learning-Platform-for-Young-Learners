@@ -1,0 +1,137 @@
+name: MandarinSpark quality
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      checks: ${{ steps.plan.outputs.checks }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: plan
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json,sys
+          sys.path.insert(0,'qa')
+          from browser import SUITES
+          long_jobs = ["expiry", "volume", "desktop", "catalogue", "sessions", "voice", "midnight", "midnight-ai"]
+          assert set(long_jobs) <= set(SUITES)
+          print("checks="+json.dumps([*long_jobs[:2], "web", "server", "dependencies",
+                *long_jobs[2:], *(job for job in SUITES if job not in long_jobs)]))
+          PY
+
+  check:
+    needs: plan
+    name: Check ${{ matrix.part }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        part: ${{ fromJSON(needs.plan.outputs.checks) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: matrix.part != 'web'
+        with:
+          distribution: temurin
+          java-version: '27'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: matrix.part != 'server'
+        with:
+          node-version: '26.15.1'
+          package-manager-cache: false
+      - name: Pin npm
+        if: matrix.part != 'server'
+        run: npm install --global npm@12.2.3 --no-audit --no-fund
+      - name: Private MySQL binary and local media tools
+        if: matrix.part != 'web' && matrix.part != 'dependencies'
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o mysql.tar.xz https://cdn.mysql.com/Downloads/MySQL-26.10/mysql-26.10.0.1-linux-glibc2.28-x86_64-minimal.tar.xz
+          echo '3dab03a331ca05f93f9fd09d0bbe965a74ef9c659731e3361eb662c491f5f6f1  mysql.tar.xz' | sha256sum -c -
+          mkdir mysql
+          tar -xf mysql.tar.xz -C mysql --strip-components=1
+          sudo apt-get update -qq
+          sudo apt-get install -y libaio1t64 libnuma1 ffmpeg
+          if ldd mysql/bin/mysqld | grep -F 'libaio.so.1 => not found'; then
+            sudo ln -s /usr/lib/x86_64-linux-gnu/libaio.so.1t64 /usr/lib/x86_64-linux-gnu/libaio.so.1
+          fi
+          mysql/bin/mysqld --no-defaults --version
+          echo "$RUNNER_TEMP/mysql/bin" >> "$GITHUB_PATH"
+      - name: Desktop Chromium
+        if: matrix.part != 'web' && matrix.part != 'dependencies' && matrix.part != 'server'
+        working-directory: frontend
+        run: |
+          npm ci --no-fund --no-audit
+          node node_modules/@playwright/test/cli.js install --with-deps chromium
+      - name: Execute isolated checks
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          mkdir -p qa/results
+          if ! python -u qa/check.py "$PART" >qa/results/private.log 2>&1; then
+            echo "::error::Quality check failed. Inspect the sanitised result or reproduce locally."
+            exit 1
+          fi
+      - name: Store summaries only
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: checks-${{ matrix.part }}
+          path: qa/results/summary/*.json
+          if-no-files-found: error
+          retention-days: 14
+
+  release-gate:
+    if: always()
+    needs: [plan, check]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '26.15.1'
+          package-manager-cache: false
+      - run: npm install --global npm@12.2.3 --no-audit --no-fund
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: checks-*
+          merge-multiple: true
+          path: qa/results/summary
+      - name: Require all checks and reconcile case IDs
+        env:
+          CHECK_STATUS: ${{ needs.check.result }}
+        run: |
+          python3 qa/check.py release
+          test "$CHECK_STATUS" = success
+      - name: Store final reconciliation
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: release-summary
+          path: qa/results/summary/release.json
+          if-no-files-found: error
+          retention-days: 14
