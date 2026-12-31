@@ -26,26 +26,31 @@ import org.springframework.core.env.Profiles;
  * Enforces a single Flyway schema and read-only Hibernate validation before any {@link DataSource} connects.
  * Production also requires encrypted MySQL transport and non-placeholder credentials.
  *
- * <p>{@code application.yml}'s {@code prod | production} document defaults {@code DB_SSL_MODE} to {@code REQUIRED} so
- * operators can tighten to {@code VERIFY_CA} or {@code VERIFY_IDENTITY}; this guard refuses startup if a weaker or
- * blank mode (such as {@code DISABLED}, {@code PREFERRED}, a miscased key, or a trailing empty {@code sslMode=}) is
- * supplied in production, or if local, demo or test profiles are combined with production.</p>
+ * <p>Production always verifies the server identity and starts with reviewed runtime grants only.
+ * Changes run in a separate non-web process with a short-lived identity.</p>
  */
 @Configuration(proxyBeanMethods = false)
 public class DatasourceGuard {
 
     private static final Profiles NON_PRODUCTION_PROFILES = Profiles.of("local", "demo", "test");
-    private static final Set<String> ENCRYPTED_SSL_MODES = Set.of("REQUIRED", "VERIFY_CA", "VERIFY_IDENTITY");
+    private static final Set<String> ENCRYPTED_SSL_MODES = Set.of("VERIFY_IDENTITY");
     /** Connection properties HikariCP hands to the driver; Connector/J applies them over the URL's parameters. */
     private static final String DRIVER_PROPERTIES = "spring.datasource.hikari.data-source-properties";
     private static final String HIKARI_JDBC_URL = "spring.datasource.hikari.jdbc-url";
     private static final String HIKARI_DATA_SOURCE_CLASS = "spring.datasource.hikari.data-source-class-name";
     private static final String FLYWAY_URL = "spring.flyway.url";
 
+    private final boolean production;
+    private final String login;
+    private final Environment environment;
+
     public DatasourceGuard(Environment environment) {
+        this.environment = environment;
+        production = ProductionProfiles.isActive(environment);
+        login = environment.getProperty("spring.datasource.username", "");
         Binder binder = Binder.get(environment);
         requireMigrationsAndSchemaValidation(binder);
-        if (!ProductionProfiles.isActive(environment)) {
+        if (!production) {
             return;
         }
         if (environment.acceptsProfiles(NON_PRODUCTION_PROFILES)) {
@@ -63,6 +68,21 @@ public class DatasourceGuard {
         }
 
         validateConnectionOverrides(binder);
+        for (String key : Set.of("spring.flyway.user", "spring.flyway.password", FLYWAY_URL,
+                "spring.flyway.target", "spring.flyway.locations", "spring.flyway.schemas",
+                "spring.flyway.default-schema", "spring.flyway.init-sqls", "spring.flyway.ignore-migration-patterns",
+                HIKARI_JDBC_URL, HIKARI_DATA_SOURCE_CLASS, "spring.datasource.hikari.connection-init-sql",
+                "spring.datasource.hikari.username", "spring.datasource.hikari.password",
+                "spring.datasource.jndi-name", "spring.sql.init.schema-locations", "spring.sql.init.data-locations")) {
+            if (environment.containsProperty(key)) {
+                throw new IllegalStateException(key + " is not a production runtime option.");
+            }
+        }
+        if (binder.bind("spring.flyway.out-of-order", Boolean.class).orElse(false)
+                || !binder.bind("spring.flyway.clean-disabled", Boolean.class).orElse(true)
+                || !"never".equals(environment.getProperty("spring.sql.init.mode", "never"))) {
+            throw new IllegalStateException("Unsafe production initialization settings.");
+        }
     }
 
     /** Verify the actual server, including a separately configured migration connection, before applying SQL. */
@@ -74,9 +94,38 @@ public class DatasourceGuard {
             if (migrations != application) {
                 requireCurrentMySql(migrations);
             }
+            if (production || login.matches("ms_app_[ab]")) {
+                if (migrations != application) {
+                    throw new IllegalStateException("The runtime must not receive a migration account.");
+                }
+                DatabaseRelease.validateRuntime(flyway, login);
+                return;
+            }
             requireStructureRights(flyway);
             flyway.migrate();
         };
+    }
+
+    @jakarta.annotation.PostConstruct
+    void requireRuntimeFiles() {
+        if (!production) return;
+        for (String key : Set.of("DB_PASSWORD", "SPRING_DATASOURCE_PASSWORD", "MYSQL_PWD",
+                "MYSQL_ROOT_PASSWORD", "MYSQL_PASSWORD", "SPRING_FLYWAY_PASSWORD")) {
+            if (environment.containsProperty(key)) {
+                throw new IllegalStateException("Database passwords must not be supplied via environment variables.");
+            }
+        }
+        var dir = java.nio.file.Path.of(environment.getProperty("DB_CREDENTIALS_DIR", "/run/secrets/ms-db"));
+        try {
+            if (!login.matches("ms_app_[ab]")
+                    || !login.equals(DatabaseRelease.localFile(dir, "spring.datasource.username"))
+                    || !DatabaseRelease.localFile(dir, "spring.datasource.password")
+                            .equals(environment.getProperty("spring.datasource.password"))) {
+                throw new IllegalStateException("Production requires the dedicated runtime credential mount.");
+            }
+        } catch (java.io.IOException ex) {
+            throw new IllegalStateException("Production credential mount unavailable.");
+        }
     }
 
     /**
@@ -184,7 +233,7 @@ public class DatasourceGuard {
                 String value = stripToEmpty(entry.getValue());
                 if (!isEncryptedSslMode(value)) {
                     throw new IllegalStateException(DRIVER_PROPERTIES
-                            + ".sslMode must be REQUIRED, VERIFY_CA, or VERIFY_IDENTITY when the prod profile is active.");
+                            + ".sslMode must be VERIFY_IDENTITY when the prod profile is active.");
                 }
                 hasEncryptedDriverSslMode = true;
             } else if ("allowPublicKeyRetrieval".equalsIgnoreCase(entry.getKey())) {
@@ -194,12 +243,16 @@ public class DatasourceGuard {
             } else if ("url".equalsIgnoreCase(entry.getKey())) {
                 // Always validate the URL, even if another property already supplied an encrypted mode.
                 hasEncryptedDriverSslMode |= validateOptionalEncryptedJdbcUrl(entry.getValue(), DRIVER_PROPERTIES + ".url");
+                throw new IllegalStateException(DRIVER_PROPERTIES + ".url must not override the production URL.");
+            } else if (!Set.of("cacheprepstmts", "prepstmtcachesize", "prepstmtcachesqllimit",
+                    "useserverprepstmts").contains(entry.getKey().toLowerCase(Locale.ROOT))) {
+                throw new IllegalStateException("Unreviewed production driver setting.");
             }
         }
         String dataSourceClassName = binder.bind(HIKARI_DATA_SOURCE_CLASS, String.class).orElse("");
         if (!dataSourceClassName.isBlank() && !hasEncryptedDriverSslMode) {
             throw new IllegalStateException(DRIVER_PROPERTIES
-                    + ".sslMode must be REQUIRED, VERIFY_CA, or VERIFY_IDENTITY when "
+                    + ".sslMode must be VERIFY_IDENTITY when "
                     + HIKARI_DATA_SOURCE_CLASS + " is configured in prod.");
         }
     }
@@ -249,11 +302,37 @@ public class DatasourceGuard {
             }
         }
 
+        if (enablesPublicKeyRetrieval(allowPublicKeyRetrieval)) {
+            throw invalidPublicKeyRetrieval(pkrLabel);
+        }
         if (!isEncryptedSslMode(sslMode)) {
             throw invalidSslMode(sslLabel);
         }
-        if (enablesPublicKeyRetrieval(allowPublicKeyRetrieval)) {
-            throw invalidPublicKeyRetrieval(pkrLabel);
+        if (!jdbcUrl.matches("jdbc:mysql://[A-Za-z0-9.-]+(:[0-9]{1,5})?/[a-z][a-z0-9_]{0,63}\\?[^#]+")) {
+            throw invalidSslMode(sslLabel);
+        }
+        var seen = new java.util.HashSet<String>();
+        for (String param : query.split("&")) {
+            String key = param.split("=", 2)[0];
+            if (!Set.of("sslMode", "allowPublicKeyRetrieval", "connectionTimeZone",
+                    "forceConnectionTimeZoneToSession", "useUnicode", "characterEncoding",
+                    "trustCertificateKeyStoreUrl", "trustCertificateKeyStoreType",
+                    "fallbackToSystemTrustStore").contains(key) || !seen.add(key)) {
+                throw invalidSslMode(sslLabel);
+            }
+            String value = param.contains("=") ? decodeUrlComponent(param.substring(param.indexOf('=') + 1)) : "";
+            if (("trustCertificateKeyStoreUrl".equals(key)
+                        && !value.matches("file:/(?!/)[a-zA-Z0-9._/-]+[.]jks") && !value.matches("file:[a-zA-Z]:/[a-zA-Z0-9._/-]+[.]jks"))
+                    || ("trustCertificateKeyStoreType".equals(key) && !"JKS".equals(value))
+                    || ("fallbackToSystemTrustStore".equals(key) && !"false".equals(value))
+                    || ("connectionTimeZone".equals(key) && !"+08:00".equals(value))
+                    || ("forceConnectionTimeZoneToSession".equals(key) && !"true".equals(value))) {
+                throw invalidSslMode(sslLabel);
+            }
+        }
+        if (!seen.containsAll(Set.of("trustCertificateKeyStoreUrl", "trustCertificateKeyStoreType",
+                "fallbackToSystemTrustStore"))) {
+            throw invalidSslMode(sslLabel);
         }
     }
 
@@ -284,7 +363,7 @@ public class DatasourceGuard {
 
     private static IllegalStateException invalidSslMode(String sslLabel) {
         return new IllegalStateException(
-                sslLabel + " must set sslMode to REQUIRED, VERIFY_CA, or VERIFY_IDENTITY when the prod profile is active.");
+                sslLabel + " must set sslMode to VERIFY_IDENTITY when the prod profile is active.");
     }
 
     private static IllegalStateException invalidPublicKeyRetrieval(String pkrLabel) {

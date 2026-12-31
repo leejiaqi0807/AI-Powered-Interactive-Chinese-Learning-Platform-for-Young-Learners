@@ -48,7 +48,7 @@ def sandbox():
         data = root / "mysql"
         port = free_port()
         args = [server, "--no-defaults", f"--datadir={data}", "--innodb-native-foreign-keys=ON"]
-        client_args = [client, "--no-defaults", "--protocol=TCP", "--host=127.0.0.1",
+        client_args = [client, "--no-defaults", "--no-login-paths", "--protocol=TCP", "--host=127.0.0.1",
                        "--user=root", "--port=" + port, "--connect-timeout=2", "-BN"]
         env.update(DB_HOST="127.0.0.1", DB_PORT=port, DB_USERNAME="root",
                    MS_QA_DIR=str(data), MS_QA_PORT=port, JWT_SECRET=secrets.token_hex(48),

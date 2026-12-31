@@ -106,7 +106,7 @@ def server_data(report, target):
         report["suites"].append(dict(name=file.stem[5:], **stats, failures_at=failures))
     counts["passed"] = counts["tests"] - sum(counts[k] for k in ("failures", "errors", "skipped"))
     report["counts"] = counts
-    require(len(files) >= 159 and counts["tests"] >= 2084 and counts["passed"] == counts["tests"],
+    require(len(files) >= 159 and counts["tests"] >= 2088 and counts["passed"] == counts["tests"],
             "Incomplete or failed Java suite")
     coverage = ET.parse(target / "site/jacoco/jacoco.xml").getroot()
     report["coverage"] = ratios(coverage)
@@ -114,7 +114,8 @@ def server_data(report, target):
                              if c.get("name").split("/")[-1] in {
                                  "JwtService", "AuthService", "AiGateway", "PrivacyLedger", "OutboundCostGuard",
                                  "PersonalDataExport", "AccountDeletionService", "AdminAuthenticator", "AdminFactors",
-                                 "AdminProofLimits", "AdminSessions", "AdminSessionGuard", "AdminSecurityController"}}
+                                 "AdminProofLimits", "AdminSessions", "AdminSessionGuard", "AdminSecurityController",
+                                 "DatabaseRelease", "DatasourceGuard"}}
     for k, minimum in dict(LINE=85, BRANCH=75).items():
         require(report["coverage"][k]["pct"] >= minimum, "Java coverage below threshold for " + k)
     jars = list(target.glob("*.jar"))
@@ -146,6 +147,10 @@ def server(report):
     report["lab_removed"] = True
     server_data(report, API / "target")
     require(not code, "Maven verification failed")
+    import db_release, db_restore, db_custody
+    for key, module in (("db_release", db_release), ("db_restore", db_restore), ("db_custody", db_custody)):
+        report[key] = module.verify()
+        require(report[key]["result"] == "passed" and report[key]["lab_removed"] is True, "Incomplete " + key)
 
 
 def inventory():
@@ -167,10 +172,20 @@ def release(report):
                 and data["commit"] == report["commit"] and data["run"] == report["run"],
                 "Failed, missing or stale result for " + check)
         if check == "server":
+            for section in ("db_release", "db_restore", "db_custody"):
+                evidence = data.get(section, {})
+                require(evidence.get("result") == "passed" and evidence.get("lab_removed") is True
+                        and (evidence.get("checks") or evidence.get("events")), "Missing " + section)
+            require(data["db_release"]["target"] == 7 and data["db_restore"]["orphans"] == 0
+                    and data['db_restore']['transport'] == 'VERIFY_IDENTITY'
+                    and data['db_release']['historical_restore']['same_catalog_and_data'] is True
+                    and data['db_release']['historical_restore']['source_removed'] is True
+                    and data["db_release"]["compatibility_warning_observed"] is True, "Database checks incomplete")
             require(data.get("admin_custody_and_alarm_selftest") == "passed", "Missing administrator policy tests")
         if check == "server" or check in browser.SUITES:
             require(data.get("lab_removed") is True, "Unconfirmed cleanup for " + check)
         if check in browser.SUITES:
+            require(data.get("restricted_db") is True, "Missing restricted runtime evidence for " + check)
             require(data.get("global_errors") == 0 and data.get("cases")
                     and all(case["outcome"] == "passed" for case in data["cases"]),
                     "Invalid browser results for " + check)
