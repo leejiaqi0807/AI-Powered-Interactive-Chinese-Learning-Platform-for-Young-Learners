@@ -242,7 +242,9 @@ class Lab:
         return self.run('mysqldump',role,[
             '--single-transaction','--quick','--skip-lock-tables','--skip-add-locks','--skip-disable-keys',
             '--skip-triggers','--no-tablespaces','--set-gtid-purged=OFF','--hex-blob','--no-create-info',
-            '--skip-extended-insert','--complete-insert','--compact','--order-by-primary',*self.masking_flag,db], b'')
+            # --compact resets tz-utc. Export in the same explicit UTC used by the loader.
+            '--skip-extended-insert','--complete-insert','--compact','--tz-utc',
+            '--order-by-primary',*self.masking_flag,db], b'')
 
 
 @dataclass
@@ -286,6 +288,14 @@ def snapshot(lab, role, db):
     rows = lines(lab.dump(role,db))
     require(before == metadata(lab,role,db), 'catalog drift')
     return Image(*before,rows)
+
+
+def history_times(lab, role, db):
+    rows = lines(lab.query(role, 'SELECT installed_rank,UNIX_TIMESTAMP(installed_on) '
+                           'FROM flyway_schema_history ORDER BY installed_rank;', db))
+    require(rows and all(re.fullmatch(r'[0-9]+\t[0-9]+', row) for row in rows),
+            'Invalid migration timestamps')
+    return rows
 
 
 # Only accept single-row data output from this process's own mysqldump.
@@ -374,6 +384,7 @@ def require_new(lab,target):
 
 def run_matrix(lab):
     lab.initialize()
+    source_times = history_times(lab, 'backup', SOURCE)
     original = snapshot(lab,'backup',SOURCE)
     ddl,rows = ordered(original)
     lab.test('all generated columns present',len(original.generated)==4)
@@ -427,6 +438,8 @@ def run_matrix(lab):
             lab.test(role+' uncommitted rows absent',not lab.dump('auditcopy',target))
             continue
         copy = snapshot(lab,'auditcopy',target)
+        lab.test('UTC restore preserves migration instants under a non-UTC server default',
+                 history_times(lab, 'auditcopy', target) == source_times)
         lab.test('full DDL including sequence values preserved',original.ddl==copy.ddl)
         lab.test('foreign keys preserved',original.foreign==copy.foreign)
         lab.test('index definitions preserved',original.indexes==copy.indexes)
@@ -453,8 +466,9 @@ def run_matrix(lab):
 def verify():
     start = monotonic()
     with db_custody.secure_lab() as tls:
-        tls.admin('SET GLOBAL require_secure_transport=ON')
+        tls.admin("SET GLOBAL require_secure_transport=ON; SET GLOBAL time_zone='+08:00';")
         lab = Lab(tls)
+        require(lab.query('root','SELECT @@session.time_zone;') == '+08:00', 'Lab timezone')
         result = run_matrix(lab)
     require(not lab.folder.exists(), 'lab removal incomplete')
     result.update(lab_removed=True,seconds=round(monotonic()-start,2))

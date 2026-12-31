@@ -174,6 +174,8 @@ def boot(tls, env, java, *, reject=False):
 def historical_copy():
     with db_custody.secure_lab() as tls:
         init(tls,'mslab')
+        # Exercise TIMESTAMP conversion even on a runner whose system zone is UTC.
+        tls.admin("SET GLOBAL time_zone='+08:00';")
         fixture(tls,4)
         tls.admin("SET time_zone='+08:00'; use mslab; insert into roles (created_at,updated_at,name) values (now(),now(),'ADMIN');"
                   "insert into users (id,active,created_at,updated_at,display_name,email,password_hash,session_version,"
@@ -188,10 +190,12 @@ def historical_copy():
                   "update cost_service_state set declined=17 where service='MAIL';")
         lab_db=db_restore.Lab(tls)
         lab_db.create_role('backup',[('SELECT','mslab','*')])
+        require(lab_db.query('backup', 'SELECT @@session.time_zone;') == '+08:00', 'V4 source timezone')
+        instants = db_restore.history_times(lab_db, 'backup', 'mslab')
         image=db_restore.snapshot(lab_db,'backup','mslab')
         lab_db.lock('backup')
     require(not tls.base.exists(), 'Source remained after capture')
-    return image
+    return image, instants
 
 
 def compare_history(image, copy):
@@ -226,7 +230,7 @@ def check_history_comparison(image):
         raise RuntimeError('V4 comparison accepted a changed fixture')
 
 
-def restore_history(tls, image):
+def restore_history(tls, image, instants):
     db=db_restore.Lab(tls)
     db.create_role('restore',[(db_restore.RESTORE_GRANT,'mslab','*')])
     db.create_role('auditcopy',[('SELECT','mslab','*')])
@@ -238,6 +242,7 @@ def restore_history(tls, image):
                         +'\nSELECT @@foreign_key_checks,@@unique_checks; COMMIT;', 'mslab')
         require(checks=='1\t1', 'Restore checks missing')
         copy = db_restore.snapshot(db,'auditcopy','mslab')
+        require(db_restore.history_times(db, 'auditcopy', 'mslab') == instants, 'V4 migration times shifted')
         compare_history(image, copy)
         return image.rows == copy.rows
     finally:
@@ -289,14 +294,15 @@ def verify():
     passed=[]
     for version in (0,3,4):
         if version == 4:
-            backup = historical_copy()
+            backup, instants = historical_copy()
         with db_custody.secure_lab() as tls:
             init(tls,'mslab')
             if version==3:
                 fixture(tls,version)
             if version==4:
                 check_history_comparison(backup)
-                same_order = restore_history(tls, backup)
+                same_order = restore_history(tls, backup, instants)
+                passed.append("V4 UTC reload preserved migration timestamps from a +08:00 source")
                 passed.append("V4 dump imported with constraints, dedicated identities, matching DDL and data after source destruction")
                 check_lock(tls,java)
                 passed.append("Concurrent release refused and advisory lock released")
