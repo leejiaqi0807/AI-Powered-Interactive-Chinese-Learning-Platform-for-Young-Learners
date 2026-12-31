@@ -1,4 +1,4 @@
-import { expect, request } from '@playwright/test'
+import { expect, request, type FullConfig } from '@playwright/test'
 
 import type { PageResponse } from '../src/types/api'
 import type { SupportQueueResponse } from '../src/types/ops'
@@ -11,7 +11,9 @@ import { API_BASE_URL, apiAuthHeaders, resultOf } from './support'
  * up, but the demo profile seeds in start-up runners that finish seconds later (config/seed), so the first spec could
  * otherwise meet an empty class catalogue. Signs in once only: sign-in attempts are rate-limited.
  */
-export default async function waitForDemoData(): Promise<void> {
+export default async function waitForDemoData(config: FullConfig): Promise<void> {
+  // Workers may start in a different hour. Keep the zone the server was launched with.
+  process.env.MS_QA_PLATFORM_ZONE = config.metadata.platformTimeZone
   const api = await request.newContext()
   try {
     // DemoClassesSeeder has published the catalogue; the admin account (DataSeeder, run first) exists by then.

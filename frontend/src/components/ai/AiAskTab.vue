@@ -39,6 +39,9 @@
         :tabindex="exchanges.length ? 0 : undefined"
         aria-live="polite"
         @scroll.passive="onThreadScroll"
+        @wheel.passive="cancelReturn"
+        @pointerdown="cancelReturn"
+        @keydown="cancelReturn"
       >
         <StatePanel
           v-if="!exchanges.length"
@@ -261,6 +264,7 @@ const stopAsking = () => stream?.abort()
 let activeOnScreen = true
 const threadResize = new ResizeObserver(scrollToEnd)
 let followedTop = 0
+let returnFrame: number | undefined
 
 const placeholder = computed(() => {
   if (props.blocked === 'limit') return t('aiHelper.limitPlaceholder')
@@ -278,6 +282,7 @@ onActivated(() => {
 })
 
 onDeactivated(() => {
+  cancelReturn()
   activeOnScreen = false
 })
 
@@ -314,6 +319,10 @@ function onThreadScroll(): void {
   if (activeOnScreen && log && exchanges.value.length) {
     // An automatic scroll can arrive after a resize, before the observer catches up.
     if (following.value && log.scrollTop === followedTop) return
+    if (returnFrame !== undefined) {
+      returnToEnd()
+      return
+    }
     following.value = log.scrollHeight - log.clientHeight - log.scrollTop <= 4
   }
 }
@@ -325,10 +334,28 @@ function scrollToEnd(): void {
   }
 }
 
+function cancelReturn(): void {
+  if (returnFrame !== undefined) cancelAnimationFrame(returnFrame)
+  returnFrame = undefined
+}
+
+// A preceding keyboard scroll can still deliver compositor updates after the click.
+// Keep the end anchored for two quiet frames unless the reader scrolls again.
+function returnToEnd(): void {
+  cancelReturn()
+  scrollToEnd()
+  returnFrame = requestAnimationFrame(() => {
+    returnFrame = requestAnimationFrame(() => {
+      returnFrame = undefined
+      scrollToEnd()
+    })
+  })
+}
+
 function showLatest(): void {
   following.value = true
   thread.value?.focus({ preventScroll: true })
-  scrollToEnd()
+  returnToEnd()
 }
 
 // Vue batches deltas into one scroll after each render.
@@ -408,6 +435,7 @@ async function ask(text: string): Promise<void> {
 }
 
 function newChat(): void {
+  cancelReturn()
   following.value = true
   exchanges.value = []
   sessionId = undefined
@@ -434,6 +462,7 @@ function onReported(): void {
 }
 
 onBeforeUnmount(() => {
+  cancelReturn()
   threadResize.disconnect()
   stopAsking()
 })

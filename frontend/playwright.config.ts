@@ -124,8 +124,10 @@ const javaBin = process.env.JAVA_HOME
 const main = localVoice ? 'service.ai.LoopbackVoice' : 'AichineseApplication'
 const profiles = localDigest ? 'local,loopback' : E2E_INSTALLED ? 'local' : 'demo'
 const bootCommand = `${javaBin} -Xmx640m @target-e2e/classpath.args com.example.aichinese.${main} --spring.profiles.active=${profiles}`
+const platformTimeZone = localMidnight ? beforeMidnightZone() : eveningZone()
 
 export default defineConfig({
+  metadata: { platformTimeZone },
   testDir: './e2e',
   forbidOnly: process.env.E2E_AUDIT === '1',
   ...(process.env.MS_QA_INVENTORY === '1' && process.argv.includes('--list')
@@ -152,7 +154,10 @@ export default defineConfig({
       : devices['Desktop Chrome']),
     baseURL: E2E_FRONTEND_URL,
     launchOptions: {
-      args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'],
+      args: [
+        '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1',
+        ...(process.env.MS_QA_SMOOTH_SCROLL === '1' ? ['--enable-smooth-scrolling'] : []),
+      ],
       executablePath: process.env.E2E_EDGE_EXECUTABLE_PATH || undefined,
     },
     // No retries are configured, so keep the trace of every failing test.
@@ -209,7 +214,7 @@ export default defineConfig({
         APP_EMAIL_PASSWORD_RESET_BASE_URL: E2E_FRONTEND_URL + '/reset-password',
         APP_SCHEDULING_ENABLED: String(localJobs || localTimers || localBatch || localDigest),
         // Start in the evening so jobs are due and seeded XP and quotas stay on the same platform day.
-        APP_DEFAULT_TIME_ZONE: localMidnight ? beforeMidnightZone() : eveningZone(),
+        APP_DEFAULT_TIME_ZONE: platformTimeZone,
         AI_REQUESTS_PER_DAY: aiMidnight ? '2' : '100',
         AI_REQUESTS_PER_MINUTE: '10',
         // Exercise real expiry, renewal and scheduled cleanup in a fresh installation.

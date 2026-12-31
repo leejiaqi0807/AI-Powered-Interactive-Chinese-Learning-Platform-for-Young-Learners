@@ -65,8 +65,15 @@ def cases(group):
         for test in spec["tests"]:
             results = test["results"]
             status = results[0]["status"] if len(results) == 1 and test["expectedStatus"] == "passed" else "invalid"
-            yield {"id": spec["id"], "file": spec["file"].replace("\\", "/"), "line": spec["line"],
-                   "outcome": status, "ms": sum(run["duration"] for run in results)}
+            case = {"id": spec["id"], "file": spec["file"].replace("\\", "/"), "line": spec["line"],
+                    "outcome": status, "ms": sum(run["duration"] for run in results)}
+            if status != "passed" and results:
+                # Only publish a line number from the same spec, never traces, text or local paths.
+                place = (results[0].get("error") or {}).get("location") or {}
+                if (Path(place.get("file", "")).name == Path(spec["file"]).name
+                        and isinstance(place.get("line"), int)):
+                    case["failure_line"] = place["line"]
+            yield case
 
 
 def browser(name, *filters, record=None):
@@ -80,6 +87,8 @@ def browser(name, *filters, record=None):
             ports.add(port)
             env["MS_QA_" + service] = port
         env["E2E_AUDIT"] = "1"
+        if name == "providers":
+            env["MS_QA_SMOOTH_SCROLL"] = "1"
         for flag in filter(bool, flags.split(",")):
             env["E2E_LOCAL_" + flag] = "1"
             if flag in ("DIGEST", "TIMERS", "LIBRARY"):

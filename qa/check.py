@@ -79,7 +79,7 @@ def web(report):
                         "failures": [i for i, t in enumerate(f["assertionResults"]) if t["status"] != "passed"]}
                        for f in tests["testResults"]]
     require(not code and tests["success"] and tests["numTotalTests"] == tests["numPassedTests"]
-            and tests["numTotalTests"] >= 4172 and all(f["status"] == "passed" for f in report["files"]),
+            and tests["numTotalTests"] >= 4176 and all(f["status"] == "passed" for f in report["files"]),
             "Incomplete Vitest suite")
     coverage = json.loads((UI / "coverage/coverage-summary.json").read_text("utf8"))["total"]
     report["coverage"] = coverage

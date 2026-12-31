@@ -125,6 +125,42 @@ describe('AiAskTab (Ask SparkBot)', () => {
     expect(wrapper.find('.section-header .btn-link').exists()).toBe(false)
   })
 
+  it.each(['wheel', 'pointerdown', 'keydown', 'settled'])(
+    'rejects stale scroll frames after Latest, then respects a fresh scroll (%s)',
+    async (action) => {
+      vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
+      try {
+        mockStream()
+        const wrapper = mountAsk()
+        const log = wrapper.get<HTMLElement>('[role="log"]')
+        Object.defineProperties(log.element, { scrollHeight: { value: 900 }, clientHeight: { value: 300 } })
+        await askQuestion(wrapper, 'Where is the station?')
+        log.element.scrollTop = 90
+        await log.trigger('scroll')
+        await wrapper.get('.section-header .btn-link').trigger('click')
+        vi.advanceTimersToNextFrame()
+        log.element.scrollTop = 530
+        await log.trigger('scroll')
+        expect(log.element.scrollTop).toBe(900)
+        expect(wrapper.find('.section-header .btn-link').exists()).toBe(false)
+        if (action === 'settled') {
+          vi.advanceTimersToNextFrame()
+          vi.advanceTimersToNextFrame()
+        } else {
+          await log.trigger(action)
+        }
+        log.element.scrollTop = 240
+        await log.trigger('scroll')
+        vi.advanceTimersToNextFrame()
+        vi.advanceTimersToNextFrame()
+        expect(log.element.scrollTop).toBe(240)
+        expect(wrapper.get('.section-header .btn-link').text()).toBe('Latest message')
+      } finally {
+        vi.useRealTimers()
+      }
+    },
+  )
+
   it.each([true, false])('keeps an unsent draft when trying a sample question (success=%s)', async (success) => {
     if (success) api.chatStream.mockResolvedValue(answered('Sample answer'))
     else api.chatStream.mockRejectedValue(new Error('offline'))

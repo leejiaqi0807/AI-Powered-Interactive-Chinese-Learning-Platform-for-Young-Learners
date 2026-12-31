@@ -38,7 +38,7 @@ Linux 全新主机可加 --with-deps 安装浏览器系统库。安装和依赖�
 | desktop | 访客导航、注册、登录、多语言、账号导出、计划、词卡、听力、拼写、描红、配对、复习、课程、测验、积分、管理员编辑、桌面宽度、失联恢复及跨页一致性 |
 | study、revision、sessions、multi | 空状态、等级迁移、草稿恢复、修订、角色权限、并发、续会、通知、课程可见性和完成记录 |
 | business、curriculum、library、courses、catalogue | 按业务链路核对界面、数据库和历史记录，包含完整课程发布、入班、退出及大目录翻页 |
-| providers、provider、editor、retention、operations、delivery | 多协议模拟、异常响应、超时、异步历史、故障切换、举报、通知与后台操作。operations 特意关闭邮件 |
+| providers、provider、editor、retention、operations、delivery | 多协议模拟、异常响应、超时、异步历史、故障切换、举报、通知与后台操作。providers 明确开启平滑滚动以复验对话阅读位置。operations 特意关闭邮件 |
 | mail、identity、visitors、account、closure、conflicts、mail_lifecycle、jobs、digest、service-en、service-bm、service-zh | 验证、改邮、重设、邀请、支持回复、任务与摘要，仅回环收件箱 |
 | expiry、timers、batch | 一小时令牌真过期、短会话实际失效、续会、批量清理 |
 | midnight、midnight-ai | 跨真实平台日、冷却解除、额度和学习计数重置 |
@@ -67,7 +67,7 @@ python qa/browser.py desktop privacy.spec.ts
 
 工作流监听 push、pull_request 和手动运行。只读仓库，不保存 checkout 凭证，不使用生产密钥。各组失败互不取消，最终 release-gate 需要所有前置检查成功且浏览器清单逐项相符。只上传经过筛选的摘要，保留 14 天。合并前查看每组输出，发布前复核同一提交的门槛和人工检查单。工作流在本地存在不代表远程已启用，仓库管理员需在获授权后设置必需检查和分支规则，手工发布入口也必须遵守检查单。
 
-- 前端至少 4,172 项，必须全部通过。行、语句、函数、分支最低覆盖率分别为 96%、94%、94%、90%。
+- 前端至少 4,176 项，必须全部通过。行、语句、函数、分支最低覆盖率分别为 96%、94%、94%、90%。
 - 后端至少 158 个套件、2,066 个测试，失败、错误、跳过均为零。JaCoCo 行和分支最低为 85% 和 75%。检查关键类及变更行的未覆盖分支，整体统计不能代替关键场景。
 - 浏览器至少 642 项，分组不重不漏，禁止 only、失败后重试、预期失败和跳过。实际成果以完整运行输出为准。
 - npm audit 的 high 或 critical 阻断，Maven 解析后的直接及传递依赖按公开坐标和版本查询 OSV。发现公告、查询失败、返回不全均不得放行。修复、升级或重新评估要保留来源和版本证据。生产 jar 必须包含单个 Nimbus JOSE + JWT 实现，禁止引入旧版 JJWT 组件。扫描结果只反映查询时已知的通告。

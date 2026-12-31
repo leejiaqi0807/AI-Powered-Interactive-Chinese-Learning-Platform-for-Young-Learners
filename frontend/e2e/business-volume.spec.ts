@@ -7,19 +7,30 @@ import { E2E_ACCOUNTS } from './accounts'
 import { fixtureSql } from './localDatabase'
 import { downloadCsvRows, expect, requireFixture, resultOf, saveLanguage, signIn, test, waitForApi } from './support'
 
-const series = `WITH RECURSIVE n AS (SELECT 1 AS i UNION ALL SELECT i+1 FROM n WHERE i<101),
-    sample AS (SELECT (a.i-1)*101+b.i AS num FROM n a CROSS JOIN n b),
-    history AS (SELECT num, TIMESTAMP('2025-06-01 09:00:00')+INTERVAL num SECOND AS dt FROM sample)`
-
 // Populate history without making thousands of provider calls or issuing external requests.
 // The ledger and CSV still come from the live administrator interface and real persistence code.
 function addHistory() {
+  // Audit filters use the platform day. DATETIME columns use the JVM's local time.
+  const zone = process.env.MS_QA_PLATFORM_ZONE ?? ''
+  expect(zone).toMatch(/^UTC[+-]\d{2}:00$/)
+  const midnight = Date.parse('2025-06-01T00:00:00' + zone.slice(3))
+  const start = midnight + 9 * 3_600_000
+  const localTime = (ms: number) =>
+    new Date(ms - new Date(ms).getTimezoneOffset() * 60_000).toISOString().slice(0, 19).replace('T', ' ')
+  const series = `WITH RECURSIVE n AS (SELECT 1 AS i UNION ALL SELECT i+1 FROM n WHERE i<101),
+    sample AS (SELECT (a.i-1)*101+b.i AS num FROM n a CROSS JOIN n b),
+    history AS (SELECT num, TIMESTAMP('${localTime(start)}')+INTERVAL num SECOND AS dt FROM sample)`
   fixtureSql(`INSERT INTO ai_usage_logs (created_at,updated_at,user_id,status,user_role,feature_key,input_summary,output_summary,error_summary)
     ${series} SELECT dt,dt,2,'FAILED','STUDENT','CHAT_TUTOR','private-marker-input','private-marker-output','Provider answered with HTTP 503.'
     FROM history WHERE num<=10005;
     INSERT INTO audit_logs (actor_user_id,created_at,updated_at,action_type,target_type,actor_email,description,request_id,target_label)
     ${series} SELECT 1,dt,dt,'ADMIN_CLASS_CREATE','CoursePackage','admin@fyp.local',CONCAT('Volume line ',num),CONCAT('vol-',num),CONCAT('Volume_target ',num)
-    FROM history WHERE num<=5005;`)
+    FROM history WHERE num<=5005;
+    INSERT INTO audit_logs (actor_user_id,created_at,updated_at,action_type,target_type,actor_email,description,request_id,target_label)
+    SELECT 1,dt,dt,'ADMIN_CLASS_CREATE','CoursePackage','admin@fyp.local','Outside selected day',marker,CONCAT('Volume_target ',marker)
+    FROM (SELECT TIMESTAMP('${localTime(midnight - 1000)}') AS dt, 'vol-before' AS marker
+      UNION ALL SELECT TIMESTAMP('${localTime(midnight + 86_400_000)}'), 'vol-after') AS boundaries;`)
+  return start
 }
 
 async function readPage<T>(page: Page, path: string, action: () => Promise<unknown>) {
@@ -32,7 +43,7 @@ async function readPage<T>(page: Page, path: string, action: () => Promise<unkno
 
 test('filtered AI and audit downloads keep the newest 10000 and 5000 rows with no private text', async ({ page }) => {
   test.setTimeout(150_000)
-  addHistory()
+  const start = addHistory()
   const latest = (kind: string) =>
     fixtureSql(
       `SELECT description FROM audit_logs WHERE action_type='${kind}_EXPORTED' ORDER BY id DESC LIMIT 1`,
@@ -128,9 +139,12 @@ test('filtered AI and audit downloads keep the newest 10000 and 5000 rows with n
   const row = page.getByTestId('admin-audit-row')
   const keyword = page.getByTestId('admin-audit-search')
   await audit(() => keyword.fill('Volume_target'))
-  await audit(() => page.getByTestId('admin-audit-action').selectOption('ADMIN_CLASS_CREATE'))
-  await audit(() => page.getByTestId('admin-audit-from').fill('2025-06-01'))
-  await audit(() => page.getByTestId('admin-audit-to').fill('2025-06-01'))
+  const allDates = await audit(() => page.getByTestId('admin-audit-action').selectOption('ADMIN_CLASS_CREATE'))
+  expect(allDates.totalItems).toBe(5007)
+  const from = await audit(() => page.getByTestId('admin-audit-from').fill('2025-06-01'))
+  expect(from.totalItems).toBe(5006)
+  const to = await audit(() => page.getByTestId('admin-audit-to').fill('2025-06-01'))
+  expect(to.totalItems).toBe(5005)
   const selections = await audit(() => page.locator('#admin-audit-actor').fill('ADMIN@fyp.local'))
   expect(selections.totalItems).toBe(5005)
   expect(selections.items).toHaveLength(10)
@@ -143,7 +157,6 @@ test('filtered AI and audit downloads keep the newest 10000 and 5000 rows with n
   expect(entries).toHaveLength(5001)
   expect(entries[0]).toBe('Time,Action,Category')
   // The description, actor and target stay out of the export. The fixture creates one event per second.
-  const start = new Date(2025, 5, 1, 9).getTime()
   expect(
     entries.slice(1).every((entry, i) => {
       const [time, ...columns] = entry.split(',')
