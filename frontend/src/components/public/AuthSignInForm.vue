@@ -79,9 +79,21 @@
       />
     </div>
 
+    <label v-if="challenge" class="field"
+      >{{ security.otp }}
+      <input
+        id="login-otp"
+        v-model.trim="otp"
+        type="password"
+        inputmode="numeric"
+        maxlength="6"
+        autocomplete="one-time-code"
+      />
+    </label>
+    <p v-if="challenge" class="callout">{{ security.expiry }}</p>
     <div class="auth-form-row">
       <label class="choice auth-choice">
-        <input v-model="form.keepSignedIn" type="checkbox" data-testid="keep-signed-in" />
+        <input v-model="form.keepSignedIn" :disabled="challenge" type="checkbox" data-testid="keep-signed-in" />
         <span>{{ t('auth.keepSignedIn') }}</span>
       </label>
       <!-- The page to go back to after signing in goes along, and comes back with "Back to sign in". -->
@@ -107,10 +119,13 @@
       <span>{{ busy ? t('auth.signingIn') : t('common.signIn') }}</span>
       <IconGlyph name="chevronRight" :size="18" />
     </button>
+    <AdminRecovery />
   </form>
 </template>
 
 <script setup lang="ts">
+import { securityText as security } from '@/api/adminSecurity'
+import AdminRecovery from '@/components/account/AdminRecovery.vue'
 import { isCancel } from 'axios'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { I18nT } from 'vue-i18n'
@@ -166,7 +181,7 @@ const {
 const loginError = computed(() => {
   const failure = loginFailure.value
   if (!failure) return null
-  if (failure === 'credentials') return t('auth.wrongCredentials')
+  if (failure === 'credentials') return challenge.value ? security.value.error : t('auth.wrongCredentials')
   if (failure === 'fields') {
     if (!addressValid.value) return t('common.emailInvalid')
     return isBlankPassword(form.password) ? t('auth.passwordRequired') : null
@@ -196,6 +211,12 @@ const blockedNoticeId = computed(() => {
 const describedBy = computed(() => blockedNoticeId.value ?? (loginError.value ? 'login-error' : undefined))
 
 // The lockout and the refusal belong to one e-mail address; another address may be tried.
+const challenge = ref(false),
+  otp = ref('')
+watch(address, () => {
+  challenge.value = false
+  otp.value = ''
+})
 watch(address, endPause)
 
 function endPause(): void {
@@ -251,7 +272,7 @@ function pauseSignIn(seconds: number): void {
 
 onBeforeUnmount(() => clearTimeout(unlockTimer))
 
-function focusField(id: 'login-email' | 'login-password', previous = document.activeElement): void {
+function focusField(id: 'login-email' | 'login-password' | 'login-otp', previous = document.activeElement): void {
   void nextTick(() => {
     if (isShown() && focusStayedOrDropped(previous)) document.getElementById(id)?.focus()
   })
@@ -285,10 +306,24 @@ async function submit(): Promise<void> {
       signedIn.keepSignedIn === keepSignedIn
     if (!alreadySignedIn) {
       try {
-        await auth.login(currentAddress, password, keepSignedIn)
+        if (challenge.value) {
+          if (!/^[0-9]{6}$/.test(otp.value)) {
+            focusField('login-otp')
+            return
+          }
+          await auth.login(currentAddress, password, false, otp.value)
+        } else await auth.login(currentAddress, password, keepSignedIn)
         signedIn = { email: currentAddress, keepSignedIn, session: getAuthSessionVersion() }
       } catch (reason) {
         if (isUnmounted() || currentAddress !== address.value || isCancel(reason)) return
+        otp.value = ''
+        if (apiErrorStatus(reason) === 412) {
+          challenge.value = true
+          form.keepSignedIn = false
+          await nextTick()
+          focusField('login-otp')
+          return
+        }
         handleLoginFailure(reason, password, focusAtSubmit)
         return
       }
@@ -311,7 +346,7 @@ function handleLoginFailure(reason: unknown, password: string, previous: Element
     pauseSignIn(retryAfterSeconds(reason) ?? DEFAULT_LOCK_SECONDS)
   } else {
     if (!isShown()) return
-    loginFailure.value = status === 401 ? 'credentials' : { reason }
+    loginFailure.value = status === 401 || (status === 403 && challenge.value) ? 'credentials' : { reason }
     focusField('login-password', previous)
     return
   }

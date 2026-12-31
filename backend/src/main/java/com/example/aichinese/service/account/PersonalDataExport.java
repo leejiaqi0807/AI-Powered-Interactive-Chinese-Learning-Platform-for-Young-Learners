@@ -12,6 +12,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.entity.User;
 import com.example.aichinese.security.SecurityUserDetails;
+import com.example.aichinese.util.LanguageCodes;
 import lombok.RequiredArgsConstructor;
 
 @Service
@@ -47,7 +48,8 @@ public class PersonalDataExport {
         Map.entry("history", "SELECT purpose,policy_version,decision,language_code,recorded_at FROM privacy_events WHERE user_id=? ORDER BY id")
     );
 
-    @Transactional(timeout = 20)
+    // The account lock serialises exports. Count accepted requests after competing commits become visible.
+    @Transactional(timeout = 20, isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public Map<String, List<Map<String, Object>>> download(SecurityUserDetails principal, String password, String ip) {
         User owner = auth.requireCurrentPassword(principal, password, ip);
         if (db.queryForObject("""
@@ -64,7 +66,7 @@ public class PersonalDataExport {
             }
             data.put(entry.getKey(), rows);
         }
-        ledger.record(owner, "EXPORT", "GENERATED", owner.getPreferredLanguage());
+        ledger.record(owner, "EXPORT", "GENERATED", LanguageCodes.normalizeOrDefault(owner.getPreferredLanguage()));
         return data;
     }
 }

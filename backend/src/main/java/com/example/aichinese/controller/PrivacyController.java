@@ -1,6 +1,7 @@
 package com.example.aichinese.controller;
 
 import com.example.aichinese.dto.ApiResponse;
+import com.example.aichinese.dto.auth.MaxUtf8Bytes;
 import com.example.aichinese.security.ClientIpResolver;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.account.PersonalDataExport;
@@ -26,7 +27,7 @@ public class PrivacyController {
     public record Choice(@Positive long owner, @NotNull Boolean allowed,
                          @NotBlank @Size(max=40) String version,
                          @NotBlank @Pattern(regexp=LanguageCodes.SUPPORTED_PATTERN) String language) {}
-    public record Proof(@NotBlank @Size(max=256) String password) {
+    public record Proof(@NotBlank @MaxUtf8Bytes String password) {
         @Override public String toString() { return "Proof[redacted]"; }
     }
 

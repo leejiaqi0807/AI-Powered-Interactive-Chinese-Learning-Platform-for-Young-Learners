@@ -13,7 +13,12 @@ public record LoginRequest(
         @MaxUtf8Bytes
         String password,
         /** "Keep me signed in": a persistent refresh cookie; otherwise it ends with the browser session (default true). */
-        Boolean keepSignedIn) {
+        Boolean keepSignedIn,
+        @jakarta.validation.constraints.Size(max = 6) String otp) {
+
+    public LoginRequest(String email, String password, Boolean keepSignedIn) {
+        this(email, password, keepSignedIn, null);
+    }
 
     public LoginRequest {
         email = normalizeEmail(email);

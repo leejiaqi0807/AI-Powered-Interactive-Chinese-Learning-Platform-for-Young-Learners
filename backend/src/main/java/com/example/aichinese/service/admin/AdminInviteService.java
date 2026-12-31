@@ -266,6 +266,9 @@ public class AdminInviteService {
         User saved = authService.createAccountWithEncodedPassword(request.fullName(), invite.getEmail(), encodedPassword,
                 LanguageCodes.normalizeOrDefault(request.preferredLanguage()), RoleName.ADMIN);
         saved.setEmailVerifiedAt(now);
+        if (saved.requirePrimaryRole() == com.example.aichinese.entity.enums.RoleName.ADMIN) {
+            com.example.aichinese.service.account.AdminSessions.signal("ADMIN_CREATED");
+        }
 
         auditLogService.record(saved, "ADMIN_INVITE_ACCEPTED", AuditTarget.user(saved), null,
                 "The invited admin set a password; the admin account is active.");

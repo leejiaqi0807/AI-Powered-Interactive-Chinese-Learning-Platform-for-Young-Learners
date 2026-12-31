@@ -44,6 +44,7 @@ const providerAndMail = providerTests && standardMail
 // Exclude the same suites from the default run that we opt into on a dedicated stack.
 // The three SMTP suites use separate server windows and cannot share the mailbox.
 const localSuites = {
+  '**/77-admin-mfa.spec.ts': process.env.E2E_LOCAL_ADMIN_MFA === '1',
   '**/library-courses.spec.ts': localLibrary,
   '**/jobs.spec.ts': localJobs,
   '**/timers.spec.ts': localTimers,
@@ -161,7 +162,7 @@ export default defineConfig({
       executablePath: process.env.E2E_EDGE_EXECUTABLE_PATH || undefined,
     },
     // No retries are configured, so keep the trace of every failing test.
-    trace: 'retain-on-failure',
+    trace: process.env.MS_QA_MFA ? 'off' : 'retain-on-failure',
   },
   webServer: [
     {
@@ -177,6 +178,8 @@ export default defineConfig({
         DB_PORT: e2eDatabasePort(),
         SERVER_ADDRESS: '127.0.0.1',
         SERVER_PORT: String(E2E_BACKEND_PORT),
+        APP_ADMIN_DIRECTORY: process.env.MS_QA_MFA || '',
+        APP_ADMIN_REQUIRED: process.env.MS_QA_MFA ? 'true' : 'false',
         DEFAULT_ADMIN_EMAIL: E2E_ACCOUNTS.admin.email,
         DEFAULT_ADMIN_PASSWORD: E2E_ACCOUNTS.admin.password,
         DEMO_STUDENT_PASSWORD: E2E_ACCOUNTS.student.password,

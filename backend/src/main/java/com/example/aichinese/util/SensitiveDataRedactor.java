@@ -33,10 +33,13 @@ public final class SensitiveDataRedactor {
                     + "|(?:run[-_ ]?)?signature|ref_text"
                     + "|(?:session[-_ ]?id|jsessionid|sid)"
                     + "|password[-_ ]?hash"
+                    + "|(?:t?otp|manual[-_ ]?key|recovery[-_ ]?code|permit|enrollment[-_ ]?token|sealed[-_ ]?seed)"
                     + "|(?:invite|confirm(?:ation)?)[-_ ]?code|invite"
                     + "|(?:(?:current|new|confirm|old)[-_ ]?)?password|passcode|credential"
                     + "|(?:(?:client|app|jwt|signing)[-_ ]?)?secret(?:[-_ ]?(?:key|id))?"
                     + "|(?:x[-_ ]?)?api[-_ ]?key|email";
+    private static final Pattern RECOVERY_ARRAY = Pattern.compile(
+            "(?i)(\\brecovery[-_ ]?codes\\b(?:\\\\?[\"'])?\\s*[:=]\\s*)\\[[^\\]]*+(?:\\]|$)");
     private static final String SENSITIVE_LINK_KEYS = "(?:reset|invite|confirm(?:ation)?)[-_ ]?link";
     private static final String JSON_SENSITIVE_KEYS =
             SENSITIVE_KEYS + "|" + SENSITIVE_LINK_KEYS + "|authorization|(?:set[-_ ]?)?cookie";
@@ -82,6 +85,7 @@ public final class SensitiveDataRedactor {
 
         String redacted = FORMAT_CHARACTERS.matcher(value).replaceAll("");
         redacted = OTHER_CONTROL_CHARACTERS.matcher(redacted).replaceAll(" ");
+        redacted = RECOVERY_ARRAY.matcher(redacted).replaceAll("$1[]");
         redacted = JSON_SENSITIVE_VALUE_PATTERN.matcher(redacted).replaceAll("$1" + REDACTED + "$2");
         redacted = JSON_SENSITIVE_NUMERIC_PATTERN.matcher(redacted).replaceAll("$1$2" + REDACTED + "$2");
         redacted = ESCAPED_JSON_SENSITIVE_VALUE_PATTERN.matcher(redacted)

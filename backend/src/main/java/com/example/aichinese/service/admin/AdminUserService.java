@@ -56,6 +56,7 @@ public class AdminUserService {
     private final EmailChangeTokenRepository emailChangeTokenRepository;
     private final AdminInviteService adminInviteService;
     private final CurrentAccount currentAccount;
+    private final com.example.aichinese.service.account.AdminFactors factors;
 
     /** {@code keyword} matches the name or e-mail; {@code role} (STUDENT or ADMIN) and {@code active} narrow the list. */
     @Transactional(readOnly = true)
@@ -88,7 +89,15 @@ public class AdminUserService {
             return toDetail(currentUser, target);
         }
 
+        // Both users are write-locked in id order. A legacy account cannot remove the last protected operator.
+        if (target.requirePrimaryRole() == RoleName.ADMIN && factors.enrolled(target.getId())
+                && !factors.recoveryReady(admin.getId())) {
+            throw new ResponseStatusException(BAD_REQUEST, "Verify your administrator account first.");
+        }
         target.setActive(false);
+        if (target.requirePrimaryRole() == com.example.aichinese.entity.enums.RoleName.ADMIN) {
+            com.example.aichinese.service.account.AdminSessions.signal("ADMIN_DISABLED");
+        }
         refreshTokenService.invalidateSessions(target);
         LocalDateTime now = LocalDateTime.now();
         passwordResetTokenRepository.retireOpenTokensForUser(target.getId(), now);
@@ -120,6 +129,9 @@ public class AdminUserService {
         }
 
         target.setActive(true);
+        if (target.requirePrimaryRole() == com.example.aichinese.entity.enums.RoleName.ADMIN) {
+            com.example.aichinese.service.account.AdminSessions.signal("ADMIN_REACTIVATED");
+        }
         notificationService.safeCreateNotification(
                 target,
                 NotificationService.draft(

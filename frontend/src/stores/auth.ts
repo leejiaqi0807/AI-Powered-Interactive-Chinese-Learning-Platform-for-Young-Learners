@@ -180,7 +180,7 @@ export const useAuthStore = defineStore('auth', () => {
     return shouldRestore ? restoreSession() : restoreInFlight?.promise
   }
 
-  async function login(email: string, password: string, keepSignedIn: boolean): Promise<void> {
+  async function login(email: string, password: string, keepSignedIn: boolean, otp?: string): Promise<void> {
     clearSession()
     let version = getAuthSessionVersion()
     loading.value = true
@@ -191,7 +191,7 @@ export const useAuthStore = defineStore('auth', () => {
       // queued until they can check the new account, even if they start during that interval.
       await withSessionCookie(async () => {
         requireCurrentSession(version)
-        const { token } = await authApi.login({ email, password, keepSignedIn })
+        const { token } = await authApi.login({ email, password, keepSignedIn, ...(otp ? { otp } : {}) })
         requireCurrentSession(version)
         safeSetItem(storageKeys.signInMarker, `${Date.now()}-${Math.random()}`)
         issued = { superseded: watchSignIns(), previousAnnouncement: safeGetItem(storageKeys.sessionOwner) }

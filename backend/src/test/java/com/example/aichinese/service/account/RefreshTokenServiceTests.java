@@ -49,7 +49,7 @@ class RefreshTokenServiceTests {
     private final UserRepository userRepository = mock(UserRepository.class);
     private final EntityManager entityManager = mock(EntityManager.class);
     private final RefreshTokenService service = new RefreshTokenService(refreshTokenRepository, userRepository,
-            securityProperties("RuntimeStyleJwtSecretForRefreshTests1234567890AB", 3_600_000L, false), entityManager);
+            securityProperties("RuntimeStyleJwtSecretForRefreshTests1234567890AB", 3_600_000L, false), entityManager, mock(AdminSessions.class));
 
     @Test
     void rotateUsesLockedLookupBeforeMintingReplacement() {

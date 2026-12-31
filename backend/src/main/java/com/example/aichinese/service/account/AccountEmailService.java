@@ -166,6 +166,9 @@ public class AccountEmailService {
         user.setEmail(newEmail);
         // The link went to the new address, so opening it confirms that address too.
         user.setEmailVerifiedAt(now);
+        if (user.requirePrimaryRole() == com.example.aichinese.entity.enums.RoleName.ADMIN) {
+            com.example.aichinese.service.account.AdminSessions.signal("ADMIN_EMAIL_CHANGED");
+        }
         refreshTokenService.invalidateSessions(user);
         // Signing in with the new address may have been tried before the link was opened.
         authService.liftSignInPause(user, clientIp);

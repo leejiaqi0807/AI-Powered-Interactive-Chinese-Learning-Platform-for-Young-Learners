@@ -43,11 +43,23 @@ public class RefreshTokenService {
     private final UserRepository userRepository;
     private final SecurityProperties securityProperties;
     private final EntityManager entityManager;
+    private final AdminSessions admins;
 
     /** Issues a new session; callers acquire the account write lock after BCrypt verification and hold it through this insert. */
     @Transactional
     public RefreshTokenIssue issue(User user, boolean persistent) {
-        return saveToken(user, UUID.randomUUID().toString(), persistent, LocalDateTime.now()).issue();
+        // Some internal callers retain a detached account between transactions. Reload roles before
+        // classifying the sign-in. Never treat an unavailable lazy role collection as a learner.
+        User current = entityManager.contains(user) ? user :
+                userRepository.findWithRolesById(user.getId()).orElseThrow(RefreshTokenService::unauthorizedRefresh);
+        return issue(current, persistent, false);
+    }
+
+    @Transactional
+    RefreshTokenIssue issue(User user, boolean persistent, boolean verified) {
+        String family = UUID.randomUUID().toString();
+        admins.opened(user, family, verified);
+        return saveToken(user, family, persistent, LocalDateTime.now()).issue();
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED,
@@ -68,6 +80,9 @@ public class RefreshTokenService {
                 .orElseThrow(RefreshTokenService::unauthorizedRefresh);
         LocalDateTime now = LocalDateTime.now();
 
+        if (user.orderedRoleNames().anyMatch(com.example.aichinese.entity.enums.RoleName.ADMIN::equals)) {
+            admins.check(userId, current.getFamilyId(), false, false);
+        }
         if (current.getRotatedAt() != null) {
             if (now.isBefore(current.getRotatedAt().plus(ROTATION_GRACE_WINDOW))) {
                 // The first replacement stays valid too, as the browser may keep either cookie. Signing out or changing
@@ -142,6 +157,9 @@ public class RefreshTokenService {
         User user = refreshToken.getUser();
         int revoked = refreshTokenRepository.revokeActiveTokenFamilyOfUser(user.getId(), refreshToken.getFamilyId(), now);
         if (revoked > 0) {
+            if (user.orderedRoleNames().anyMatch(com.example.aichinese.entity.enums.RoleName.ADMIN::equals)) {
+                org.slf4j.LoggerFactory.getLogger(RefreshTokenService.class).warn("MS_ADMIN_SECURITY event=ADMIN_SESSION_REPLAY");
+            }
             advanceSessionVersion(user);
         }
     }

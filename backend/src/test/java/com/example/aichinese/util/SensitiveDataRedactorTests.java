@@ -8,6 +8,34 @@ import java.time.Duration;
 import org.junit.jupiter.api.Test;
 
 class SensitiveDataRedactorTests {
+    @Test
+    void masksRecoveryListsAcrossStructuredAndPlainDiagnostics() {
+        String first = java.util.UUID.randomUUID().toString();
+        String second = java.util.UUID.randomUUID().toString();
+        String array = "[\"" + first + "\",\"" + second + "\"]";
+        String body = "{\"recoveryCodes\":" + array + "}";
+        for (String sample : java.util.List.of(body, body.replace("\"", "\\\""),
+                "{\"recovery_codes\":" + array + "}", "{'recoveryCodes':" + array + "}",
+                "recoveryCodes=" + array, "recoveryCodes=[" + first + ", " + second + "]",
+                "recovery-codes=" + array.substring(0, array.length() - 1))) {
+            String safe = SensitiveDataRedactor.redactText(sample);
+            org.junit.jupiter.api.Assertions.assertFalse(safe.contains(first) || safe.contains(second));
+        }
+        assertThat(SensitiveDataRedactor.redactText("recoveryCodes=[] event=ADMIN_NEW_DEVICE"))
+                .isEqualTo("recoveryCodes=[] event=ADMIN_NEW_DEVICE");
+    }
+
+    @Test
+    void doesNotLogVerificationMaterial() {
+        String value = com.example.aichinese.service.SecureTokens.newRawToken();
+        for (String name : java.util.List.of("manualKey", "otp", "permit", "recoveryCode", "enrollmentToken")) {
+            org.junit.jupiter.api.Assertions.assertFalse(SensitiveDataRedactor.redactText(
+                    "{\"" + name + "\":\"" + value + "\"}").contains(value));
+        }
+        org.junit.jupiter.api.Assertions.assertFalse(SensitiveDataRedactor.redactText(
+                "{\"recoveryCodes\":[\"" + value + "\"]}").contains(value));
+    }
+
 
     private static final String TEXT_REDACTED = SensitiveDataRedactor.REDACTED;
     private static final String EMAIL = "learner@example.com";

@@ -36,11 +36,21 @@ public class ExpiredRecordCleanup {
     private final RefreshTokenRepository refreshTokenRepository;
     private final OperationReceiptRepository receiptRepository;
     private final TransactionRunner transactions;
+    private final org.springframework.jdbc.core.JdbcTemplate db;
 
     /** Every hour while background jobs run (app.scheduling.enabled). */
     @Scheduled(fixedDelay = 60, initialDelay = 5, timeUnit = TimeUnit.MINUTES)
     public void run() {
         LocalDateTime now = LocalDateTime.now();
+        // Deadlines are enforced on access, independently of this bounded cleanup.
+        try {
+            db.update("delete from admin_enrollments where expires_at<=? limit 500", now);
+            db.update("delete from admin_recovery_codes where expires_at<=? limit 500", now);
+            db.update("delete from admin_proof_limits where until_at<=? limit 500", now);
+            db.update("delete from admin_sessions where started_at<=? limit 500", now.minusHours(12));
+        } catch (RuntimeException failure) {
+            log.warn("Administrator expiry cleanup failed: {}", ExceptionLogUtils.safeSummary(failure));
+        }
         remove("ended sign-in tokens", refreshTokenRepository, () -> refreshTokenRepository.lockEnded(now, BATCH_SIZE));
         remove("old operation receipts", receiptRepository, () -> receiptRepository.lockOlderThan(RECEIPT_DAYS, BATCH_SIZE));
     }

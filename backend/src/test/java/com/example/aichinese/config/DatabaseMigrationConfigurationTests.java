@@ -113,7 +113,7 @@ class DatabaseMigrationConfigurationTests {
             assertThat(files.map(path -> path.getFileName().toString()).sorted())
                     .containsExactly("V1__schema.sql", "V2__retention_and_query_indexes.sql", "V3__correct_supplied_texts.sql",
                             "V4__outbound_cost_reservations.sql", "V5__privacy_choices.sql",
-                            "V6__pending_support_erasure.sql");
+                            "V6__pending_support_erasure.sql", "V7__administrator_security.sql");
         }
     }
 

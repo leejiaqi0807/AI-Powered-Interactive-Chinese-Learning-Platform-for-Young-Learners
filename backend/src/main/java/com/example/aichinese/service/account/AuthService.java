@@ -81,6 +81,7 @@ public class AuthService {
     private final EmailProperties emailProperties;
     private final EmailConfirmationService emailConfirmationService;
     private final PrivacyLedger privacy;
+    private final AdminFactors factors;
     private final CurrentAccount currentAccount;
     private final EntityManager entityManager;
 
@@ -182,7 +183,9 @@ public class AuthService {
         // FRAUTH05: reveal "unavailable" only after the password matched, without counting a failed attempt.
         AccountGuards.requireAvailable(user);
 
-        RefreshTokenIssue refreshToken = refreshTokenService.issue(user, request.keepSignedIn());
+        boolean admin = user.orderedRoleNames().anyMatch(RoleName.ADMIN::equals);
+        boolean verified = admin && factors.signIn(user, request.otp());
+        RefreshTokenIssue refreshToken = refreshTokenService.issue(user, request.keepSignedIn() && !verified, verified);
         liftSignInPause(user, clientIp);
         return sessionWithAccessToken(user, refreshToken);
     }
@@ -288,6 +291,10 @@ public class AuthService {
         }
         entityManager.refresh(token, LockModeType.PESSIMISTIC_WRITE);
         requireResetTokenUnusedAndUnexpired(token);
+        if (user.orderedRoleNames().anyMatch(RoleName.ADMIN::equals) && factors.enrolled(user.getId())) {
+            factors.signIn(user, request.otp());
+            factors.event(user, "ADMIN_PASSWORD_RESET");
+        }
         LocalDateTime now = LocalDateTime.now();
 
         if (passwordResetTokenRepository.consumeActiveToken(token.getId(), now) != 1) {
@@ -366,7 +373,9 @@ public class AuthService {
         auditUser(user, "PASSWORD_CHANGED", "User changed their password; other sessions were signed out.");
 
         // A session signed in without "Keep me signed in" (a shared computer) must not come back persistent.
-        return sessionWithAccessToken(user, refreshTokenService.issue(user, currentUser.isPersistentSession()));
+        boolean protectedAdmin = currentUser.hasRole(RoleName.ADMIN) && factors.enrolled(user.getId());
+        if (protectedAdmin) factors.event(user, "ADMIN_PASSWORD_CHANGED");
+        return sessionWithAccessToken(user, refreshTokenService.issue(user, currentUser.isPersistentSession(), protectedAdmin));
     }
 
     /**
@@ -459,6 +468,7 @@ public class AuthService {
 
     private void recordLoginFailure(String email, String clientIp) {
         if (loginAttemptLimiter.recordFailure(email, clientIp)) {
+            org.slf4j.LoggerFactory.getLogger(AuthService.class).warn("MS_ADMIN_SECURITY event=LOGIN_LOCKOUT");
             // The lockout survives the rejected request, so its audit must survive rollback too.
             auditLogService.safeRecordInNewTransaction("LOGIN_LOCKOUT", AuditLogService.TARGET_USER,
                     "Login lockout engaged after repeated failed attempts.");

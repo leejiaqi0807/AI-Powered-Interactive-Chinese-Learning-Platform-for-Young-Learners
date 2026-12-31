@@ -483,8 +483,11 @@ class AdminAiProvidersIntegrationTests extends ApiIntegrationTest {
     @Test
     void theConnectionTestIsLimitedPerAdmin() throws Exception {
         String email = uniqueEmail("ai-providers-tester");
-        String tester = api.authorisedStudent(email);
+        String learner = api.authorisedStudent(email);
         try (var ignored = temporaryAdminRole(user(email).getId())) {
+            // Role changes never turn an old learner cookie into an administrator session.
+            mockMvc.perform(api.authPost(PROVIDERS + "/CHAT_TUTOR/test", learner)).andExpect(status().isUnauthorized());
+            String tester = api.login(email, com.example.aichinese.support.LearningApiTestClient.USER_PASSWORD);
             for (int test = 0; test < 10; test++) {
                 mockMvc.perform(api.authPost(PROVIDERS + "/CHAT_TUTOR/test", tester)).andExpect(status().isOk());
             }

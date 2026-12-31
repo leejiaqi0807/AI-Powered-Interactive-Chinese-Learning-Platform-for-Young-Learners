@@ -196,17 +196,21 @@ test('a failed sign-in page download after a committed reset reopens the destina
       events.push('document ' + response.status())
     }
   })
-  await visitor.route(
-    /\/assets\/AuthPage-[^/]+\.js$/,
-    async (route) => {
-      events.push('lost script')
-      await route.abort('connectionreset')
-    },
-    { times: 1 },
-  )
+  // The browser may retry a failed module preload as a separate dynamic import.
+  // Keep the route unavailable for this document so only a real document reload can recover.
+  let interrupted = 0
+  await visitor.route(/\/assets\/AuthPage-[^/]+\.js$/, async (route) => {
+    if (events.includes('document 200')) {
+      await route.fallback()
+      return
+    }
+    if (interrupted++ === 0) events.push('lost script')
+    await route.abort('connectionreset')
+  })
   await visitor.locator('form button[type=submit]').click()
   await expect(visitor).toHaveURL('/auth?reset=done')
   await expect(visitor.getByTestId('login-submit')).toBeVisible()
+  expect(interrupted).toBeGreaterThan(0)
   expect(events).toEqual(['reset 200', 'lost script', 'document 200'])
   expect(resets()).toBe(1)
   await page.reload()

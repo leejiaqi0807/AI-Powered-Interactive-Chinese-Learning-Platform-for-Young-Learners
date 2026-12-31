@@ -120,6 +120,13 @@ public class AuditLogService {
                 description));
     }
 
+    /** Unauthenticated verification failure. Never attribute the attempt to the victim as actor. */
+    @Transactional
+    public void rejectedAdminProof(String actionType, Long id) {
+        auditLogRepository.save(newAuditLog(null, null, actionType, AuditTarget.of(TARGET_USER, id), null,
+                "Administrator verification failed. No session granted."));
+    }
+
     private static AuditLog newAuditLog(
             User actor,
             String actorEmail,

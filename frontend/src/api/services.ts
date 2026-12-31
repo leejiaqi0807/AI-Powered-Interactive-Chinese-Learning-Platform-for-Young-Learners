@@ -17,7 +17,7 @@ import { apiGet, apiPatch, apiPost } from './request'
 
 export const authApi = {
   /** `keepSignedIn` false: the refresh cookie ends with the browser session ("Keep me signed in" unticked). */
-  login(payload: { email: string; password: string; keepSignedIn: boolean }) {
+  login(payload: { otp?: string; email: string; password: string; keepSignedIn: boolean }) {
     return apiPost<AuthResponse>('/auth/login', payload)
   },
   registerStudent(payload: {
@@ -41,7 +41,7 @@ export const authApi = {
   forgotPassword(email: string) {
     return apiPost<void>('/auth/forgot-password', { email })
   },
-  resetPassword(payload: { token: string; password: string; confirmPassword: string }) {
+  resetPassword(payload: { otp?: string; token: string; password: string; confirmPassword: string }) {
     return apiPost<void>('/auth/reset-password', payload)
   },
   checkResetLink(token: string) {

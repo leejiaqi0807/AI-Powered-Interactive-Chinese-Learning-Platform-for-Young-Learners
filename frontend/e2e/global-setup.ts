@@ -3,7 +3,7 @@ import { expect, request, type FullConfig } from '@playwright/test'
 import type { PageResponse } from '../src/types/api'
 import type { SupportQueueResponse } from '../src/types/ops'
 import { E2E_ACCOUNTS } from './accounts'
-import { E2E_INSTALLED, seedPermissions } from './localDatabase'
+import { E2E_INSTALLED, fixtureSql, seedPermissions } from './localDatabase'
 import { API_BASE_URL, apiAuthHeaders, resultOf } from './support'
 
 /**
@@ -33,6 +33,13 @@ export default async function waitForDemoData(config: FullConfig): Promise<void>
 
     // DemoOpsSeeder runs last and saves everything in one transaction: once its support requests are there, so is
     // the rest of the demo data.
+    if (process.env.MS_QA_MFA) {
+      // An enforced, unbound administrator cannot obtain an API token. Wait for the same committed demo rows.
+      await expect
+        .poll(() => Number(fixtureSql('SELECT COUNT(*) FROM support_requests')), { timeout: 120000 })
+        .toBeGreaterThan(0)
+      return
+    }
     const headers = await apiAuthHeaders(api, E2E_ACCOUNTS.admin)
     await expect
       .poll(

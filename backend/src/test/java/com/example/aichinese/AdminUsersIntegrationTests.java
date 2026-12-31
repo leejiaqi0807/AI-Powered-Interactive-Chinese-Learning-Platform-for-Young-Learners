@@ -148,15 +148,19 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
         String email = uniqueEmail("both-roles");
         String token = api.registerStudent(email);
         Long id = user(email).getId();
+        String elevated;
         try (var ignored = temporaryAdminRole(id)) {
+            mockMvc.perform(api.authGet(USERS, token)).andExpect(status().isUnauthorized());
+            elevated = api.login(email, USER_PASSWORD);
             for (String role : List.of("", "ADMIN", "STUDENT")) {
-                mockMvc.perform(api.authGet(USERS, token).param("keyword", email).param("role", role))
+                mockMvc.perform(api.authGet(USERS, elevated).param("keyword", email).param("role", role))
                         .andExpect(status().isOk())
                         .andExpect(jsonPath("$.data.totalItems").value(1))
                         .andExpect(jsonPath("$.data.items[0].role").value("ADMIN"));
             }
         }
         mockMvc.perform(api.authGet(USERS, token)).andExpect(status().isForbidden());
+        mockMvc.perform(api.authGet(USERS, elevated)).andExpect(status().isForbidden());
     }
 
     @Test

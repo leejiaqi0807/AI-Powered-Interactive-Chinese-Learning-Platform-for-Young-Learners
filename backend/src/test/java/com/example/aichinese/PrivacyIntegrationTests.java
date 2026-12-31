@@ -20,6 +20,69 @@ class PrivacyIntegrationTests extends ApiIntegrationTest {
     @Autowired JdbcTemplate db;
     @Autowired PrivacyLedger ledger;
 
+    @Autowired com.example.aichinese.service.account.AuthService auth;
+    @Autowired org.springframework.transaction.PlatformTransactionManager tx;
+
+    @Test
+    void exportHandlesUnsetLegacyPreferenceWithoutEditingTheAccount() throws Exception {
+        String email = uniqueEmail("legacy-export");
+        long owner = auth.createAccount("Legacy", email, USER_PASSWORD, null,
+                com.example.aichinese.entity.enums.RoleName.ADMIN).getId();
+        String token = api.login(email, USER_PASSWORD);
+        mockMvc.perform(api.jsonPost(PATH + "/export", token, Map.of("password", USER_PASSWORD)))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", containsString("no-store")))
+                .andExpect(jsonPath("$.data.profile[0].email").value(email));
+        assertThat(db.queryForObject("SELECT language_code FROM privacy_events WHERE user_id=? AND purpose='EXPORT'",
+                String.class, owner)).isEqualTo("en");
+        assertThat(db.queryForObject("SELECT preferred_language FROM users WHERE id=?", String.class, owner)).isNull();
+    }
+
+    @Test
+    void exportRejectsOversizeUtf8BeforePasswordVerification() throws Exception {
+        String token = api.registerStudent(uniqueEmail("export-proof"));
+        long id = api.read(PATH, token).required("owner").asLong();
+        mockMvc.perform(api.jsonPost(PATH + "/export", token, Map.of("password", "字".repeat(25))))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.data").doesNotExist());
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM privacy_events WHERE user_id=? AND purpose='EXPORT'",
+                Integer.class, id)).isZero();
+    }
+
+    @Test
+    void queuedWithdrawalOverridesConsentCommittedWhileWaitingForAccountLock() throws Exception {
+        String token = api.registerStudent(uniqueEmail("choice-queue"));
+        long id = api.read(PATH, token).required("owner").asLong();
+        var deny = Map.of("owner", id, "language", "en", "version", PrivacyLedger.VERSION, "allowed", false);
+        mockMvc.perform(api.jsonPut(PATH + "/TEXT", token, deny)).andExpect(status().isOk());
+        com.example.aichinese.support.ConcurrentTransactions.withRowLock(db, "users",
+                new org.springframework.transaction.support.TransactionTemplate(tx), () -> {
+                    db.queryForObject("SELECT id FROM users WHERE id=? FOR UPDATE", Long.class, id);
+                    db.update("UPDATE privacy_choices SET allowed=1 WHERE user_id=? AND purpose='TEXT'", id);
+                    db.update("INSERT INTO privacy_events(user_id,purpose,policy_version,decision,language_code,recorded_at)"
+                            + " VALUES (?,'TEXT',?,'ALLOW','en',UTC_TIMESTAMP(6))", id, PrivacyLedger.VERSION);
+                }, () -> mockMvc.perform(api.jsonPut(PATH + "/TEXT", token, deny))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.data.choices.TEXT").value(false)).andReturn());
+        assertThat(ledger.allows(id, PrivacyLedger.Purpose.TEXT)).isFalse();
+        assertThat(db.queryForList("SELECT decision FROM privacy_events WHERE user_id=? AND purpose='TEXT' ORDER BY id",
+                String.class, id)).containsExactly("DENY", "ALLOW", "DENY");
+    }
+
+    @Test
+    void queuedExportCountsTheCommittedExportAlreadyHoldingTheAccountLock() throws Exception {
+        String token = api.registerStudent(uniqueEmail("export-queue"));
+        long id = api.read(PATH, token).required("owner").asLong();
+        com.example.aichinese.support.ConcurrentTransactions.withRowLock(db, "users",
+                new org.springframework.transaction.support.TransactionTemplate(tx), () -> {
+                    db.queryForObject("SELECT id FROM users WHERE id=? FOR UPDATE", Long.class, id);
+                    for (int i = 0; i < 3; i++) {
+                        db.update("INSERT INTO privacy_events(user_id,purpose,policy_version,decision,language_code,recorded_at)"
+                                + " VALUES (?,'EXPORT',?,'GENERATED','en',UTC_TIMESTAMP(6))", id, PrivacyLedger.VERSION);
+                    }
+                }, () -> mockMvc.perform(api.jsonPost(PATH + "/export", token, Map.of("password", USER_PASSWORD)))
+                        .andExpect(status().isTooManyRequests()).andReturn());
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM privacy_events WHERE user_id=? AND purpose='EXPORT'",
+                Integer.class, id)).isEqualTo(3);
+    }
+
     @Test
     void stalePolicyCannotCreateAnAccountOrConsentEvidence() throws Exception {
         var email = uniqueEmail("obsolete");

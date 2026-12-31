@@ -32,6 +32,10 @@
       <p v-if="state === 'unchecked'" class="field-error" role="alert">
         {{ checkError }}
       </p>
+      <label v-if="challenge && state === 'ready'" class="field"
+        >{{ security.otp
+        }}<input v-model.trim="otp" type="password" inputmode="numeric" maxlength="6" autocomplete="one-time-code"
+      /></label>
       <p v-if="submitError" class="field-error" role="alert">{{ submitError }}</p>
       <button
         ref="submitButton"
@@ -118,6 +122,10 @@
         <span>{{ t(resetsCurrentAccount ? 'recovery.resetSignsOutEverywhere' : 'recovery.otherAccountSignOut') }}</span>
       </p>
 
+      <label v-if="challenge && state === 'ready'" class="field"
+        >{{ security.otp
+        }}<input v-model.trim="otp" type="password" inputmode="numeric" maxlength="6" autocomplete="one-time-code"
+      /></label>
       <p v-if="submitError" id="reset-submit-error" class="callout is-danger" role="alert">
         <IconGlyph name="alert" :size="18" />
         <span>{{ submitError }}</span>
@@ -211,6 +219,7 @@
 </template>
 
 <script setup lang="ts">
+import { securityText as security } from '@/api/adminSecurity'
 import { computed, nextTick, onMounted, ref, shallowRef } from 'vue'
 import { I18nT } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
@@ -274,6 +283,8 @@ const displayName = computed(() => normalizeDisplayName(fullName.value))
 const { error: nameError, validate: validateName } = useFieldCheck(displayName, (name) =>
   name ? null : 'common.nameRequired',
 )
+const challenge = ref(false),
+  otp = ref('')
 const password = ref('')
 const confirmPassword = ref('')
 // The form can be restored after rechecking a link whose first submission lost its reply.
@@ -406,7 +417,7 @@ async function submitPassword(session: number): Promise<boolean> {
         preferredLanguage: appLocale.value,
       })
     } else {
-      await authApi.resetPassword(request)
+      await authApi.resetPassword(challenge.value ? { ...request, otp: otp.value } : request)
     }
     clearForm()
     state.value = 'completed'
@@ -414,6 +425,11 @@ async function submitPassword(session: number): Promise<boolean> {
   } catch (reason) {
     if (isUnmounted()) return false
     if (session !== getAuthSessionVersion()) clearForm()
+    otp.value = ''
+    if (!isInvite && apiErrorStatus(reason) === 412) {
+      challenge.value = true
+      return false
+    }
     if (linkRefused(reason)) {
       checkFailure.value = reason
       clearForm()

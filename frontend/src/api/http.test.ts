@@ -11,6 +11,7 @@ import {
   refreshAccessToken,
   setAccessToken,
 } from './http'
+import { verification } from './adminSecurity'
 import { accountOpsApi } from './ops'
 import { axiosHttpError, axiosResponse, restoreAxiosAdapterAfterEach } from '@/test/axiosCapture'
 import { useAuthStore } from '@/stores/auth'
@@ -878,5 +879,55 @@ describe('requests that outlive their access-token session', () => {
     gated.secondGate.resolve()
     await expect(Promise.all([freshA, freshB])).resolves.toEqual([ROTATED_TOKEN, ROTATED_TOKEN])
     expect(gated.calls()).toBe(2)
+  })
+})
+
+describe('administrator verification is scoped to one explicit action', () => {
+  afterEach(() => verification.value?.(false))
+  it('asks for confirmation before resubmitting a refused write exactly once', async () => {
+    setAccessToken(APP_SESSION_TOKEN)
+    let calls = 0
+    http.defaults.adapter = (async (config) => {
+      calls++
+      if (calls === 1) throw axiosHttpError(config, 428, { success: false })
+      return ok(config, { success: true })
+    }) satisfies AxiosAdapter
+    const request = http.post('/admin/admin-invites', {})
+    await flushPromises()
+    expect(calls).toBe(1)
+    expect(verification.value).not.toBeNull()
+    verification.value?.(true)
+    expect((await request).status).toBe(200)
+    expect(calls).toBe(2)
+  })
+  it('never retries a cancelled confirmation or replays across users', async () => {
+    setAccessToken(APP_SESSION_TOKEN)
+    let calls = 0
+    http.defaults.adapter = (async (config) => {
+      calls++
+      throw axiosHttpError(config, 428, { success: false })
+    }) satisfies AxiosAdapter
+    for (const changed of [false, true]) {
+      const request = expect(http.post('/users/me/password', {})).rejects.toBeDefined()
+      await flushPromises()
+      expect(verification.value).not.toBeNull()
+      if (changed) {
+        setAccessToken(null)
+        setAccessToken(FRESH_TOKEN)
+      }
+      verification.value?.(changed)
+      await request
+    }
+    expect(calls).toBe(2)
+  })
+  it('sends no access token when replacing a lost device', async () => {
+    setAccessToken(APP_SESSION_TOKEN)
+    let sent: string | null = 'unexpected'
+    http.defaults.adapter = (async (config) => {
+      sent = authorization(config)
+      return ok(config, {})
+    }) satisfies AxiosAdapter
+    await http.post('/auth/admin-recovery', {})
+    expect(sent).toBeNull()
   })
 })

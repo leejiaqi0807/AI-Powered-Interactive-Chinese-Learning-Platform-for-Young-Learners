@@ -19,7 +19,12 @@ public record ResetPasswordRequest(
         String password,
         @NotBlank(message = "Confirm password is required")
         @MaxUtf8Bytes
-        String confirmPassword) {
+        String confirmPassword,
+        @Size(max = 6) String otp) {
+
+    public ResetPasswordRequest(String token, String password, String confirmPassword) {
+        this(token, password, confirmPassword, null);
+    }
 
     public ResetPasswordRequest {
         token = strip(token);

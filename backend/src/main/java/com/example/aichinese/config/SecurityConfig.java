@@ -52,6 +52,7 @@ public class SecurityConfig {
     public static final List<String> PUBLIC_POST_ENDPOINTS = List.of(
             "/api/v1/auth/register/student",
             "/api/v1/auth/login",
+            "/api/v1/auth/admin-recovery",
             RefreshCookieOriginFilter.REFRESH_PATH,
             "/api/v1/auth/forgot-password",
             "/api/v1/auth/reset-password",

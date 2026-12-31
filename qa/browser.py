@@ -13,6 +13,7 @@ BUILD = API / "target-e2e"
 RESULTS = UI / "test-results"
 SUITES = {
     "desktop": ("", []),
+    "admin_mfa": ("ADMIN_MFA", ["77-admin-mfa.spec.ts"]),
     "mail": ("MAIL", ["mail.spec.ts"]),
     "identity": ("MAIL", ["58-identity"]),
     "visitors": ("MAIL", ["74-visitor"]),
@@ -87,6 +88,13 @@ def browser(name, *filters, record=None):
             ports.add(port)
             env["MS_QA_" + service] = port
         env["E2E_AUDIT"] = "1"
+        if name == "admin_mfa":
+            import base64
+            import secrets
+            folder = Path(env["MS_QA_DIR"]).parent / "mfa"
+            folder.mkdir(mode=0o700)
+            (folder / "factor.key").write_bytes(base64.b64encode(secrets.token_bytes(32)))
+            env["MS_QA_MFA"] = str(folder)
         if name == "providers":
             env["MS_QA_SMOOTH_SCROLL"] = "1"
         for flag in filter(bool, flags.split(",")):

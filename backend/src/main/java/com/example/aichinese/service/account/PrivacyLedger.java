@@ -42,7 +42,7 @@ public class PrivacyLedger {
                 """, Boolean.class, owner, purpose.name(), VERSION));
     }
 
-    @Transactional
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public Settings get(SecurityUserDetails principal) {
         return settings(accounts.lockForRead(principal));
     }
@@ -54,7 +54,8 @@ public class PrivacyLedger {
         return new Settings(user.getId(), VERSION, values);
     }
 
-    @Transactional
+    // Re-read the winning choice after waiting for the account write lock, including a queued withdrawal.
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public Settings change(SecurityUserDetails principal, long owner, Purpose purpose,
                            boolean allowed, String version, String language) {
         requireVersion(version);

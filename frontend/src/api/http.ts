@@ -11,6 +11,7 @@ import axios, {
   type GenericAbortSignal,
   type InternalAxiosRequestConfig,
 } from 'axios'
+import { requestVerification } from './adminSecurity'
 
 import { apiClientMessage } from '@/plugins/apiClientMessages'
 import { ApiEnvelopeError, apiErrorStatus } from '@/utils/apiError'
@@ -43,6 +44,7 @@ const HEALTH_ENDPOINT = '/health'
  */
 const PUBLIC_UNAUTHENTICATED_ENDPOINTS = new Set([
   '/auth/register/student',
+  '/auth/admin-recovery',
   '/auth/forgot-password',
   '/auth/reset-password',
   '/auth/reset-password/check',
@@ -74,7 +76,11 @@ let authSessionVersion = 0
 /** When another tab last started a refresh, learnt from the marker it writes to localStorage (see postRefresh). */
 let otherTabRefreshAt = Number.NEGATIVE_INFINITY
 
-type RetriableRequestConfig = InternalAxiosRequestConfig & { _refreshRetried?: boolean; _authSessionVersion?: number }
+type RetriableRequestConfig = InternalAxiosRequestConfig & {
+  _stepRetried?: boolean
+  _refreshRetried?: boolean
+  _authSessionVersion?: number
+}
 
 export function setAccessToken(token: string | null): void {
   authSessionVersion += 1
@@ -365,6 +371,22 @@ http.interceptors.response.use(
     if (path === null || path === HEALTH_ENDPOINT) throw error
     const version = request._authSessionVersion
     reportServiceDown(status, version)
+    // A 428 comes from the pre-handler before the write. Never repeat an uncertain write or a different login.
+    if (
+      status === 428 &&
+      !request._stepRetried &&
+      version === authSessionVersion &&
+      (path.startsWith('/admin/') || path.startsWith('/users/me/')) &&
+      path !== '/admin/security/verify'
+    ) {
+      requireCurrentSession(version)
+      if (await requestVerification()) {
+        requireCurrentSession(version)
+        request._stepRetried = true
+        return http(request)
+      }
+      throw error
+    }
     if (status !== 401 || AUTH_SESSION_ENDPOINTS.has(path) || isPublicUnauthenticatedPath(path)) throw error
     if (version !== authSessionVersion) throw error
 

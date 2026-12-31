@@ -31,7 +31,7 @@ class MySqlMigrationSmokeTests {
     @Test
     void buildsTheSchemaWithItsReferenceData() {
         assertThat(Arrays.stream(flyway.info().applied()).map(migration -> migration.getVersion().getVersion()))
-                .containsExactly("1", "2", "3", "4", "5", "6");
+                .containsExactly("1", "2", "3", "4", "5", "6", "7");
         assertThat(flyway.info().pending()).isEmpty();
         assertThat(count("""
                 select count(*) from information_schema.columns
@@ -210,7 +210,7 @@ class MySqlMigrationSmokeTests {
         try (MySqlSchema schema = MySqlSchema.recreate("_schema_check")) {
             JdbcTemplate jdbc = schema.jdbc();
             Flyway baseline = Flyway.configure().dataSource(schema.dataSource()).load();
-            assertThat(baseline.migrate().migrationsExecuted).isEqualTo(6);
+            assertThat(baseline.migrate().migrationsExecuted).isEqualTo(7);
             assertThat(jdbc.queryForObject("select @@session.foreign_key_checks", Integer.class)).isOne();
             seedLearner(jdbc, at);
             assertNotificationConstraints(jdbc, at);
@@ -242,7 +242,7 @@ class MySqlMigrationSmokeTests {
             jdbc.update("insert into operation_receipts (operation_id, actor_user_id, request_hash) values (uuid(), 1, repeat('0', 64))");
 
             Flyway current = Flyway.configure().dataSource(schema.dataSource()).load();
-            assertThat(current.migrate().migrationsExecuted).isEqualTo(5);
+            assertThat(current.migrate().migrationsExecuted).isEqualTo(6);
             current.validate();
 
             String corrected = "[{\"text\":\"may (permission)\"},{\"text\":\"can (able to now)\"},{\"text\":\"to help\"}]";

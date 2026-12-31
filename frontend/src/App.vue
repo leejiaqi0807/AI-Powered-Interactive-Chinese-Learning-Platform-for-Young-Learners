@@ -28,10 +28,13 @@
     @confirm="finishChoice(true)"
     @cancel="finishChoice(false)"
   />
+  <AdminStepUp v-if="verification" :key="auth.currentUser?.id" />
   <AppToast :message="toast" :action="toastAction" />
 </template>
 
 <script setup lang="ts">
+import { verification } from '@/api/adminSecurity'
+import AdminStepUp from '@/components/account/AdminStepUp.vue'
 import { prompt as privacyPrompt, privacyText, finishChoice, notice as privacyNotice } from '@/api/privacy'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'

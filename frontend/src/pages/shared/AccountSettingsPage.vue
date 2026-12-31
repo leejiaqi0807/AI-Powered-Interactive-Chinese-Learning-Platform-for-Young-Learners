@@ -263,6 +263,7 @@
         </div>
       </div>
 
+      <AdminSecurity v-if="isAdmin" />
       <AccountPrivacy :learner="isLearner" />
       <section v-if="isLearner && !isAdmin" class="panel account-danger" aria-labelledby="account-danger-title">
         <div class="row-list-copy">
@@ -314,6 +315,7 @@
 </template>
 
 <script setup lang="ts">
+import AdminSecurity from '@/components/account/AdminSecurity.vue'
 import AccountPrivacy from '@/components/common/AccountPrivacy.vue'
 import { computed, nextTick, reactive, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'

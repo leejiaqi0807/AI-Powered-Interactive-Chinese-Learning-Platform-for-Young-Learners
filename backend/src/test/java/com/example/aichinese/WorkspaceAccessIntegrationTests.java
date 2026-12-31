@@ -22,7 +22,7 @@ class WorkspaceAccessIntegrationTests extends ApiIntegrationTest {
     private enum Access { PUBLIC, SIGNED_IN, STUDENT, ADMIN }
 
     private static final Set<String> PUBLIC_AUTH_ACTIONS = Set.of(
-            "register/student", "login", "refresh", "forgot-password", "reset-password/check",
+            "register/student", "login", "admin-recovery", "refresh", "forgot-password", "reset-password/check",
             "reset-password", "confirm-email", "confirm-signup-email", "admin-invite/check", "admin-invite/accept");
 
     @Autowired
@@ -62,6 +62,16 @@ class WorkspaceAccessIntegrationTests extends ApiIntegrationTest {
             }
         }
         assertThat(scopes).containsExactlyInAnyOrder(Access.values());
+    }
+
+    @Test
+    void recoveryIsReachableWithoutASessionButNeverIssuesOneWithoutProof() throws Exception {
+        var result = mockMvc.perform(api.jsonPost("/api/v1/auth/admin-recovery", null,
+                java.util.Map.of("action", "FINISH"))).andReturn();
+        assertThat(result.getHandler()).isNotNull();
+        assertThat(result.getResponse().getStatus()).isEqualTo(403);
+        assertThat(result.getResponse().getHeader(HttpHeaders.SET_COOKIE)).isNull();
+        assertThat(result.getResponse().getContentAsString()).doesNotContain("manualKey", "recoveryCodes", "accessToken");
     }
 
     private static Access access(HttpMethod method, String path) {

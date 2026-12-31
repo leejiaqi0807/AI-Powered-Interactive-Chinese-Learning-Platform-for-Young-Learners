@@ -15,6 +15,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 import audit
+import admin_ops
 import browser
 from lab import ROOT, WIN, clean, sandbox, backend
 
@@ -79,7 +80,7 @@ def web(report):
                         "failures": [i for i, t in enumerate(f["assertionResults"]) if t["status"] != "passed"]}
                        for f in tests["testResults"]]
     require(not code and tests["success"] and tests["numTotalTests"] == tests["numPassedTests"]
-            and tests["numTotalTests"] >= 4176 and all(f["status"] == "passed" for f in report["files"]),
+            and tests["numTotalTests"] >= 4186 and all(f["status"] == "passed" for f in report["files"]),
             "Incomplete Vitest suite")
     coverage = json.loads((UI / "coverage/coverage-summary.json").read_text("utf8"))["total"]
     report["coverage"] = coverage
@@ -105,14 +106,15 @@ def server_data(report, target):
         report["suites"].append(dict(name=file.stem[5:], **stats, failures_at=failures))
     counts["passed"] = counts["tests"] - sum(counts[k] for k in ("failures", "errors", "skipped"))
     report["counts"] = counts
-    require(len(files) >= 158 and counts["tests"] >= 2066 and counts["passed"] == counts["tests"],
+    require(len(files) >= 159 and counts["tests"] >= 2084 and counts["passed"] == counts["tests"],
             "Incomplete or failed Java suite")
     coverage = ET.parse(target / "site/jacoco/jacoco.xml").getroot()
     report["coverage"] = ratios(coverage)
     report["key_classes"] = {c.get("name"): ratios(c) for c in coverage.iter("class")
                              if c.get("name").split("/")[-1] in {
                                  "JwtService", "AuthService", "AiGateway", "PrivacyLedger", "OutboundCostGuard",
-                                 "PersonalDataExport", "AccountDeletionService"}}
+                                 "PersonalDataExport", "AccountDeletionService", "AdminAuthenticator", "AdminFactors",
+                                 "AdminProofLimits", "AdminSessions", "AdminSessionGuard", "AdminSecurityController"}}
     for k, minimum in dict(LINE=85, BRANCH=75).items():
         require(report["coverage"][k]["pct"] >= minimum, "Java coverage below threshold for " + k)
     jars = list(target.glob("*.jar"))
@@ -138,6 +140,7 @@ def ratios(item):
 
 
 def server(report):
+    report["admin_custody_and_alarm_selftest"] = admin_ops.verify()
     with sandbox() as env:
         code = backend(env, "clean")
     report["lab_removed"] = True
@@ -156,13 +159,15 @@ def inventory():
 def release(report):
     install()
     planned = inventory()
-    require(len(planned) >= 642, "Incomplete browser inventory")
+    require(len(planned) >= 643, "Incomplete browser inventory")
     suites = []
     for check in ["web", "server", "dependencies", *browser.SUITES]:
         data = json.loads((PUBLIC / (check + ".json")).read_text("utf8"))
         require(data["result"] == "passed" and data["source"] == report["source"]
                 and data["commit"] == report["commit"] and data["run"] == report["run"],
                 "Failed, missing or stale result for " + check)
+        if check == "server":
+            require(data.get("admin_custody_and_alarm_selftest") == "passed", "Missing administrator policy tests")
         if check == "server" or check in browser.SUITES:
             require(data.get("lab_removed") is True, "Unconfirmed cleanup for " + check)
         if check in browser.SUITES:
