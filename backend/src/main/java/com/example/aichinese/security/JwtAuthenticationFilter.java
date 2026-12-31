@@ -14,7 +14,6 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import com.example.aichinese.config.ApiErrorResponseWriter;
 import com.example.aichinese.exception.FriendlyErrorMessageResolver;
-import com.example.aichinese.util.ExceptionLogUtils;
 import com.example.aichinese.util.RequestIdHolder;
 import tools.jackson.databind.ObjectMapper;
 
@@ -50,6 +49,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     }
 
     @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        String root = request.getContextPath() + "/api/v1/health/";
+        return (root + "live").equals(request.getRequestURI()) || (root + "ready").equals(request.getRequestURI());
+    }
+
+    @Override
     protected void doFilterInternal(
             @NonNull HttpServletRequest request,
             @NonNull HttpServletResponse response,
@@ -59,8 +64,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             authenticate(request);
         } catch (CannotCreateTransactionException | DataAccessResourceFailureException exception) {
             // As GlobalExceptionHandler answers it: a session cannot be checked without the database.
+            com.example.aichinese.observability.Signals.record("db_failure", 0, "unavailable");
             log.error("Database unreachable [requestId={}]: {}",
-                    RequestIdHolder.currentOrDash(), ExceptionLogUtils.safeSummary(exception));
+                    RequestIdHolder.currentOrDash(), exception.getClass().getSimpleName());
             ApiErrorResponseWriter.write(objectMapper, response, HttpStatus.SERVICE_UNAVAILABLE,
                     FriendlyErrorMessageResolver.SERVER_UNAVAILABLE);
             return;

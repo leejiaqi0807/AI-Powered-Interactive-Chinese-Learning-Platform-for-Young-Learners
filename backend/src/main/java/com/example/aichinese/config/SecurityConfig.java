@@ -99,7 +99,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(authorize -> {
                     authorize
                             .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
-                            .requestMatchers(HEALTH_PATH).permitAll()
+                            .requestMatchers(HEALTH_PATH, HEALTH_PATH + "/live", HEALTH_PATH + "/ready").permitAll()
                             .requestMatchers(HttpMethod.POST, PUBLIC_POST_ENDPOINTS.toArray(String[]::new)).permitAll()
                             .requestMatchers(HttpMethod.GET, PUBLIC_API_ROOT + "/**").permitAll()
                             // Learner AI tools stay learner-only; the admins' AI quiz draft is under /api/v1/admin/ai/**.

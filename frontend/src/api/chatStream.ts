@@ -13,6 +13,7 @@ import type { AiChatResponse } from '@/types/ai'
 import { AI_RESULT_STATUSES, type AppLanguage } from '@/types/api'
 import { apiClientMessage } from '@/plugins/apiClientMessages'
 import { ApiEnvelopeError, httpStatusMessage } from '@/utils/apiError'
+import { beginRequest } from '@/utils/diagnostics'
 import { isRecord } from '@/utils/isRecord'
 import { isRecordId } from '@/utils/recordId'
 import { cleanServerMessage } from '@/utils/serverMessages'
@@ -199,18 +200,28 @@ export async function apiChatStream(payload: AiChatPayload, handlers: AiStreamHa
   const abortFromCaller = () => abortController.abort()
   handlers.signal?.addEventListener('abort', abortFromCaller, { once: true })
 
+  let complete = beginRequest('stream')
+  let received: Response | undefined
+  function finish(result: 'ok' | 'http' | 'timeout' | 'incomplete' | 'network') {
+    complete(result, received?.status, received?.redirected ? undefined : received?.headers.get('X-Request-Id'))
+  }
   try {
     const token = getAccessToken()
     let response = await sendAiChatStreamRequest(payload, signal, token)
+    received = response
     // A protected stream can retry once, while its original account session is still current.
     if (response.status === 401 && version === getAuthSessionVersion()) {
+      finish('http')
       const refreshedToken = await refreshForRetry(token ? bearer(token) : null, signal).catch((error: unknown) => {
         cancelBody(response)
         throw error
       })
       if (refreshedToken && version === getAuthSessionVersion()) {
         cancelBody(response)
+        received = undefined
+        complete = beginRequest('stream')
         response = await sendAiChatStreamRequest(payload, signal, refreshedToken)
+        received = response
       }
       if (response.status === 401) {
         const rejectedToken = refreshedToken ?? token
@@ -218,12 +229,16 @@ export async function apiChatStream(payload: AiChatPayload, handlers: AiStreamHa
       }
     }
     if (!response.ok) {
+      finish('http')
       reportServiceDown(response.status, version)
       throw await sseHttpError(response)
     }
-    return await readSseStream(response, signal, version, handlers.onDelta)
+    const answer = await readSseStream(response, signal, version, handlers.onDelta)
+    finish('ok')
+    return answer
   } catch (error) {
     if (handlers.signal?.aborted) throw streamAbortError()
+    finish(signal.aborted ? 'timeout' : received ? 'incomplete' : 'network')
     if (signal.aborted) throw new ApiEnvelopeError(apiClientMessage('streamTimeout'))
     throw error
   } finally {

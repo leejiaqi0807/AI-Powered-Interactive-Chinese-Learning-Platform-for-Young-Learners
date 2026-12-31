@@ -74,8 +74,27 @@ class WorkspaceAccessIntegrationTests extends ApiIntegrationTest {
         assertThat(result.getResponse().getContentAsString()).doesNotContain("manualKey", "recoveryCodes", "accessToken");
     }
 
+    @Test
+    void publicProbesExposeOnlyStatusAndDoNotOpenDiagnosticSubpaths() throws Exception {
+        for (String probe : Set.of("live", "ready")) {
+            var result = mockMvc.perform(request(HttpMethod.GET, "/api/v1/health/" + probe)).andReturn();
+            assertThat(result.getHandler()).isNotNull();
+            var response = result.getResponse();
+            assertThat(response.getStatus()).as(probe).isEqualTo(200);
+            assertThat(response.getContentAsString()).isEqualTo("{\"status\":\"UP\"}");
+            assertThat(response.getHeader(HttpHeaders.CACHE_CONTROL)).contains("no-store");
+            assertThat(response.getHeader(HttpHeaders.SET_COOKIE)).isNull();
+        }
+        for (String path : Set.of("health/metrics", "health/trace", "health/ready/details", "diagnostics")) {
+            var denied = mockMvc.perform(request(HttpMethod.GET, "/api/v1/" + path)).andReturn();
+            assertThat(denied.getResponse().getStatus()).as(path).isEqualTo(401);
+            assertThat(denied.getHandler()).as(path).isNull();
+        }
+    }
+
     private static Access access(HttpMethod method, String path) {
-        if (method == HttpMethod.GET && (path.equals("health") || path.startsWith("public/"))) return Access.PUBLIC;
+        if (method == HttpMethod.GET && (Set.of("health", "health/live", "health/ready").contains(path)
+                || path.startsWith("public/"))) return Access.PUBLIC;
         if (method == HttpMethod.POST && (path.equals("public/support")
                 || (path.startsWith("auth/") && PUBLIC_AUTH_ACTIONS.contains(path.substring(5))))) return Access.PUBLIC;
         if (path.startsWith("admin/")) return Access.ADMIN;

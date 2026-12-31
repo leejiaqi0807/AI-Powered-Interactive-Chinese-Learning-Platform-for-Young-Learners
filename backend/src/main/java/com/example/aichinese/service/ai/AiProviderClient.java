@@ -4,6 +4,7 @@ import static com.example.aichinese.service.ai.AiProviderResult.PROVIDER_FAILED_
 import static com.example.aichinese.service.ai.AiProviderResult.STOPPED_ERROR;
 
 import java.io.IOException;
+import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.time.Duration;
@@ -27,6 +28,9 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
 import com.example.aichinese.config.AiProperties;
+import com.example.aichinese.observability.Signals;
+import com.example.aichinese.service.RequestIdScope;
+import com.example.aichinese.util.RequestIdHolder;
 import tools.jackson.databind.JsonNode;
 
 import lombok.extern.slf4j.Slf4j;
@@ -106,26 +110,41 @@ public class AiProviderClient implements AutoCloseable {
                 body.remove("fallbacks");
                 headers.remove("anthropic-beta");
             }
-            JsonNode response;
+            if (Thread.currentThread().isInterrupted()) return AiProviderResult.failure(STOPPED_ERROR);
+            long started = Signals.begin("ai");
+            String outcome = "error";
             try {
-                response = within(callExecutor, deadline, () -> restClient.post()
+                JsonNode response = within(callExecutor, deadline, () -> restClient.post()
                         .uri(url)
                         .headers(outgoing -> outgoing.putAll(headers))
                         .body(body)
                         .exchange((request, reply) -> readResponse(reply)));
-            } catch (RestClientResponseException ex) {
-                if (java.util.Set.of(401, 402, 403, 429).contains(ex.getStatusCode().value())) permit.upstreamRejected();
-                throw ex;
-            }
-            if (guard.enabled()) {
-                var usage = response.path("usage");
-                if (usage.path("input_tokens").isInt() && usage.path("output_tokens").isInt()
-                        && usage.path("cache_creation_input_tokens").asInt(0) == 0
-                        && usage.path("cache_read_input_tokens").asInt(0) == 0) {
-                    permit.tokens(usage.path("input_tokens").intValue(), usage.path("output_tokens").intValue());
+                if (guard.enabled()) {
+                    var usage = response.path("usage");
+                    if (usage.path("input_tokens").isInt() && usage.path("output_tokens").isInt()
+                            && usage.path("cache_creation_input_tokens").asInt(0) == 0
+                            && usage.path("cache_read_input_tokens").asInt(0) == 0) {
+                        permit.tokens(usage.path("input_tokens").intValue(), usage.path("output_tokens").intValue());
+                    }
                 }
+                AiProviderResult result = protocol.parse(response, prompt.expectJson());
+                outcome = result.success() ? "ok" : "invalid";
+                return result;
+            } catch (RestClientResponseException ex) {
+                int status = ex.getStatusCode().value();
+                if (java.util.Set.of(401, 402, 403, 429).contains(status)) {
+                    outcome = "rejected";
+                    permit.upstreamRejected();
+                } else if (status == 408 || status == 504) {
+                    outcome = "timeout";
+                }
+                throw ex;
+            } catch (RuntimeException failure) {
+                outcome = Thread.currentThread().isInterrupted() ? "cancelled" : Signals.outcome(failure);
+                throw failure;
+            } finally {
+                Signals.end("ai", started, outcome);
             }
-            return protocol.parse(response, prompt.expectJson());
         } catch (RuntimeException failure) {
             // Provider bodies and exception messages can echo the key or the learner's prompt.
             String summary = failure instanceof RestClientResponseException response
@@ -174,12 +193,18 @@ public class AiProviderClient implements AutoCloseable {
         if (Thread.currentThread().isInterrupted()) {
             throw new ResourceAccessException("AI provider call was interrupted.");
         }
-        Future<T> running = executor.submit(call);
+        String id = RequestIdHolder.get();
+        Future<T> running = executor.submit(() -> {
+            try (var ignored = new RequestIdScope(id)) {
+                return call.call();
+            }
+        });
         try {
             return running.get(deadline.toMillis(), TimeUnit.MILLISECONDS);
         } catch (TimeoutException timedOut) {
             running.cancel(true);
-            throw new ResourceAccessException("AI provider call exceeded its " + deadline.toSeconds() + " s deadline.");
+            throw new ResourceAccessException("AI provider call exceeded its " + deadline.toSeconds() + " s deadline.",
+                    new SocketTimeoutException());
         } catch (InterruptedException interrupted) {
             running.cancel(true);
             Thread.currentThread().interrupt();

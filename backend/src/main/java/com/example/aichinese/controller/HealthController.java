@@ -23,6 +23,22 @@ public class HealthController {
 
     private final DatabaseHealthProbe databaseHealthProbe;
 
+    @GetMapping("/live")
+    public ResponseEntity<java.util.Map<String, String>> live() {
+        return status(true);
+    }
+
+    @GetMapping("/ready")
+    public ResponseEntity<java.util.Map<String, String>> ready() {
+        return status(databaseHealthProbe.ready());
+    }
+
+    private static ResponseEntity<java.util.Map<String, String>> status(boolean up) {
+        return ResponseEntity.status(up ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE)
+                .cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(java.util.Map.of("status", up ? "UP" : "DOWN"));
+    }
+
     @GetMapping
     public ResponseEntity<ApiResponse<HealthResponse>> getHealth() {
         DatabaseHealthProbe.Snapshot probe = databaseHealthProbe.check();
@@ -33,7 +49,8 @@ public class HealthController {
         ApiResponse<HealthResponse> body = dbUp
                 ? ApiResponse.success("Service is running", health)
                 : ApiResponse.failureWithData("Service is degraded", health);
-        return ResponseEntity.status(dbUp ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE).body(body);
+        return ResponseEntity.status(dbUp ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE)
+                .cacheControl(org.springframework.http.CacheControl.noStore()).body(body);
     }
 
     /** {@code status} is UP when the server and the database work; an unconfigured AI provider is not an outage. */

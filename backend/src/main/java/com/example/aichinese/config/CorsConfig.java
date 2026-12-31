@@ -37,7 +37,7 @@ public class CorsConfig {
      * Response headers the web app reads (the sign-in pause from Retry-After, a download's file name). A browser
      * hides every other header than the CORS-safelisted ones from a page on another origin unless they are listed.
      */
-    private static final List<String> EXPOSED_HEADERS = List.of(HttpHeaders.RETRY_AFTER, HttpHeaders.CONTENT_DISPOSITION);
+    private static final List<String> EXPOSED_HEADERS = List.of(HttpHeaders.RETRY_AFTER, HttpHeaders.CONTENT_DISPOSITION, "X-Request-Id");
 
     /** Immutable, validated browser origins shared by CORS configuration and {@link RefreshCookieOriginFilter}. */
     record CorsAllowedOrigins(List<String> origins) {

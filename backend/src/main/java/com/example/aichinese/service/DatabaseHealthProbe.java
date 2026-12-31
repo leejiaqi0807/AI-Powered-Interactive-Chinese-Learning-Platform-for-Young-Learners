@@ -20,13 +20,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import com.example.aichinese.service.ai.AiAvailabilityService;
-import com.example.aichinese.util.ExceptionLogUtils;
+import com.example.aichinese.observability.Signals;
+import com.example.aichinese.util.RequestIdHolder;
 
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Database liveness probe with short-TTL result coalescing, bounded connection acquisition time, and deduplicated
+ * Database readiness probe with short-TTL result coalescing, bounded connection acquisition time, and deduplicated
  * failure logging so public health-check bursts cannot exhaust HikariCP, stall servlet threads, or flood logs during
  * an outage. The same probe also reads whether an AI text feature is available (its settings live in the database), so
  * that read shares the cache, the coalescing and the time limit; any failure there only makes AI unavailable.
@@ -49,7 +50,10 @@ public class DatabaseHealthProbe implements AutoCloseable {
     private final BoundedCheck database = new BoundedCheck();
     private final BoundedCheck settings = new BoundedCheck();
 
-    private Snapshot cached;
+    private volatile Snapshot cached;
+    private volatile long generation;
+    private long settingsGeneration = -1;
+    private boolean available;
     private long expiresAtNanos;
 
     /** What the public health check reports: the database answers, and an AI text feature is available. */
@@ -86,64 +90,92 @@ public class DatabaseHealthProbe implements AutoCloseable {
         expiresAtNanos = nanoClock.getAsLong();
     }
 
-    /** The cached result when it is fresh, otherwise one bounded probe shared by every concurrent caller. */
-    public synchronized Snapshot check() {
-        if (cached != null && expiresAtNanos - nanoClock.getAsLong() > 0) {
-            return cached;
-        }
-        Snapshot snapshot = probeBounded();
-        if (snapshot == null) {
-            return DOWN;
-        }
-        cached = snapshot;
-        expiresAtNanos = nanoClock.getAsLong() + CACHE_TTL_NANOS;
-        return snapshot;
+    /** Core readiness never runs or waits on an optional settings lookup. */
+    public boolean ready() {
+        return core(deadline()).databaseUp();
     }
 
-    /** Returns {@code null} when the caller thread was interrupted so an interrupted request never poisons the cache. */
-    private Snapshot probeBounded() {
-        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(probeWaitTimeoutMillis);
-        try {
-            if (!database.run(this::probeDatabase, deadline)) {
-                return recordFailure("Health check database probe returned invalid connection.");
+    private long deadline() {
+        return System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(probeWaitTimeoutMillis);
+    }
+
+    public Snapshot check() {
+        long until = deadline();
+        Snapshot current = core(until);
+        if (!current.databaseUp()) return DOWN;
+        synchronized (settings) {
+            long version = generation;
+            if (current != cached) return new Snapshot(current.databaseUp(), false);
+            if (settingsGeneration != version) {
+                try {
+                    available = aiAvailable(until);
+                    settingsGeneration = version;
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    return DOWN;
+                }
             }
-            // The connection is back in the pool. The optional settings read gets only the remaining time.
-            return new Snapshot(true, aiAvailable(deadline));
-        } catch (TimeoutException timedOut) {
-            return recordFailure("Health check database probe timed out after " + probeWaitTimeoutMillis + " ms.");
+            return new Snapshot(true, available);
+        }
+    }
+
+    private synchronized Snapshot core(long deadline) {
+        if (cached != null && expiresAtNanos - nanoClock.getAsLong() > 0) return cached;
+        long started = Signals.begin("db_probe");
+        String outcome = "error";
+        try {
+            boolean up = database.run(this::probeDatabase, deadline);
+            outcome = up ? "ok" : "unavailable";
+            return update(up);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            return null;
-        } catch (ExecutionException | RuntimeException unavailable) {
-            Throwable cause = unavailable instanceof ExecutionException ? unavailable.getCause() : unavailable;
-            return recordFailure("Health check database probe failed: " + ExceptionLogUtils.safeSummary(cause));
+            outcome = "cancelled";
+            return DOWN;
+        } catch (ExecutionException | TimeoutException | RuntimeException error) {
+            outcome = Signals.outcome(error);
+            return update(false);
+        } finally {
+            Signals.end("db_probe", started, outcome);
         }
     }
 
-    private Snapshot recordFailure(String warning) {
-        if (cached == null || cached.databaseUp()) {
-            log.warn(warning);
+    private Snapshot update(boolean up) {
+        if (cached == null || up != cached.databaseUp()) {
+            if (!up) log.warn("event=database_readiness state=down");
+            else if (cached != null) log.info("event=database_readiness state=recovered");
         }
-        return DOWN;
+        generation++;
+        cached = up ? new Snapshot(true, false) : DOWN;
+        expiresAtNanos = nanoClock.getAsLong() + CACHE_TTL_NANOS;
+        return cached;
     }
 
     private boolean probeDatabase() throws SQLException {
-        try (Connection connection = dataSource.getConnection()) {
-            return connection.isValid(DATABASE_CHECK_TIMEOUT_SECONDS);
+        try (Connection connection = dataSource.getConnection();
+             var statement = connection.createStatement()) {
+            statement.setQueryTimeout(DATABASE_CHECK_TIMEOUT_SECONDS);
+            try (var rows = statement.executeQuery("SELECT 1 FROM flyway_schema_history WHERE success=1 LIMIT 1")) {
+                return rows.next() && rows.getInt(1) == 1;
+            }
         }
     }
 
-    /** A failed or timed-out settings read only makes AI unavailable. */
     private boolean aiAvailable(long deadline) throws InterruptedException {
+        long started = Signals.begin("ai_config");
+        String result = "cancelled";
         try {
-            return settings.run(aiCheck::getAsBoolean, deadline);
+            boolean configured = settings.run(aiCheck::getAsBoolean, deadline);
+            result = configured ? "ok" : "completed";
+            return configured;
         } catch (ExecutionException | TimeoutException | RuntimeException unreadable) {
-            log.debug("Health check could not read the AI settings: {}", ExceptionLogUtils.safeSummary(unreadable));
+            result = Signals.outcome(unreadable);
             return false;
+        } finally {
+            Signals.end("ai_config", started, result);
         }
     }
 
-    /** Called under check()'s monitor. Never queue another task behind one that ignored interruption. */
+    /** Serialized separately for each kind of probe. Never queue another task behind one that ignored interruption. */
     private final class BoundedCheck {
         private Future<?> worker;
 
@@ -153,7 +185,15 @@ public class DatabaseHealthProbe implements AutoCloseable {
                 throw new TimeoutException();
             }
             // Cancel the inner task to interrupt JDBC. The outer future tracks when run() really exits.
-            FutureTask<Boolean> task = new FutureTask<>(check);
+            String id = RequestIdHolder.get();
+            FutureTask<Boolean> task = new FutureTask<>(() -> {
+                if (id != null) RequestIdHolder.bind(id);
+                try {
+                    return check.call();
+                } finally {
+                    RequestIdHolder.unbind();
+                }
+            });
             worker = probeExecutor.submit(task);
             try {
                 worker.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);

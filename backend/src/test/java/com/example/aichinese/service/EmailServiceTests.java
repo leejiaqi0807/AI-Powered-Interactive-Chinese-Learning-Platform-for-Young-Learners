@@ -16,6 +16,9 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 
+import com.example.aichinese.observability.Signals;
+import com.example.aichinese.util.ExceptionLogUtils;
+
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 
@@ -33,7 +36,9 @@ class EmailServiceTests {
         JavaMailSender mailSender = mock(JavaMailSender.class);
         SmtpEmailService service = smtpEmailService(mailSender);
 
-        service.sendEmail(STUDENT_EMAIL, WELCOME_SUBJECT, WELCOME_BODY);
+        long before = Signals.count("mail", "ok");
+        assertThat(service.sendEmail(STUDENT_EMAIL, WELCOME_SUBJECT, WELCOME_BODY)).isTrue();
+        assertThat(Signals.count("mail", "ok")).isEqualTo(before + 1);
 
         ArgumentCaptor<SimpleMailMessage> messageCaptor = ArgumentCaptor.forClass(SimpleMailMessage.class);
         verify(mailSender).send(messageCaptor.capture());
@@ -48,27 +53,34 @@ class EmailServiceTests {
     void smtpEmailServiceLogsSendFailuresWithoutWarnStackTrace(CapturedOutput output) {
         JavaMailSender mailSender = mock(JavaMailSender.class);
         // A password-reset send can fail with the address and credentials in the provider's message.
-        doThrow(new RuntimeException("SMTP failed for " + STUDENT_EMAIL
-                + " password=secret reset_token=raw-token Authorization: Bearer raw-bearer"))
-                .when(mailSender).send(any(SimpleMailMessage.class));
+        var failure = new RuntimeException("SMTP copied private support text for " + STUDENT_EMAIL
+                + " password=secret reset_token=raw-token Authorization: Bearer raw-bearer");
+        doThrow(failure).when(mailSender).send(any(SimpleMailMessage.class));
         SmtpEmailService service = smtpEmailService(mailSender);
 
+        long before = Signals.count("mail", "error");
         assertThatCode(() -> service.sendEmail(STUDENT_EMAIL, WELCOME_SUBJECT, WELCOME_BODY))
                 .doesNotThrowAnyException();
 
-        assertThat(output)
-                .contains("Email sending failed", "password=[REDACTED]", "reset_token=[REDACTED]", "Authorization: [REDACTED]")
+        assertThat(Signals.count("mail", "error")).isEqualTo(before + 1);
+        assertThat(ExceptionLogUtils.safeSummary(failure))
+                .contains("password=[REDACTED]", "reset_token=[REDACTED]", "Authorization: [REDACTED]")
+                .doesNotContain("password=secret", "raw-token", "raw-bearer", STUDENT_EMAIL);
+        assertThat(output).contains("Email sending failed", "RuntimeException")
+                .doesNotContain("private support text")
                 .doesNotContain("password=secret", "raw-token", "raw-bearer", STUDENT_EMAIL, "at com.example.aichinese");
     }
 
     @Test
     void deliveryFailureRedactsMailboxesCopiedFromFormattedText(CapturedOutput output) {
         JavaMailSender sender = mock(JavaMailSender.class);
-        doThrow(new RuntimeException("Delivery to first\u00adlast@school.example failed"))
-                .when(sender).send(any(SimpleMailMessage.class));
+        var failure = new RuntimeException("Delivery to first\u00adlast@school.example failed");
+        doThrow(failure).when(sender).send(any(SimpleMailMessage.class));
 
         assertThat(smtpEmailService(sender).sendEmail(STUDENT_EMAIL, WELCOME_SUBJECT, WELCOME_BODY)).isFalse();
-        assertThat(output).contains("Delivery to [REDACTED] failed").doesNotContain("school.example");
+        assertThat(ExceptionLogUtils.safeSummary(failure)).contains("Delivery to [REDACTED] failed")
+                .doesNotContain("school.example");
+        assertThat(output).contains("Email sending failed").doesNotContain("Delivery to", "school.example");
     }
 
     @Test

@@ -54,7 +54,7 @@ class HealthControllerTests {
         DataSource dataSource = mock(DataSource.class);
         Connection invalid = mock(Connection.class);
         Connection valid = validConnection();
-        when(invalid.isValid(2)).thenReturn(false);
+        when(invalid.createStatement()).thenThrow(new SQLException("Invalid connection"));
         when(dataSource.getConnection()).thenReturn(invalid, valid);
 
         AtomicLong now = new AtomicLong(1_000L);
@@ -264,7 +264,12 @@ class HealthControllerTests {
 
     private static Connection validConnection() throws SQLException {
         Connection valid = mock(Connection.class);
-        when(valid.isValid(2)).thenReturn(true);
+        var statement = mock(java.sql.Statement.class);
+        var rows = mock(java.sql.ResultSet.class);
+        when(valid.createStatement()).thenReturn(statement);
+        when(statement.executeQuery("SELECT 1 FROM flyway_schema_history WHERE success=1 LIMIT 1")).thenReturn(rows);
+        when(rows.next()).thenReturn(true);
+        when(rows.getInt(1)).thenReturn(1);
         return valid;
     }
 

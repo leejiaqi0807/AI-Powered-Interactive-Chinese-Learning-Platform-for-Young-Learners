@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 
 import com.example.aichinese.entity.Notification;
 import com.example.aichinese.entity.enums.NotificationType;
+import com.example.aichinese.observability.Signals;
 import com.example.aichinese.repository.LearningMistakeRepository;
 import com.example.aichinese.repository.StudentProfileRepository;
 import com.example.aichinese.service.NotificationService;
@@ -61,16 +62,22 @@ public class LearnerReminderJobs {
     @Scheduled(fixedDelay = 1, initialDelay = 1, timeUnit = TimeUnit.MINUTES)
     public void runIfDue() {
         Clock clock = Clock.systemDefaultZone();
-        runIsolated("daily-goal reminder", () -> remindDailyGoalIfDue(clock));
-        runIsolated("mistakes reminder", () -> remindMistakesIfDue(clock));
+        runIsolated("job_goal", () -> remindDailyGoalIfDue(clock));
+        runIsolated("job_mistakes", () -> remindMistakesIfDue(clock));
     }
 
     private static void runIsolated(String jobName, Runnable task) {
+        long started = Signals.begin(jobName);
+        String outcome = "error";
         try {
             task.run();
+            outcome = "ok";
         } catch (Exception exception) {
-            log.warn("Scheduled {} job failed: {}", jobName, ExceptionLogUtils.safeSummary(exception));
+            outcome = Signals.outcome(exception);
+            log.warn("Scheduled {} job failed: {}", jobName, exception.getClass().getSimpleName());
             ExceptionLogUtils.debugOrigin(log, exception);
+        } finally {
+            Signals.end(jobName, started, outcome);
         }
     }
 

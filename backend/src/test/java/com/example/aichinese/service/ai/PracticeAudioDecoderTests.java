@@ -14,6 +14,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import com.example.aichinese.config.AiProperties;
+import com.example.aichinese.observability.Signals;
 import com.example.aichinese.service.FileStorageService.PracticeUpload;
 import com.example.aichinese.service.ai.TencentPronunciationClient.Failure;
 
@@ -30,7 +31,9 @@ class PracticeAudioDecoderTests {
     @CsvSource({"webm,audio/webm,libopus", "wav,audio/wav,pcm_s16le", "mp3,audio/mpeg,libmp3lame"})
     void convertsAnUploadedRecordingTo16KhzMonoPcm(String suffix, String mimeType, String codec) throws Exception {
         byte[] audio = fixture("voice." + suffix, "sine=frequency=440:sample_rate=48000:duration=1", 2, codec);
+        long before = Signals.count("speech_decode", "ok");
         byte[] pcm = decoder().pcm(new PracticeUpload(audio, mimeType));
+        assertThat(Signals.count("speech_decode", "ok")).isEqualTo(before + 1);
         assertThat(pcm.length).isBetween(31_900, 33_100);
         assertThat(pcm.length % Short.BYTES).isZero();
     }
@@ -72,6 +75,8 @@ class PracticeAudioDecoderTests {
     @Test
     void rejectsMissingEmptyOrUnsupportedAudioBeforeLaunchingFfmpeg() {
         PracticeAudioDecoder missingExecutableDecoder = decoderWithPath("definitely-not-a-real-ffmpeg-binary");
+        long rejected = Signals.count("speech_decode", "invalid");
+        long unavailable = Signals.count("speech_decode", "unavailable");
         for (PracticeUpload invalid : new PracticeUpload[] {
                 null,
                 new PracticeUpload(null, "audio/webm"),
@@ -84,6 +89,8 @@ class PracticeAudioDecoderTests {
 
         assertFails(missingExecutableDecoder, new PracticeUpload(new byte[] { 1, 2 }, "audio/webm"),
                 Failure.DECODER_UNAVAILABLE);
+        assertThat(Signals.count("speech_decode", "invalid")).isEqualTo(rejected + 5);
+        assertThat(Signals.count("speech_decode", "unavailable")).isEqualTo(unavailable + 1);
     }
 
     private static void assertFails(PracticeAudioDecoder decoder, PracticeUpload upload, Failure expected) {

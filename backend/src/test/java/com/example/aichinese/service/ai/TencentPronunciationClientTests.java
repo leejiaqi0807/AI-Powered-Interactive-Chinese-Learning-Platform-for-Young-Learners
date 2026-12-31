@@ -29,6 +29,7 @@ import com.example.aichinese.entity.value.PronunciationFeedback;
 import com.example.aichinese.entity.value.PronunciationFeedback.Issue;
 import com.example.aichinese.entity.value.PronunciationFeedback.IssueKind;
 import com.example.aichinese.entity.value.PronunciationFeedback.ToneComparison;
+import com.example.aichinese.observability.Signals;
 import com.example.aichinese.service.FileStorageService.PracticeUpload;
 import com.example.aichinese.service.ai.TencentPronunciationClient.Failure;
 import tools.jackson.databind.ObjectMapper;
@@ -68,8 +69,10 @@ class TencentPronunciationClientTests {
                   {"Word":"个人信息","MatchTag":3}]}
                 """));
 
+        long ok = Signals.count("speech", "ok");
         var result = client.assess(12L, credentials(), RECORDING, "山，你好吗？谢");
 
+        assertThat(Signals.count("speech", "ok")).isEqualTo(ok + 1);
         assertThat(result.failure()).isNull();
         assertThat(result.score()).isEqualTo(79);
         assertThat(result.feedback().accuracy()).isEqualTo(84);
@@ -189,15 +192,34 @@ class TencentPronunciationClientTests {
         when(socket.assess(any(), any(), eq(true), eq(30)))
                 .thenThrow(new ExecutionException(new TencentSoeSocket.ServiceFailure(code)));
 
+        String outcome = switch (expected) {
+            case ACCOUNT_LIMIT, AUTHENTICATION -> "rejected";
+            case SERVICE_DISABLED -> "unavailable";
+            case PROVIDER_FAILURE -> "error";
+            default -> "invalid";
+        };
+        long before = Signals.count("speech", outcome);
         assertThat(client.assess(12L, credentials(), RECORDING, "你好"))
                 .isEqualTo(TencentPronunciationClient.Assessment.failed(expected));
+        assertThat(Signals.count("speech", outcome)).isEqualTo(before + 1);
+    }
+
+    @Test
+    void socketDeadlineIsObservableWithoutAnExternalRequest() throws Exception {
+        when(decoder.pcm(RECORDING)).thenReturn(new byte[] { 1, 2 });
+        when(socket.assess(any(), any(), eq(true), eq(30))).thenThrow(new java.util.concurrent.TimeoutException());
+        long before = Signals.count("speech", "timeout");
+        assertThat(client.assess(12L, credentials(), RECORDING, "你好").failure()).isEqualTo(Failure.PROVIDER_FAILURE);
+        assertThat(Signals.count("speech", "timeout")).isEqualTo(before + 1);
     }
 
     @Test
     void returnsTheDecoderFailureWithoutOpeningAConnection() throws Exception {
         when(decoder.pcm(RECORDING)).thenThrow(new PracticeAudioDecoder.DecodeException(Failure.UNREADABLE_AUDIO));
 
+        long before = Signals.count("speech", "invalid");
         assertThat(client.assess(12L, credentials(), RECORDING, "你好").failure()).isEqualTo(Failure.UNREADABLE_AUDIO);
+        assertThat(Signals.count("speech", "invalid")).isEqualTo(before);
         verifyNoInteractions(socket);
     }
 

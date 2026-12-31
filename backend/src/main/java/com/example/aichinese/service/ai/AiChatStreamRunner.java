@@ -8,6 +8,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -18,7 +19,9 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import com.example.aichinese.dto.ai.AiChatResponse;
 import com.example.aichinese.entity.enums.AiRequestStatus;
 import com.example.aichinese.exception.FriendlyErrorMessageResolver;
+import com.example.aichinese.observability.Signals;
 import com.example.aichinese.security.SecurityUserDetails;
+import com.example.aichinese.service.RequestIdScope;
 import com.example.aichinese.util.RequestIdHolder;
 
 import jakarta.annotation.PreDestroy;
@@ -67,22 +70,40 @@ public class AiChatStreamRunner {
         Long userId = prepared.user().getId();
         SseEmitter emitter = new SseEmitter(CHAT_STREAM_TIMEOUT_MS);
         String requestId = RequestIdHolder.get();
-        FutureTask<Void> task = new FutureTask<>(
-                () -> sendTurn(emitter, currentUser, prepared, requestId), null);
+        var result = new AtomicReference<String>();
+        FutureTask<Void> task = new FutureTask<>(() -> {
+            String status = sendTurn(emitter, currentUser, prepared);
+            result.compareAndSet(null, status);
+        }, null);
         emitter.onCompletion(() -> task.cancel(true));
         emitter.onError(ignored -> task.cancel(true));
         emitter.onTimeout(() -> {
+            result.compareAndSet(null, "timeout");
             completeQuietly(emitter);
             task.cancel(true);
         });
 
-        acquireSlot(userId);
+        long started = Signals.begin("ai_stream");
+        boolean acquired = false;
         try {
+            acquireSlot(userId);
+            acquired = true;
             // Start the watcher first. Once accepted, the worker alone owns the slot until it exits.
-            streamExecutor.execute(() -> watchConnection(emitter, task));
             streamExecutor.execute(() -> {
-                try {
-                    task.run();
+                try (var ignored = new RequestIdScope(requestId)) {
+                    watchConnection(emitter, task);
+                }
+            });
+            streamExecutor.execute(() -> {
+                try (var ignored = new RequestIdScope(requestId)) {
+                    // Even if the Future was cancelled before it ran, this worker ends the signal exactly once.
+                    try {
+                        task.run();
+                    } finally {
+                        String status = result.get();
+                        Signals.end("ai_stream", started, status != null ? status :
+                                task.isCancelled() ? "cancelled" : "error");
+                    }
                 } finally {
                     releaseSlot(userId);
                 }
@@ -90,7 +111,9 @@ public class AiChatStreamRunner {
             return emitter;
         } catch (RuntimeException | Error startupFailure) {
             task.cancel(false);
-            releaseSlot(userId);
+            if (acquired) releaseSlot(userId);
+            Signals.end("ai_stream", started, startupFailure instanceof ResponseStatusException
+                    ? "rejected" : Signals.outcome(startupFailure));
             throw startupFailure;
         }
     }
@@ -126,10 +149,7 @@ public class AiChatStreamRunner {
         activeUsers.remove(userId);
     }
 
-    private void sendTurn(SseEmitter emitter, SecurityUserDetails currentUser, AiService.PreparedChat prepared,
-            String requestId) {
-        Long userId = prepared.user().getId();
-        RequestIdHolder.bind(requestId);
+    private String sendTurn(SseEmitter emitter, SecurityUserDetails currentUser, AiService.PreparedChat prepared) {
         boolean writingToEmitter = false;
         try {
             AiChatResponse response = aiService.completeChat(currentUser, prepared);
@@ -140,27 +160,32 @@ public class AiChatStreamRunner {
                     || (response.status() == AiRequestStatus.SUCCESS
                             && !sendChunkedText(emitter, response.aiResponse()))) {
                 completeQuietly(emitter);
-                return;
+                return "cancelled";
             }
             emitter.send(SseEmitter.event().name("complete").data(response, MediaType.APPLICATION_JSON));
             emitter.complete();
+            return switch (response.status()) {
+                case SUCCESS -> "ok";
+                case UNAVAILABLE -> "unavailable";
+                case FAILED -> "error";
+            };
         } catch (Exception exception) {
             if (exception instanceof IOException
                     || (writingToEmitter && exception instanceof IllegalStateException)
                     || Thread.currentThread().isInterrupted()) {
-                log.debug("AI chat stream ended early for user id {} ({}).", userId, exception.getClass().getSimpleName());
+                log.debug("AI chat stream ended early ({}).", exception.getClass().getSimpleName());
                 completeQuietly(emitter);
+                return "cancelled";
             } else {
-                log.warn("AI chat stream failed for user id {} with exception type {}.",
-                        userId, exception.getClass().getSimpleName());
+                log.warn("AI chat stream failed with exception type {}.", exception.getClass().getSimpleName());
                 completeWithSafeError(emitter, safeStreamErrorMessage(exception));
+                return exception instanceof ResponseStatusException status && status.getStatusCode().is4xxClientError()
+                        ? "rejected" : Signals.outcome(exception);
             }
         } catch (Error error) {
-            log.error("AI chat stream aborted with fatal error for user id {}: {}", userId, error.getClass().getSimpleName());
+            log.error("AI chat stream aborted with fatal error: {}", error.getClass().getSimpleName());
             completeWithSafeError(emitter, STREAM_FAILED_MESSAGE);
             throw error;
-        } finally {
-            RequestIdHolder.unbind();
         }
     }
 

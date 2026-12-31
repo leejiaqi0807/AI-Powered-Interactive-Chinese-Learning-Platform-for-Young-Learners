@@ -95,7 +95,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> handleUnsupportedRequest(ErrorResponse exception) {
         log.warn("Unsupported request rejected with HTTP {} [requestId={}]: {}",
                 exception.getStatusCode().value(), RequestIdHolder.currentOrDash(),
-                ExceptionLogUtils.safeSummary((Throwable) exception));
+                exception.getClass().getSimpleName());
         return jsonError(exception.getStatusCode())
                 .headers(exception.getHeaders())
                 .body(failure(FriendlyErrorMessageResolver.INVALID_REQUEST));
@@ -115,7 +115,7 @@ public class GlobalExceptionHandler {
             log.error("Request failed with HTTP {} [requestId={}]: {}",
                     exception.getStatusCode().value(),
                     RequestIdHolder.currentOrDash(),
-                    ExceptionLogUtils.safeSummary(exception));
+                    exception.getClass().getSimpleName());
             ExceptionLogUtils.debugOrigin(log, exception);
         }
         String message = FriendlyErrorMessageResolver.resolve(exception.getStatusCode(), exception.getReason());
@@ -125,7 +125,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ApiResponse<Void>> handleIllegalArgumentException(IllegalArgumentException exception) {
         log.warn("Illegal argument rejected request with HTTP 400 [requestId={}]: {}",
-                RequestIdHolder.currentOrDash(), ExceptionLogUtils.safeSummary(exception));
+                RequestIdHolder.currentOrDash(), exception.getClass().getSimpleName());
         ExceptionLogUtils.debugOrigin(log, exception);
         return badRequest(FriendlyErrorMessageResolver.INVALID_REQUEST);
     }
@@ -164,6 +164,7 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler({DataIntegrityViolationException.class, ConcurrencyFailureException.class})
     public ResponseEntity<ApiResponse<Void>> handleDataConflict(DataAccessException exception) {
+        com.example.aichinese.observability.Signals.record("db_conflict", 0, "rejected");
         log.warn("Database conflict rejected request [requestId={}]: {}",
                 RequestIdHolder.currentOrDash(), exception.getMostSpecificCause().getClass().getSimpleName());
         ExceptionLogUtils.debugOrigin(log, exception);
@@ -177,8 +178,9 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler({CannotCreateTransactionException.class, DataAccessResourceFailureException.class})
     public ResponseEntity<ApiResponse<Void>> handleDatabaseUnreachable(RuntimeException exception) {
+        com.example.aichinese.observability.Signals.record("db_failure", 0, "unavailable");
         log.error("Database unreachable [requestId={}]: {}",
-                RequestIdHolder.currentOrDash(), ExceptionLogUtils.safeSummary(exception));
+                RequestIdHolder.currentOrDash(), exception.getClass().getSimpleName());
         ExceptionLogUtils.debugOrigin(log, exception);
         return jsonError(HttpStatus.SERVICE_UNAVAILABLE)
                 .body(failure(FriendlyErrorMessageResolver.SERVER_UNAVAILABLE));
@@ -188,7 +190,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(AsyncRequestNotUsableException.class)
     public ResponseEntity<Void> handleClientDisconnect(AsyncRequestNotUsableException exception) {
         log.debug("Client disconnected before response finished [requestId={}]: {}",
-                RequestIdHolder.currentOrDash(), ExceptionLogUtils.safeSummary(exception));
+                RequestIdHolder.currentOrDash(), exception.getClass().getSimpleName());
         return null;
     }
 
@@ -202,7 +204,7 @@ public class GlobalExceptionHandler {
             return handleGenericException(exception);
         }
         log.debug("Client disconnected before the answer was complete [requestId={}]: {}",
-                RequestIdHolder.currentOrDash(), ExceptionLogUtils.safeSummary(exception));
+                RequestIdHolder.currentOrDash(), exception.getClass().getSimpleName());
         return null;
     }
 
@@ -210,8 +212,8 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> handleGenericException(Exception exception) {
         Throwable cause = NestedExceptionUtils.getMostSpecificCause(exception);
         String summary = cause == exception
-                ? ExceptionLogUtils.safeSummary(exception)
-                : ExceptionLogUtils.safeSummary(exception) + " (cause=" + ExceptionLogUtils.safeSummary(cause) + ")";
+                ? exception.getClass().getSimpleName()
+                : exception.getClass().getSimpleName() + " (cause=" + cause.getClass().getSimpleName() + ")";
         log.error("Unhandled exception caught by GlobalExceptionHandler [requestId={}]: {}",
                 RequestIdHolder.currentOrDash(), summary);
         ExceptionLogUtils.debugOrigin(log, exception);

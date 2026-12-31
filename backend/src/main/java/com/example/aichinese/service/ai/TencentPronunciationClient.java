@@ -32,6 +32,7 @@ import com.example.aichinese.entity.value.PronunciationFeedback;
 import com.example.aichinese.entity.value.PronunciationFeedback.Issue;
 import com.example.aichinese.entity.value.PronunciationFeedback.IssueKind;
 import com.example.aichinese.entity.value.PronunciationFeedback.ToneComparison;
+import com.example.aichinese.observability.Signals;
 import com.example.aichinese.service.FileStorageService.PracticeUpload;
 import com.example.aichinese.util.TextUtils;
 import com.fasterxml.jackson.annotation.JsonAlias;
@@ -158,9 +159,7 @@ public class TencentPronunciationClient {
                     ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE), UUID.randomUUID().toString());
             try (var permit = guard.speech(actor, reference, pcm, paragraph)) {
                 if (!permit.allowed()) return Assessment.failed(Failure.ACCOUNT_LIMIT);
-                var json = socket.assess(uri, pcm, recordingMode, properties.getTimeoutSeconds());
-                var reply = mapper.treeToValue(json, ProviderReply.class);
-                var result = readAssessment(reply, reference);
+                var result = requestAssessment(uri, pcm, recordingMode, reference);
                 switch (result.failure()) {
                     case ACCOUNT_LIMIT, AUTHENTICATION, SERVICE_DISABLED -> permit.upstreamRejected();
                     case PROVIDER_FAILURE -> permit.complete(false);
@@ -179,6 +178,43 @@ public class TencentPronunciationClient {
             return providerFailure(exception);
         } finally {
             assessmentBulkhead.release();
+        }
+    }
+
+    /** Measure the actual upstream operation, excluding local rejections, decoding and reservation. */
+    private Assessment requestAssessment(URI uri, byte[] pcm, boolean recordingMode, String reference)
+            throws InterruptedException, ExecutionException, TimeoutException {
+        long started = Signals.begin("speech");
+        String outcome = "error";
+        try {
+            var json = socket.assess(uri, pcm, recordingMode, properties.getTimeoutSeconds());
+            var reply = mapper.treeToValue(json, ProviderReply.class);
+            var result = readAssessment(reply, reference);
+            outcome = result.failure() == null ? "ok" : "invalid";
+            return result;
+        } catch (InterruptedException failure) {
+            outcome = "cancelled";
+            throw failure;
+        } catch (TimeoutException failure) {
+            outcome = "timeout";
+            throw failure;
+        } catch (ExecutionException failure) {
+            if (failure.getCause() instanceof TencentSoeSocket.ServiceFailure service) {
+                outcome = switch (serviceFailure(service.code())) {
+                    case ACCOUNT_LIMIT, AUTHENTICATION -> "rejected";
+                    case SERVICE_DISABLED -> "unavailable";
+                    case UNREADABLE_AUDIO, AUDIO_TOO_LONG, NO_SPEECH -> "invalid";
+                    default -> "error";
+                };
+            } else {
+                outcome = Signals.outcome(failure);
+            }
+            throw failure;
+        } catch (JacksonException failure) {
+            outcome = "invalid";
+            throw failure;
+        } finally {
+            Signals.end("speech", started, outcome);
         }
     }
 

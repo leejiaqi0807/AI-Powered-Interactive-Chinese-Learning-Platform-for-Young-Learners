@@ -147,8 +147,9 @@ def server(report):
     report["lab_removed"] = True
     server_data(report, API / "target")
     require(not code, "Maven verification failed")
-    import db_release, db_restore, db_custody
-    for key, module in (("db_release", db_release), ("db_restore", db_restore), ("db_custody", db_custody)):
+    import db_release, db_restore, db_custody, db_health, observability
+    for key, module in (("db_release", db_release), ("db_restore", db_restore), ("db_custody", db_custody),
+                        ("db_health", db_health), ("observability", observability)):
         report[key] = module.verify()
         require(report[key]["result"] == "passed" and report[key]["lab_removed"] is True, "Incomplete " + key)
 
@@ -172,10 +173,15 @@ def release(report):
                 and data["commit"] == report["commit"] and data["run"] == report["run"],
                 "Failed, missing or stale result for " + check)
         if check == "server":
-            for section in ("db_release", "db_restore", "db_custody"):
+            for section in ("db_release", "db_restore", "db_custody", "db_health", "observability"):
                 evidence = data.get(section, {})
                 require(evidence.get("result") == "passed" and evidence.get("lab_removed") is True
                         and (evidence.get("checks") or evidence.get("events")), "Missing " + section)
+            probe = data["db_health"]
+            require(probe["privileges"] == ["USAGE"] and probe["transport"] == "VERIFY_IDENTITY"
+                    and probe["legacy"]["default"]["aborted_connects"] > 0
+                    and all(not any(probe[stage].values()) for stage in ("healthy", "recovered")),
+                    "Probe did not distinguish a rejected connection from a verified query")
             require(data["db_release"]["target"] == 7 and data["db_restore"]["orphans"] == 0
                     and data['db_restore']['transport'] == 'VERIFY_IDENTITY'
                     and data['db_release']['historical_restore']['same_catalog_and_data'] is True
