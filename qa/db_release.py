@@ -8,6 +8,8 @@ import time
 import re
 from pathlib import Path
 from contextlib import contextmanager
+from collections import Counter
+from dataclasses import replace
 
 import lab
 import db_custody
@@ -192,6 +194,38 @@ def historical_copy():
     return image
 
 
+def compare_history(image, copy):
+    # Separate checks also identify the failing invariant in the redacted CI frames.
+    require(image.ddl.keys() == copy.ddl.keys(), 'V4 table inventory changed')
+    require(image.ddl == copy.ddl, 'V4 DDL or sequence changed')
+    require(image.foreign == copy.foreign, 'V4 foreign keys changed')
+    require(image.indexes == copy.indexes, 'V4 indexes changed')
+    require(image.generated == copy.generated, 'V4 generated expressions changed')
+    require(len(image.rows) == len(copy.rows), 'V4 row count changed')
+    require(Counter(image.rows) == Counter(copy.rows), 'V4 row content or multiplicity changed')
+
+
+def check_history_comparison(image):
+    # A logical restore can change dump order. Keep every value and duplicate count.
+    require(len(set(image.rows)) > 1, 'Expected distinct fixture rows')
+    compare_history(image, replace(image, rows=image.rows[::-1]))
+    changed = dict(image.ddl)
+    changed['users'], n = re.subn(r' AUTO_INCREMENT=\d+', ' AUTO_INCREMENT=99999',
+                                   changed['users'])
+    require(n == 1, 'Expected users sequence in fixture')
+    for altered in (replace(image, ddl=changed),
+                    replace(image, rows=image.rows[1:]),
+                    replace(image, rows=[image.rows[1], *image.rows[1:]]),
+                    replace(image, foreign=image.foreign[1:]),
+                    replace(image, indexes=image.indexes[1:]),
+                    replace(image, generated=image.generated[1:])):
+        try:
+            compare_history(image, altered)
+        except RuntimeError:
+            continue
+        raise RuntimeError('V4 comparison accepted a changed fixture')
+
+
 def restore_history(tls, image):
     db=db_restore.Lab(tls)
     db.create_role('restore',[(db_restore.RESTORE_GRANT,'mslab','*')])
@@ -203,7 +237,9 @@ def restore_history(tls, image):
         checks=db.query('restore',"SET time_zone='+00:00'; START TRANSACTION;\n"+'\n'.join(rows)
                         +'\nSELECT @@foreign_key_checks,@@unique_checks; COMMIT;', 'mslab')
         require(checks=='1\t1', 'Restore checks missing')
-        require(image==db_restore.snapshot(db,'auditcopy','mslab'), 'V4 copy changed')
+        copy = db_restore.snapshot(db,'auditcopy','mslab')
+        compare_history(image, copy)
+        return image.rows == copy.rows
     finally:
         db.lock('restore')
         db.lock('auditcopy')
@@ -259,7 +295,8 @@ def verify():
             if version==3:
                 fixture(tls,version)
             if version==4:
-                restore_history(tls, backup)
+                check_history_comparison(backup)
+                same_order = restore_history(tls, backup)
                 passed.append("V4 dump imported with constraints, dedicated identities, matching DDL and data after source destruction")
                 check_lock(tls,java)
                 passed.append("Concurrent release refused and advisory lock released")
@@ -315,7 +352,8 @@ def verify():
                         'Failed history not preserved')
                 passed.append("Failed history retained and automatic repair refused")
         require(not tls.base.exists(), 'Lab remained')
-    return dict(result='passed',lab_removed=True,checks=passed,
+    return dict(result='passed',lab_removed=True,checks=passed,original_dump_order=same_order,
+                comparison_controls=dict(permutations_accepted=1,changes_rejected=6),
                 historical_restore=dict(tables=len(backup.ddl),rows=len(backup.rows),source_removed=True,
                                         same_catalog_and_data=True,history='Flyway V1-V4',constraints_enabled=True),
                 source_versions=[0,3,4],target=7,
