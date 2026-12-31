@@ -1,0 +1,13 @@
+* SELECT
+admin_enrollments CREATE
+admin_factors CREATE, REFERENCES
+admin_proof_limits CREATE
+admin_recovery_codes CREATE
+admin_sessions INSERT, CREATE
+cost_reservations CREATE
+cost_service_state INSERT, CREATE
+flyway_schema_history INSERT, UPDATE (execution_time)
+pending_support_erasure CREATE
+privacy_choices CREATE
+privacy_events CREATE
+users REFERENCES

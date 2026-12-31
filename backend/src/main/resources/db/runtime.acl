@@ -1,0 +1,78 @@
+admin_enrollments SELECT, INSERT, DELETE
+admin_factors SELECT, INSERT, UPDATE, DELETE
+admin_invites SELECT, INSERT, UPDATE, DELETE
+admin_proof_limits SELECT, INSERT, UPDATE, DELETE
+admin_recovery_codes SELECT, INSERT, DELETE
+admin_sessions SELECT, INSERT, UPDATE, DELETE
+ai_chat_messages SELECT, INSERT, UPDATE, DELETE
+ai_chat_sessions SELECT, INSERT, UPDATE, DELETE
+ai_feature_configs SELECT, INSERT, UPDATE
+ai_practice_checks SELECT, INSERT, UPDATE, DELETE
+ai_response_reports SELECT, INSERT, UPDATE, DELETE
+ai_usage_logs SELECT, INSERT
+ai_usage_quota_counters SELECT, INSERT, UPDATE, DELETE
+audit_logs SELECT, INSERT, UPDATE (actor_email, reason, target_label)
+badges SELECT, INSERT, UPDATE
+class_activity_completions SELECT, INSERT, UPDATE, DELETE
+class_enrolments SELECT, INSERT, UPDATE, DELETE
+cost_reservations SELECT, INSERT, UPDATE, DELETE
+cost_service_state SELECT, UPDATE
+course_packages SELECT, INSERT, UPDATE, DELETE
+daily_streaks SELECT, INSERT, UPDATE, DELETE
+drag_drop_activities SELECT, INSERT, UPDATE, DELETE
+drag_drop_items SELECT, INSERT, UPDATE, DELETE
+email_change_tokens SELECT, INSERT, UPDATE, DELETE
+email_confirmation_tokens SELECT, INSERT, UPDATE, DELETE
+flashcard_items SELECT, INSERT, UPDATE, DELETE
+flashcards SELECT, INSERT, UPDATE, DELETE
+flyway_schema_history SELECT
+learn_lesson_completions SELECT, INSERT, UPDATE, DELETE
+learn_lessons SELECT, INSERT, UPDATE, DELETE
+learn_questions SELECT, INSERT, UPDATE, DELETE
+learn_unit_phrases SELECT, INSERT, UPDATE, DELETE
+learn_units SELECT, INSERT, UPDATE, DELETE
+learning_categories SELECT, INSERT
+learning_mistakes SELECT, INSERT, UPDATE, DELETE
+learning_modules SELECT, INSERT, UPDATE, DELETE
+learning_plan_steps SELECT, INSERT, UPDATE, DELETE
+learning_plans SELECT, INSERT, UPDATE, DELETE
+lesson_key_phrases SELECT, INSERT, UPDATE, DELETE
+lesson_progress SELECT, INSERT, UPDATE, DELETE
+lessons SELECT, INSERT, UPDATE, DELETE
+level_check_options SELECT, INSERT, UPDATE, DELETE
+level_check_questions SELECT, INSERT, UPDATE, DELETE
+level_check_run_counts SELECT, INSERT, UPDATE, DELETE
+listening_exercises SELECT, INSERT, UPDATE, DELETE
+matching_game_items SELECT, INSERT, UPDATE, DELETE
+matching_games SELECT, INSERT, UPDATE, DELETE
+notifications SELECT, INSERT, UPDATE, DELETE
+operation_receipts SELECT, INSERT, UPDATE, DELETE
+password_reset_tokens SELECT, INSERT, UPDATE, DELETE
+pending_support_erasure SELECT, INSERT, UPDATE, DELETE
+points_transactions SELECT, INSERT
+practice_answers SELECT, INSERT, UPDATE, DELETE
+practice_completions SELECT, INSERT, UPDATE, DELETE
+privacy_choices SELECT, INSERT, UPDATE, DELETE
+privacy_events SELECT, INSERT, UPDATE (user_id)
+quiz_attempt_answers SELECT, INSERT, UPDATE, DELETE
+quiz_attempts SELECT, INSERT, UPDATE, DELETE
+quiz_options SELECT, INSERT, UPDATE, DELETE
+quiz_questions SELECT, INSERT, UPDATE, DELETE
+quizzes SELECT, INSERT, UPDATE, DELETE
+recorded_lesson_videos SELECT, INSERT, UPDATE, DELETE
+refresh_tokens SELECT, INSERT, UPDATE, DELETE
+roles SELECT, INSERT
+served_hints SELECT, INSERT, UPDATE, DELETE
+student_badges SELECT, INSERT
+student_profiles SELECT, INSERT, UPDATE
+support_messages SELECT, INSERT, UPDATE, DELETE
+support_request_numbers SELECT, INSERT, UPDATE, DELETE
+support_requests SELECT, INSERT, UPDATE, DELETE
+system_settings SELECT, INSERT, UPDATE
+tracing_exercises SELECT, INSERT, UPDATE, DELETE
+typing_exercises SELECT, INSERT, UPDATE, DELETE
+uploaded_files SELECT, INSERT, UPDATE, DELETE
+user_roles SELECT, INSERT, DELETE
+users SELECT, INSERT, UPDATE
+video_progress SELECT, INSERT, UPDATE, DELETE
+xiaomei_memory_notes SELECT, INSERT, UPDATE, DELETE

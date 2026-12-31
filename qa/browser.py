@@ -2,10 +2,10 @@
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess as sp
 import sys
-from lab import ROOT, MVN, WIN, clean, free_port, sandbox
+from lab import ROOT, MVN, WIN, clean, free_port
+from db_release import desktop
 
 UI = ROOT / "frontend"
 API = ROOT / "backend"
@@ -79,7 +79,7 @@ def cases(group):
 
 def browser(name, *filters, record=None):
     flags, default = SUITES[name]
-    with sandbox() as env:
+    with desktop(flags) as env:
         ports = set()
         for service in ("FRONTEND", "BACKEND", "SMTP", "PROVIDER"):
             port = free_port()
@@ -99,11 +99,6 @@ def browser(name, *filters, record=None):
             env["MS_QA_SMOOTH_SCROLL"] = "1"
         for flag in filter(bool, flags.split(",")):
             env["E2E_LOCAL_" + flag] = "1"
-            if flag in ("DIGEST", "TIMERS", "LIBRARY"):
-                sp.run([shutil.which("mysql", path=env["PATH"]), "--no-defaults", "-h127.0.0.1",
-                        "-P" + env["DB_PORT"], "-uroot", "-e",
-                        "CREATE DATABASE ai_chinese_learning_e2e_" + flag.lower()],
-                       env=env, check=True)
         result = sp.run(["node", "node_modules/@playwright/test/cli.js", "test",
                          *(filters or default)], cwd=UI, env=env)
         report = RESULTS / ("run-" + env["MS_QA_FRONTEND"] + ".json")
@@ -112,6 +107,7 @@ def browser(name, *filters, record=None):
         raw = json.loads(report.read_text(encoding="utf8"))
         stats = raw["stats"]
         if record is not None:
+            record["restricted_db"] = True
             record["cases"] = list(cases(raw))
             record["global_errors"] = len(raw.get("errors", []))
             record["counts"] = stats

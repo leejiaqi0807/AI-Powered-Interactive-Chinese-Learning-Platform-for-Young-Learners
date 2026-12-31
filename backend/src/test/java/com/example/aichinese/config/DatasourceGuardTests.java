@@ -36,7 +36,9 @@ import jakarta.persistence.EntityManagerFactory;
 
 class DatasourceGuardTests {
 
-    private static final String ENCRYPTED_PROD_URL = "jdbc:mysql://db.example:3306/app?sslMode=REQUIRED";
+    private static final String ENCRYPTED_PROD_URL = "jdbc:mysql://db.example:3306/app?sslMode=VERIFY_IDENTITY"
+            + "&trustCertificateKeyStoreUrl=file:/run/ms-db-ca/public-ca.jks"
+            + "&trustCertificateKeyStoreType=JKS&fallbackToSystemTrustStore=false";
 
     private static DataSource database(String product, int major, int minor) throws SQLException {
         return database(product, major, minor, true);
@@ -110,7 +112,7 @@ class DatasourceGuardTests {
         when(info.current()).thenReturn(mock(MigrationInfo.class));
         when(info.pending()).thenReturn(new MigrationInfo[] { mock(MigrationInfo.class) });
         var application = database("MySQL", 26, 10);
-        new DatasourceGuard(prodEnv(ENCRYPTED_PROD_URL)).persistentMigrations(application).migrate(flyway);
+        new DatasourceGuard(environment("local")).persistentMigrations(application).migrate(flyway);
         verify(flyway).migrate();
         // The account that migrates needs the permission. The application's own may be limited to data.
         verify(migrations.getConnection().createStatement()).execute("ALTER TABLE `history`");
@@ -120,7 +122,7 @@ class DatasourceGuardTests {
     /** A failed migration in the history would block every later start, also with an account that has the permission. */
     @Test
     void anAccountThatCannotChangeTheStructureLeavesTheHistoryAlone() {
-        var guard = new DatasourceGuard(prodEnv(ENCRYPTED_PROD_URL));
+        var guard = new DatasourceGuard(environment("local"));
         try (MySqlSchema schema = MySqlSchema.recreate("_guard_check")) {
             var source = schema.dataSource();
             var flyway = Flyway.configure().dataSource(source).load();
@@ -159,6 +161,57 @@ class DatasourceGuardTests {
     }
 
     @Test
+    void runtimeDeclinesMigrationCredentialsAndSchemaOverrides() {
+        for (String key : List.of("spring.flyway.user", "spring.flyway.password", "spring.flyway.locations",
+                "spring.flyway.schemas", "spring.flyway.target", "spring.datasource.hikari.connection-init-sql",
+                "spring.datasource.hikari.username", "spring.datasource.hikari.password")) {
+            assertGuardRejected(prodEnv(ENCRYPTED_PROD_URL).withProperty(key, "unreviewed"), key);
+        }
+        assertGuardRejected(prodEnv(ENCRYPTED_PROD_URL).withProperty("spring.flyway.out-of-order", "true"), "Unsafe");
+        assertGuardRejected(prodEnv(ENCRYPTED_PROD_URL).withProperty("spring.flyway.clean-disabled", "false"), "Unsafe");
+    }
+
+    @Test
+    void onlyUsesLocalDedicatedTrust() {
+        for (String url : List.of(
+                "jdbc:mysql://db.example:3306/app?sslMode=VERIFY_IDENTITY",
+                ENCRYPTED_PROD_URL.replace("file:/", "https://"),
+                ENCRYPTED_PROD_URL.replace("file:/", "file://"),
+                ENCRYPTED_PROD_URL.replace("JKS", "PKCS12"),
+                ENCRYPTED_PROD_URL.replace("=false", "=true"),
+                ENCRYPTED_PROD_URL + "&connectionTimeZone=UTC",
+                ENCRYPTED_PROD_URL + "&forceConnectionTimeZoneToSession=false")) {
+            assertGuardRejected(prodEnv(url), "sslMode");
+        }
+    }
+
+    @Test
+    void rejectsAmbientSecretsBeforePoolStarts() {
+        for (String key : java.util.List.of("DB_PASSWORD", "SPRING_DATASOURCE_PASSWORD", "MYSQL_PWD",
+                "MYSQL_ROOT_PASSWORD", "MYSQL_PASSWORD", "SPRING_FLYWAY_PASSWORD")) {
+            var env = prodEnv(ENCRYPTED_PROD_URL);
+            var guard = new DatasourceGuard(env);
+            env.setProperty(key, "fixture");
+            assertThatThrownBy(guard::requireRuntimeFiles).hasMessageContaining("environment variables");
+        }
+        assertThatThrownBy(new DatasourceGuard(prodEnv(ENCRYPTED_PROD_URL))::requireRuntimeFiles)
+                .hasMessageContaining("credential mount");
+    }
+
+    @Test
+    void neverMigratesOnASeparateProductionConnection() throws SQLException {
+        Flyway flyway = mock(Flyway.class);
+        var config = mock(Configuration.class);
+        when(flyway.getConfiguration()).thenReturn(config);
+        var separate = database("MySQL",26,10);
+        when(config.getDataSource()).thenReturn(separate);
+        var guard = new DatasourceGuard(prodEnv(ENCRYPTED_PROD_URL));
+        assertThatThrownBy(() -> guard.persistentMigrations(database("MySQL",26,10)).migrate(flyway))
+                .hasMessageContaining("must not receive a migration account");
+        verify(flyway, never()).migrate();
+    }
+
+    @Test
     void requiresEncryptedSslModeInProd() {
         MockEnvironment local = environment()
                 .withProperty("spring.datasource.url", "jdbc:mysql://localhost:3307/db?sslMode=DISABLED");
@@ -166,11 +219,15 @@ class DatasourceGuardTests {
 
         new DatasourceGuard(prodEnv(ENCRYPTED_PROD_URL));
 
-        MockEnvironment prodVerifyIdentity = prodEnv("jdbc:mysql://db.example:3306/app?sslMode=VERIFY_IDENTITY");
+        MockEnvironment prodVerifyIdentity = prodEnv(ENCRYPTED_PROD_URL);
         prodVerifyIdentity.setActiveProfiles("production");
         new DatasourceGuard(prodVerifyIdentity);
 
         for (String badUrl : List.of(
+                "jdbc:mysql://db.example:3306/app?sslMode=REQUIRED",
+                "jdbc:mysql://db.example:3306/app?sslMode=VERIFY_CA",
+                ENCRYPTED_PROD_URL + "&sslMode=VERIFY_IDENTITY",
+                ENCRYPTED_PROD_URL + "&socketFactory=unexpected",
                 "jdbc:mysql://db.example:3306/app?sslMode=DISABLED",
                 "jdbc:mysql://db.example:3306/app?sslMode=PREFERRED",
                 "jdbc:mysql://db.example:3306/app?sslMode=REQUIRED&sslMode=",
@@ -214,8 +271,9 @@ class DatasourceGuardTests {
                         .withProperty("spring.datasource.hikari.jdbc-url", "jdbc:mysql://db.example:3306/app?sslMode=DISABLED"),
                 "spring.datasource.hikari.jdbc-url");
 
-        new DatasourceGuard(prodEnv(ENCRYPTED_PROD_URL)
-                .withProperty("spring.datasource.hikari.jdbc-url", "jdbc:mysql://db.example:3306/app?sslMode=VERIFY_CA"));
+        assertGuardRejected(prodEnv(ENCRYPTED_PROD_URL)
+                .withProperty("spring.datasource.hikari.jdbc-url", "jdbc:mysql://db.example:3306/app?sslMode=VERIFY_CA"),
+                "spring.datasource.hikari.jdbc-url");
 
         assertGuardRejected(
                 prodEnv(ENCRYPTED_PROD_URL)
@@ -225,7 +283,7 @@ class DatasourceGuardTests {
         MockEnvironment dsClassWithSsl = prodEnv(ENCRYPTED_PROD_URL);
         dsClassWithSsl.setProperty("spring.datasource.hikari.data-source-class-name", "com.mysql.cj.jdbc.MysqlDataSource");
         dsClassWithSsl.setProperty("spring.datasource.hikari.data-source-properties.sslMode", "VERIFY_IDENTITY");
-        new DatasourceGuard(dsClassWithSsl);
+        assertGuardRejected(dsClassWithSsl, "data-source-class-name");
     }
 
     /** Connector/J also reads yes, 1 and a bare key as on, so a setting that is given must be false. */

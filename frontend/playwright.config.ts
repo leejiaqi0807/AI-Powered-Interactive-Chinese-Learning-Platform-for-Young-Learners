@@ -1,4 +1,5 @@
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 import { defineConfig, devices } from '@playwright/test'
 
@@ -176,6 +177,16 @@ export default defineConfig({
         SPRING_CONFIG_LOCATION: 'classpath:/',
         DB_HOST: '127.0.0.1',
         DB_PORT: e2eDatabasePort(),
+        ...(process.env.MS_QA_RESTRICTED === 'true'
+          ? {
+              SPRING_DATASOURCE_URL:
+                `jdbc:mysql://127.0.0.1:${e2eDatabasePort()}/${E2E_DATABASE}?sslMode=VERIFY_IDENTITY` +
+                '&allowPublicKeyRetrieval=false&connectionTimeZone=%2B08:00&forceConnectionTimeZoneToSession=true' +
+                '&characterEncoding=utf8&fallbackToSystemTrustStore=false&trustCertificateKeyStoreType=JKS' +
+                '&trustCertificateKeyStoreUrl=' +
+                encodeURIComponent(pathToFileURL(path.resolve(process.env.MS_QA_DIR!, '..', 'public-ca.jks')).href),
+            }
+          : {}),
         SERVER_ADDRESS: '127.0.0.1',
         SERVER_PORT: String(E2E_BACKEND_PORT),
         APP_ADMIN_DIRECTORY: process.env.MS_QA_MFA || '',

@@ -1,3 +1,4 @@
+import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 
 const demoDatabase = 'ai_chinese_learning_e2e'
@@ -32,23 +33,26 @@ export function fixtureSql(sql: string): string {
   if (/^\s*SELECT\b/i.test(sql) && !/;\s*\S/.test(sql)) fixtureCalls.reads++
   else fixtureCalls.other++
   const port = e2eDatabasePort()
-  const { DB_USERNAME, DB_PASSWORD } = process.env
-  if (!DB_USERNAME || !DB_PASSWORD) {
+  const data = process.env.MS_QA_DIR
+  if (!data || path.basename(data) !== 'mysql' || process.env.MS_QA_RESTRICTED !== 'true') {
     throw new Error('This fixture requires local disposable database credentials')
   }
   return execFileSync(
     'mysql',
     [
-      '--no-defaults',
+      '--defaults-file=' + path.resolve(data, '..', 'fixture.cnf'),
+      '--no-login-paths',
+      '--protocol=TCP',
+      '--ssl-mode=VERIFY_IDENTITY',
+      '--ssl-ca=' + path.resolve(data, 'ca.pem'),
       '--host=127.0.0.1',
       '--port=' + port,
-      '--user=' + DB_USERNAME,
       '--default-character-set=utf8mb4',
       '--batch',
       '--skip-column-names',
       E2E_DATABASE,
     ],
-    { input: sql, env: { ...process.env, MYSQL_PWD: DB_PASSWORD }, encoding: 'utf8', windowsHide: true },
+    { input: sql, encoding: 'utf8', windowsHide: true },
   )
 }
 

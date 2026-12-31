@@ -1,5 +1,11 @@
 # MandarinSpark 桌面端质量检查
 
+## 数据库安全门槛
+
+[运行和发布手册](db_operations.md) · [凭据、巡检与证书](db_custody.md) · [受限逻辑备份及恢复](db_restore.md)
+
+后端检查在真实临时 MySQL 上执行 V0、V3、V4 至 V7，先销毁 V4 源再导入另一实例。每个桌面组先使用一次性身份迁移，随后收回该身份。业务应用以逐表授权运行，造数工具独立，均验证服务器身份。发布汇总需要 db_release、db_restore、db_custody 和全部桌面组 restricted_db 成功记录。普通开发与演示配置不具备发布资格。
+
 ## 入口
 
 在独立的完整源码副本里执行以下命令。命令中的 Python 是 3.14，Windows 使用 python，Linux 使用 python3。测试使用回环地址，不需要开发库、线上配置、云账号、AI 密钥或邮件凭证。不要把任何 .env、backend/config 私有文件或上传目录放进测试副本。
@@ -14,7 +20,7 @@
 | 全部检查与发布门槛 | `python qa/check.py all` |
 | 只验收已有结果 | `python qa/check.py release` |
 
-准备 JDK 27、项目 Maven Wrapper、Node 26.15.1、npm 12.2.3、MySQL 26.10.0.1 的 mysqld 及 mysql、FFmpeg。把可执行文件目录放入 PATH。Ubuntu 24.04 需要 libaio 和 libnuma，见工作流。MySQL 必须支持 innodb_native_foreign_keys。不要以 Linux root 身份运行 mysqld。首次执行浏览器测试前在 frontend 目录执行下列命令，安装与锁文件匹配的 Chromium。
+准备 JDK 27、项目 Maven Wrapper、Node 26.15.1、npm 12.2.3、MySQL 26.10.0.1 的 mysqld、mysql、mysqldump，以及 OpenSSL、JDK keytool、FFmpeg。把可执行文件目录放入 PATH。Ubuntu 24.04 需要 libaio 和 libnuma，见工作流。MySQL 必须支持 innodb_native_foreign_keys。不要以 Linux root 身份运行 mysqld。首次执行浏览器测试前在 frontend 目录执行下列命令，安装与锁文件匹配的 Chromium。
 
 ```sh
 npm ci --no-audit --no-fund

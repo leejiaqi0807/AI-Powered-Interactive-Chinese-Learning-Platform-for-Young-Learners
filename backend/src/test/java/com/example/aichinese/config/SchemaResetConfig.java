@@ -70,6 +70,15 @@ public class SchemaResetConfig {
             if (config.getDataSource() != dataSource || config.getDefaultSchema() != null || config.getSchemas().length != 0) {
                 throw new IllegalStateException("Flyway must use the isolated demo/test datasource without schema overrides.");
             }
+            if ("true".equals(System.getenv("MS_QA_RESTRICTED"))) {
+                // The isolated browser stack already migrated once with its temporary release identity.
+                // This connection has no DDL rights and cannot reset the schema.
+                if (!database.matches("ai_chinese_learning_e2e(_[a-z]+)?")) {
+                    throw new IllegalStateException("Expected the isolated browser schema");
+                }
+                DatabaseRelease.validateRuntime(flyway, System.getenv("DB_USERNAME"));
+                return;
+            }
             try {
                 emptyDatabase();
             } catch (Exception ex) {
@@ -79,7 +88,7 @@ public class SchemaResetConfig {
         }
 
         void emptyDatabase() throws Exception {
-            // One connection: FOREIGN_KEY_CHECKS is a session setting.
+            // Keep all integrity checks enabled. A dependency cycle must fail, never be forced.
             try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
                 DatasourceGuard.requireCurrentMySql(connection, statement);
                 verifyDatabase(connection, statement);
@@ -93,12 +102,23 @@ public class SchemaResetConfig {
                         tables.add(rows.getString("TABLE_NAME"));
                     }
                 }
-                statement.execute("SET FOREIGN_KEY_CHECKS = 0");
-                // try-with-resources keeps a failed DROP as the primary exception if restoration also fails.
-                try (AutoCloseable restoreChecks = () -> statement.execute("SET FOREIGN_KEY_CHECKS = 1")) {
-                    for (String table : tables) {
-                        statement.execute("DROP TABLE " + quote(database) + "." + quote(table));
+                var children = new java.util.HashMap<String, java.util.Set<String>>();
+                try (var keys = statement.executeQuery("""
+                        SELECT REFERENCED_TABLE_NAME,TABLE_NAME FROM information_schema.key_column_usage
+                        WHERE TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_SCHEMA=DATABASE()
+                         AND REFERENCED_TABLE_NAME<>TABLE_NAME
+                        """)) {
+                    while (keys.next()) {
+                        children.computeIfAbsent(keys.getString(1), ignored -> new java.util.HashSet<>()).add(keys.getString(2));
                     }
+                }
+                var remaining = new java.util.LinkedHashSet<>(tables);
+                while (!remaining.isEmpty()) {
+                    var leaf = remaining.stream().filter(t -> java.util.Collections.disjoint(
+                            remaining, children.getOrDefault(t, java.util.Set.of()))).findFirst()
+                            .orElseThrow(() -> new IllegalStateException("Cyclic disposable schema"));
+                    statement.execute("DROP TABLE " + quote(database) + "." + quote(leaf));
+                    remaining.remove(leaf);
                 }
                 log.info("Emptied database {} ({} tables) before Flyway creates the schema.", database, tables.size());
             }

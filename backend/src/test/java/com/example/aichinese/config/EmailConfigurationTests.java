@@ -74,6 +74,10 @@ class EmailConfigurationTests {
     private static final String PROD_SOCKET_FACTORY_FORBIDDEN_MESSAGE =
             "spring.mail.properties.mail.smtp.ssl.socketFactory.class must not be set when the prod profile is active.";
 
+    // Production profile imports a mandatory credential tree. The SMTP slice does not create a pool.
+    @org.junit.jupiter.api.io.TempDir
+    java.nio.file.Path isolatedConfig;
+
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
             .withInitializer(context -> {
                 // A developer's SMTP settings must not fill in the intentionally missing host or credentials.
@@ -299,7 +303,8 @@ class EmailConfigurationTests {
     }
 
     private ApplicationContextRunner prodSmtpRunner(String... extraProperties) {
-        return contextRunner.withInitializer(new ConfigDataApplicationContextInitializer())
+        return contextRunner.withPropertyValues("DB_CREDENTIALS_DIR=" + isolatedConfig.toString().replace(java.io.File.separatorChar, '/'))
+                .withInitializer(new ConfigDataApplicationContextInitializer())
                 .withPropertyValues(authenticatedSmtpProperties())
                 .withPropertyValues(PROD_PROFILE, PUBLIC_PASSWORD_RESET_BASE_URL)
                 .withPropertyValues(extraProperties);

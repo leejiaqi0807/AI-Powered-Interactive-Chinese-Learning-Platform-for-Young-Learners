@@ -51,7 +51,7 @@ class DatabaseMigrationConfigurationTests {
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("Missing prod | production document in application.yml"));
         assertThat(String.valueOf(prodDoc.getProperty("spring.datasource.url")))
-                .contains("sslMode=${DB_SSL_MODE:REQUIRED}&allowPublicKeyRetrieval=false",
+                .contains("sslMode=${DB_SSL_MODE:VERIFY_IDENTITY}&allowPublicKeyRetrieval=false",
                         "connectionTimeZone=${DB_CONNECTION_TIME_ZONE:%2B08:00}",
                         "forceConnectionTimeZoneToSession=true");
 
