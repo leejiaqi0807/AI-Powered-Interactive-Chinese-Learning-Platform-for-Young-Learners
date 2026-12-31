@@ -37,7 +37,7 @@ import { verification } from '@/api/adminSecurity'
 import AdminStepUp from '@/components/account/AdminStepUp.vue'
 import { prompt as privacyPrompt, privacyText, finishChoice, notice as privacyNotice } from '@/api/privacy'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onErrorCaptured, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterView, START_LOCATION, useRoute, useRouter } from 'vue-router'
 
@@ -49,7 +49,10 @@ import { sameOriginPageUrl } from '@/composables/usePageNavigation'
 import { useToast } from '@/composables/useToast'
 import { applyDocumentTitle } from '@/router/pageTitle'
 import { useAuthStore } from '@/stores/auth'
+import { recordFault } from '@/utils/diagnostics'
 import { mayOpenPage } from '@/utils/role'
+
+onErrorCaptured(() => recordFault('component'))
 
 const { t, locale } = useI18n()
 const auth = useAuthStore()
@@ -73,6 +76,7 @@ onOtherTabSignIn(() => {
 const initialRouteFailed = ref(false)
 onBeforeUnmount(
   router.onError((_error, to) => {
+    recordFault('navigation')
     if (router.currentRoute.value === START_LOCATION) {
       initialRouteFailed.value = true
       return

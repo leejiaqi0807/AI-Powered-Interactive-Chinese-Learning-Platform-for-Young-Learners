@@ -41,7 +41,7 @@ class CorsConfigTests {
         assertThat(api.getAllowedHeaders())
                 .containsExactly("Authorization", "Content-Type", "Accept");
         // The web app reads the sign-in pause and a download's file name, which a cross-origin page cannot see otherwise.
-        assertThat(api.getExposedHeaders()).containsExactly("Retry-After", "Content-Disposition");
+        assertThat(api.getExposedHeaders()).containsExactly("Retry-After", "Content-Disposition", "X-Request-Id");
         // Pattern-based allow list must remain unused so '*' cannot ever sneak
         // through with credentials enabled.
         assertThat(api.getAllowedOriginPatterns()).isNull();

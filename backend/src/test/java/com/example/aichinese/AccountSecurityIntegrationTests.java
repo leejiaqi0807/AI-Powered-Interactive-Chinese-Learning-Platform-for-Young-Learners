@@ -59,16 +59,18 @@ class AccountSecurityIntegrationTests extends ApiIntegrationTest {
         String token = api.registerStudent(email);
         String requestId = UUID.randomUUID().toString();
         Map<String, String> change = Map.of("preferredLanguage", "ms");
-        mockMvc.perform(api.jsonPut(PROFILE_PATH, token, change).header("X-Request-Id", requestId))
+        var requestIdResponse = mockMvc.perform(api.jsonPut(PROFILE_PATH, token, change).header("X-Request-Id", requestId))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.preferredLanguage").value("ms"));
-        assertThat(auditForRequest(requestId, "PROFILE_UPDATED")).isPresent();
+                .andExpect(jsonPath("$.data.preferredLanguage").value("ms")).andReturn().getResponse().getHeader("X-Request-Id");
+        assertThat(requestIdResponse).isNotBlank().isNotEqualTo(requestId);
+        assertThat(auditForRequest(requestIdResponse, "PROFILE_UPDATED")).isPresent();
 
         String repeatId = UUID.randomUUID().toString();
-        mockMvc.perform(api.jsonPut(PROFILE_PATH, token, change).header("X-Request-Id", repeatId))
+        var repeatIdResponse = mockMvc.perform(api.jsonPut(PROFILE_PATH, token, change).header("X-Request-Id", repeatId))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.preferredLanguage").value("ms"));
-        assertThat(auditForRequest(repeatId, "PROFILE_UPDATED")).isEmpty();
+                .andExpect(jsonPath("$.data.preferredLanguage").value("ms")).andReturn().getResponse().getHeader("X-Request-Id");
+        assertThat(repeatIdResponse).isNotBlank().isNotEqualTo(repeatId);
+        assertThat(auditForRequest(repeatIdResponse, "PROFILE_UPDATED")).isEmpty();
     }
 
     @Test
@@ -171,15 +173,17 @@ class AccountSecurityIntegrationTests extends ApiIntegrationTest {
         String requestId = UUID.randomUUID().toString();
 
         // FRAUTH05 / FRAUTH08: wrong current passwords are limited like sign-in; the fifth one starts the lockout.
+        String lastRequestId = null;
         for (int attempt = 1; attempt <= 5; attempt++) {
-            mockMvc.perform(api.changePasswordRequest(token, "WrongPassword1!", NEW_PASSWORD, NEW_PASSWORD)
+            lastRequestId = mockMvc.perform(api.changePasswordRequest(token, "WrongPassword1!", NEW_PASSWORD, NEW_PASSWORD)
                             .header("X-Request-Id", requestId + "-" + attempt))
-                    .andExpect(status().isBadRequest());
+                    .andExpect(status().isBadRequest()).andReturn().getResponse().getHeader("X-Request-Id");
+            assertThat(lastRequestId).isNotBlank().isNotEqualTo(requestId + "-" + attempt);
         }
         mockMvc.perform(api.changePasswordRequest(token, "WrongPassword1!", NEW_PASSWORD, NEW_PASSWORD))
                 .andExpect(status().isTooManyRequests());
 
-        assertThat(auditForRequest(requestId + "-5", "LOGIN_LOCKOUT")).isPresent();
+        assertThat(auditForRequest(lastRequestId, "LOGIN_LOCKOUT")).isPresent();
     }
 
     @Test
@@ -190,19 +194,21 @@ class AccountSecurityIntegrationTests extends ApiIntegrationTest {
         Map<String, String> wrongPassword = Map.of(
                 "newEmail", uniqueEmail("email-change-lockout-new"), "currentPassword", "WrongPassword1!");
 
+        String lastRequestId = null;
         for (int attempt = 1; attempt <= 5; attempt++) {
-            mockMvc.perform(api.jsonPost("/api/v1/users/me/email-change", token, wrongPassword)
+            lastRequestId = mockMvc.perform(api.jsonPost("/api/v1/users/me/email-change", token, wrongPassword)
                             .with(fromRemoteAddress(clientIp))
                             .header("X-Request-Id", requestId + "-" + attempt))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.message").value("Current password is incorrect."));
+                    .andExpect(jsonPath("$.message").value("Current password is incorrect.")).andReturn().getResponse().getHeader("X-Request-Id");
+            assertThat(lastRequestId).isNotBlank().isNotEqualTo(requestId + "-" + attempt);
         }
         mockMvc.perform(api.jsonPost("/api/v1/users/me/email-change", token, wrongPassword)
                         .with(fromRemoteAddress(clientIp)))
                 .andExpect(status().isTooManyRequests())
                 .andExpect(header().exists(HttpHeaders.RETRY_AFTER));
 
-        assertThat(auditForRequest(requestId + "-5", "LOGIN_LOCKOUT")).isPresent();
+        assertThat(auditForRequest(lastRequestId, "LOGIN_LOCKOUT")).isPresent();
     }
 
     @Test

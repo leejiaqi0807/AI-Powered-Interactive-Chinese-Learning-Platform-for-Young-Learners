@@ -18,6 +18,8 @@ spring:
       maximum-pool-size: ${DB_MAX_POOL_SIZE:30}
       minimum-idle: ${DB_MIN_IDLE:2}
   jpa:
+    properties:
+      hibernate.session.events.auto: com.example.aichinese.observability.DatabaseEvents
     hibernate:
       ddl-auto: validate
     open-in-view: false
@@ -129,6 +131,10 @@ app:
     password-reset-base-url: ${PASSWORD_RESET_BASE_URL:${FRONTEND_BASE_URL:http://localhost:5175}/reset-password}
 
 ---
+logging:
+  structured:
+    format:
+      console: com.example.aichinese.observability.PrivateLogFormatter
 # Production requires a private runtime credential tree and a DB-only CA truststore. DatasourceGuard also refuses
 # spring.flyway.baseline-on-migrate=true, so Flyway never baselines an existing schema implicitly.
 spring:

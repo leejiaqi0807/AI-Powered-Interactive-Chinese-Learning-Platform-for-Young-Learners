@@ -76,7 +76,7 @@ jobs:
           if ldd mysql/bin/mysqld | grep -F 'libaio.so.1 => not found'; then
             sudo ln -s /usr/lib/x86_64-linux-gnu/libaio.so.1t64 /usr/lib/x86_64-linux-gnu/libaio.so.1
           fi
-          for tool in mysqld mysql mysqldump; do
+          for tool in mysqld mysql mysqldump mysqladmin; do
             mysql/bin/"$tool" --no-defaults --version | grep -E '26\.10\.0([. ]|$)'
           done
           openssl version

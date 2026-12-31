@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.aichinese.config.UploadProperties;
+import com.example.aichinese.observability.Signals;
 import com.example.aichinese.service.UploadStorageSupport.ManagedFileRef;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -42,11 +43,24 @@ public class PendingSupportErasure {
     // Never scan, follow symlinks or remove a record still referenced by a file. Repeat after interrupted runs.
     @Scheduled(fixedDelay = 60, initialDelay = 5, timeUnit = TimeUnit.MINUTES)
     public void reconcile() {
+        long started = Signals.begin("job_erasure");
+        String outcome = "error";
+        try {
+            outcome = pendingRemovals() == 0 ? "ok" : "error";
+        } catch (RuntimeException failure) {
+            outcome = Signals.outcome(failure);
+            throw failure;
+        } finally {
+            Signals.end("job_erasure", started, outcome);
+        }
+    }
+
+    private int pendingRemovals() {
         var pending = db.queryForList("""
                 SELECT stored_name FROM pending_support_erasure
                 ORDER BY checked_at, queued_at LIMIT 100
                 """, String.class);
-        if (pending.isEmpty()) return;
+        if (pending.isEmpty()) return 0;
         Path base = UploadStorageSupport.resolveBaseDirectory(storage.getDirectory()).resolve("support");
         int refused = 0;
         for (String key : pending) {
@@ -69,5 +83,6 @@ public class PendingSupportErasure {
             }
         }
         if (refused > 0) log.warn("Support attachment removals requiring review or retry: {}", refused);
+        return refused;
     }
 }

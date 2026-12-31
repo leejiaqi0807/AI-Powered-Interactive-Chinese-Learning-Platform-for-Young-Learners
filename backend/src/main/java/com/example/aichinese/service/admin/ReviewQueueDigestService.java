@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 
 import com.example.aichinese.config.EmailProperties;
 import com.example.aichinese.entity.User;
+import com.example.aichinese.observability.Signals;
 import com.example.aichinese.repository.UserRepository;
 import com.example.aichinese.service.ScheduledJobRunner;
 import com.example.aichinese.service.TransactionalEmailDispatcher;
@@ -53,11 +54,17 @@ public class ReviewQueueDigestService {
     /** Every minute while background jobs run (app.scheduling.enabled). */
     @Scheduled(fixedDelay = 1, initialDelay = 1, timeUnit = TimeUnit.MINUTES)
     public void sendIfDue() {
+        long started = Signals.begin("job_digest");
+        String outcome = "error";
         try {
             sendIfDue(Clock.systemDefaultZone());
+            outcome = "ok";
         } catch (Exception exception) {
-            log.warn("Scheduled review queue digest failed: {}", ExceptionLogUtils.safeSummary(exception));
+            outcome = Signals.outcome(exception);
+            log.warn("Scheduled review queue digest failed: {}", exception.getClass().getSimpleName());
             ExceptionLogUtils.debugOrigin(log, exception);
+        } finally {
+            Signals.end("job_digest", started, outcome);
         }
     }
 

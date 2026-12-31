@@ -4,6 +4,7 @@ import type { AxiosRequestConfig } from 'axios'
 import { apiClientMessage } from '@/plugins/apiClientMessages'
 import type { ApiResponse } from '@/types/api'
 import { ApiEnvelopeError, apiErrorResponse, isWriteOutcomeUnknown } from '@/utils/apiError'
+import { invalidEnvelope } from '@/utils/diagnostics'
 import { isRecord } from '@/utils/isRecord'
 import { cleanServerMessage } from '@/utils/serverMessages'
 
@@ -32,8 +33,12 @@ function envelopeError(payload: unknown): ApiEnvelopeError {
  * axios rejects; a 2xx answer that is no envelope at all (a proxy's page) throws an ApiEnvelopeError.
  */
 async function unwrap<T>(request: Promise<{ data: ApiResponse<T> }>): Promise<T> {
-  const payload = (await request).data
-  if (payload?.success !== true || !('data' in payload)) throw envelopeError(payload)
+  const response = await request
+  const payload = response.data
+  if (payload?.success !== true || !('data' in payload)) {
+    invalidEnvelope(response)
+    throw envelopeError(payload)
+  }
   return payload.data
 }
 
@@ -121,9 +126,11 @@ export async function apiDownload(url: string, config?: AxiosRequestConfig): Pro
   const response = await http.get<Blob>(url, { ...config, responseType: 'blob' }).catch(readBlobErrorBody)
   const contentType = blobContentType(response.data, response.headers)
   if (!(response.data instanceof Blob) || response.data.size === 0 || HTML_CONTENT_TYPE_PATTERN.test(contentType)) {
+    invalidEnvelope(response)
     throw new ApiEnvelopeError(apiClientMessage('unexpectedFormat'))
   }
   if (JSON_CONTENT_TYPE_PATTERN.test(contentType)) {
+    invalidEnvelope(response)
     throw envelopeError(await parseJsonBlob(response.data))
   }
   return { blob: response.data, fileName: parseContentDispositionFileName(response.headers?.['content-disposition']) }

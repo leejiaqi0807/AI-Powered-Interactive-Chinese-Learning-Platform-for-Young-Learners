@@ -6,6 +6,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { useAuthStore } from '@/stores/auth'
 import { accountOf, deferred } from '@/test/helpers'
+import { clearDiagnostics, installDiagnostics } from '@/utils/diagnostics'
 
 import App from './App.vue'
 
@@ -33,6 +34,48 @@ async function openWorkspace() {
 
 describe('App links', () => {
   const toast = () => document.querySelector('[data-testid="toast"]')
+
+  it('records a component fault without consuming it or retaining the component and its error', async () => {
+    installDiagnostics()
+    clearDiagnostics()
+    onTestFinished(clearDiagnostics)
+    const problem = new Error('component details')
+    const handler = vi.fn()
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        {
+          path: '/broken',
+          component: {
+            template: '<button @click="fail">Private component state</button>',
+            methods: {
+              fail() {
+                throw problem
+              },
+            },
+          },
+        },
+      ],
+    })
+    await router.push('/broken')
+    const wrapper = mount(App, { global: { plugins: [createPinia(), router], config: { errorHandler: handler } } })
+    await wrapper.get('button').trigger('click')
+    expect(handler.mock.calls[0]?.[0]).toBe(problem)
+    expect(window.mandarinSparkDiagnostics?.()).toEqual([
+      { source: 'browser', result: 'component', at: expect.any(Number) },
+    ])
+  })
+
+  it('records a failed lazy navigation without retaining the location or underlying exception', async () => {
+    installDiagnostics()
+    clearDiagnostics()
+    onTestFinished(clearDiagnostics)
+    const { router } = await openWorkspace()
+    await expect(router.push('/progress?private=unrelated')).rejects.toThrow('chunk is gone')
+    expect(window.mandarinSparkDiagnostics?.()).toEqual([
+      { source: 'browser', result: 'navigation', at: expect.any(Number) },
+    ])
+  })
 
   it('says so when the page of a clicked link cannot be loaded, and only then', async () => {
     const { router, wrapper } = await openWorkspace()

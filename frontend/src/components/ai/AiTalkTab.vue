@@ -364,6 +364,7 @@ import type { ToastEvent } from '@/composables/useToast'
 import { aiTalkBundle } from '@/plugins/aiTalkMessages'
 import { appLocale } from '@/plugins/i18n'
 import type { XiaomeiScenario, XiaomeiTurn } from '@/types/ai'
+import { recordFault } from '@/utils/diagnostics'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formText } from '@/utils/formText'
 import { formatClock } from '@/utils/format'
@@ -586,6 +587,7 @@ const LIVE_FAILURES = new Map([
 
 function liveFailed(code = ''): void {
   if (!liveCall.value) return
+  recordFault(liveCall.value.connected ? 'video-disconnected' : 'video-unavailable')
   const key =
     LIVE_FAILURES.get(code) ?? (liveCall.value.connected ? 'aiHelper.liveVideoDropped' : 'aiHelper.liveVideoLoadError')
   failure.value = { reason: null, fallback: () => t(key) }

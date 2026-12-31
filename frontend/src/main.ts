@@ -16,9 +16,11 @@ import { resolveNavigation } from './router/guard'
 import { applyDocumentTitle } from './router/pageTitle'
 import { createMaintenanceCheck, sessionExpiredRedirect } from './router/redirects'
 import { useAuthStore } from './stores/auth'
+import { installDiagnostics } from './utils/diagnostics'
 import { sessionOwner, storageKeys } from './utils/storage'
 import './styles/main.css'
 
+installDiagnostics()
 const pinia = createPinia()
 const auth = useAuthStore(pinia)
 

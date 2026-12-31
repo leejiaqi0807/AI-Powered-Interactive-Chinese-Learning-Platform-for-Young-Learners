@@ -13,6 +13,7 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 import com.example.aichinese.config.AsyncConfig;
+import com.example.aichinese.observability.Signals;
 import com.example.aichinese.entity.User;
 
 import lombok.RequiredArgsConstructor;
@@ -120,11 +121,22 @@ public class TransactionalEmailDispatcher {
     }
 
     public boolean send(EmailDeliveryRequested event) {
+        long started = Signals.begin("mail_dispatch");
+        String outcome = "error";
         try (var permit = guard.mail(event.email(), event.subject(), event.body())) {
-            if (!permit.allowed()) return false;
+            if (!permit.allowed()) {
+                outcome = "rejected";
+                return false;
+            }
             boolean sent = emailService.sendEmail(event.email(), event.subject(), event.body());
             permit.complete(sent);
+            outcome = sent ? "ok" : "unavailable";
             return sent;
+        } catch (RuntimeException | Error failure) {
+            outcome = Signals.outcome(failure);
+            throw failure;
+        } finally {
+            Signals.end("mail_dispatch", started, outcome);
         }
     }
 

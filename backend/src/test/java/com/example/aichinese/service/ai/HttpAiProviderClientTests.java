@@ -22,7 +22,10 @@ import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 
 import com.example.aichinese.config.AiProperties;
+import com.example.aichinese.observability.Signals;
+import com.example.aichinese.service.RequestIdScope;
 import com.example.aichinese.support.StubHttpServer;
+import com.example.aichinese.util.RequestIdHolder;
 
 /**
  * The HTTP side of a provider call, the same for every protocol. The total deadline: whatever the HTTP client's own
@@ -45,8 +48,53 @@ class HttpAiProviderClientTests {
         try (StubHttpServer server = StubHttpServer.stalled("/responses")) {
             assertThatThrownBy(() -> AiProviderClient.within(calls, Duration.ofMillis(250), () -> post(server)))
                     .isInstanceOf(ResourceAccessException.class)
-                    .hasMessageContaining("deadline");
+                    .hasMessageContaining("deadline")
+                    .satisfies(failure -> assertThat(Signals.outcome(failure)).isEqualTo("timeout"));
         }
+    }
+
+    @Test
+    void providerWorkerRestoresThePreviousIdAfterFailureAndAfterAnonymousCalls() throws Exception {
+        try (var pool = Executors.newSingleThreadExecutor(); var scope = new RequestIdScope("qa-id")) {
+            pool.submit(() -> RequestIdHolder.bind("qa-previous")).get();
+            assertThatThrownBy(() -> AiProviderClient.within(pool, Duration.ofSeconds(5), () -> {
+                assertThat(RequestIdHolder.get()).isEqualTo("qa-id");
+                throw new IllegalArgumentException();
+            })).isInstanceOf(IllegalArgumentException.class);
+            assertThat(pool.submit(RequestIdHolder::get).get()).isEqualTo("qa-previous");
+            try (var detached = new RequestIdScope(null)) {
+                assertThat(AiProviderClient.within(pool, Duration.ofSeconds(5), RequestIdHolder::get)).isNull();
+            }
+            assertThat(pool.submit(RequestIdHolder::get).get()).isEqualTo("qa-previous");
+            assertThat(RequestIdHolder.get()).isEqualTo("qa-id");
+        }
+    }
+
+    @Test
+    void anAttemptHasOneOutcomeIncludingHttpRejectionsAndEmptyAnswers() throws Exception {
+        long ok = Signals.count("ai", "ok");
+        long invalid = Signals.count("ai", "invalid");
+        long rejected = Signals.count("ai", "rejected");
+        long timeout = Signals.count("ai", "timeout");
+        long errors = Signals.count("ai", "error");
+        try (var server = StubHttpServer.start("/responses", exchange ->
+                respondJson(exchange, AiTestSupport.completedOpenAiResponse("answer", 5)))) {
+            assertThat(ask(server).text()).isEqualTo("answer");
+        }
+        try (var server = StubHttpServer.start("/responses", exchange -> respondJson(exchange, "{}"))) {
+            assertThat(ask(server).success()).isFalse();
+        }
+        try (var server = StubHttpServer.start("/responses", exchange -> respond(exchange, 429, null))) {
+            assertThat(ask(server).success()).isFalse();
+        }
+        try (var server = StubHttpServer.start("/responses", exchange -> respond(exchange, 504, null))) {
+            assertThat(ask(server).success()).isFalse();
+        }
+        assertThat(Signals.count("ai", "ok")).isEqualTo(ok + 1);
+        assertThat(Signals.count("ai", "invalid")).isEqualTo(invalid + 1);
+        assertThat(Signals.count("ai", "rejected")).isEqualTo(rejected + 1);
+        assertThat(Signals.count("ai", "timeout")).isEqualTo(timeout + 1);
+        assertThat(Signals.count("ai", "error")).isEqualTo(errors);
     }
 
     @Test

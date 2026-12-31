@@ -21,35 +21,36 @@ class RequestIdFilterTests {
     private static final String HEALTH_PATH = "/api/v1/health";
     private static final String METHOD_GET = "GET";
     private static final String REQUEST_ID_MDC_KEY = "requestId";
-    private static final String SANITIZED_REQUEST_ID = "req____";
 
     private final RequestIdFilter filter = new RequestIdFilter();
 
     @Test
-    void sanitizesReflectedRequestIdAndClearsThreadLocalState() throws Exception {
+    void replacesUnsafeRequestIdAndClearsThreadLocalState() throws Exception {
         MockHttpServletRequest request = requestWithId(" req\r\n\u4e2d\u6587 ");
         MockHttpServletResponse response = new MockHttpServletResponse();
         CapturingFilterChain chain = new CapturingFilterChain();
 
         filter.doFilter(request, response, chain);
 
-        assertThat(chain.requestIdDuringChain).isEqualTo(SANITIZED_REQUEST_ID);
-        assertThat(chain.mdcDuringChain).isEqualTo(SANITIZED_REQUEST_ID);
-        assertThat(response.getHeader(RequestIdHolder.HEADER_NAME)).isEqualTo(SANITIZED_REQUEST_ID);
+        assertThat(UUID.fromString(chain.requestIdDuringChain).version()).isEqualTo(4);
+        assertThat(chain.mdcDuringChain).isEqualTo(chain.requestIdDuringChain);
+        assertThat(response.getHeader(RequestIdHolder.HEADER_NAME)).isEqualTo(chain.requestIdDuringChain);
         assertRequestContextCleared();
     }
 
-    /** A cut that ends in a space: the header, the log context and the response body carry the same id. */
+    /** A long caller-controlled id must not enter the response, log context or audit. */
     @Test
-    void stripsTheRequestIdAgainAfterCuttingItToLength() throws Exception {
+    void doesNotUseEvenTheSafePrefixOfLongInboundIds() throws Exception {
         String inbound = "r".repeat(119) + " tail";
         MockHttpServletResponse response = new MockHttpServletResponse();
         CapturingFilterChain chain = new CapturingFilterChain();
 
         filter.doFilter(requestWithId(inbound), response, chain);
 
-        String expected = "r".repeat(119);
-        assertThat(chain.requestIdDuringChain).isEqualTo(expected);
+        String expected = chain.requestIdDuringChain;
+        assertThat(UUID.fromString(expected).version()).isEqualTo(4);
+        assertThat(expected).doesNotContain("rr");
+        assertThat(chain.requestIdDuringChain).isNotEqualTo(inbound);
         assertThat(chain.mdcDuringChain).isEqualTo(expected);
         assertThat(response.getHeader(RequestIdHolder.HEADER_NAME)).isEqualTo(expected);
         assertRequestContextCleared();
@@ -62,7 +63,8 @@ class RequestIdFilterTests {
 
         filter.doFilter(requestWithId("abc] method=POST [x="), response, chain);
 
-        assertThat(chain.requestIdDuringChain).isEqualTo("abc__method_POST__x_");
+        assertThat(chain.requestIdDuringChain).doesNotContain("abc", "POST", "=", "]");
+        assertThat(UUID.fromString(chain.requestIdDuringChain).version()).isEqualTo(4);
         assertRequestContextCleared();
     }
 

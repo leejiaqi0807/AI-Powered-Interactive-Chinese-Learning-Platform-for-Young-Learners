@@ -175,11 +175,12 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
         MvcResult result = mockMvc.perform(api.loginRequest(email, USER_PASSWORD).header("X-Request-Id", requestId))
                 .andExpect(status().isOk())
                 .andExpect(noStore())
-                .andExpect(header().string("X-Request-Id", requestId))
+                .andExpect(header().exists("X-Request-Id"))
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.token").isString())
                 .andReturn();
 
+        assertThat(result.getResponse().getHeader("X-Request-Id")).isNotBlank().isNotEqualTo(requestId);
         assertThat(result.getResponse().getContentAsString()).doesNotContain("passwordHash", "password_hash");
         assertRefreshCookieIssued(result);
     }
@@ -332,12 +333,13 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
         api.registerStudentAccount(email);
         String requestId = "req-forgot-" + UUID.randomUUID();
 
-        mockMvc.perform(api.forgotPasswordRequest(email).with(fromNewClient()).header("X-Request-Id", requestId))
+        var response = mockMvc.perform(api.forgotPasswordRequest(email).with(fromNewClient()).header("X-Request-Id", requestId))
                 .andExpect(status().isOk())
-                .andExpect(header().string("X-Request-Id", requestId))
-                .andExpect(jsonPath("$.success").value(true));
-
-        assertThat(auditForRequest(requestId, "PASSWORD_RESET_REQUESTED")).isPresent();
+                .andExpect(header().exists("X-Request-Id"))
+                .andExpect(jsonPath("$.success").value(true)).andReturn().getResponse();
+        String serverId = response.getHeader("X-Request-Id");
+        assertThat(serverId).isNotBlank().isNotEqualTo(requestId);
+        assertThat(auditForRequest(serverId, "PASSWORD_RESET_REQUESTED")).isPresent();
     }
 
     @Test
@@ -807,13 +809,15 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
         String clientIp = nextClientIp();
         String requestId = UUID.randomUUID().toString();
 
+        String lastRequestId = null;
         for (int attempt = 1; attempt <= 5; attempt++) {
-            mockMvc.perform(api.loginRequest(email, WRONG_PASSWORD)
+            lastRequestId = mockMvc.perform(api.loginRequest(email, WRONG_PASSWORD)
                             .with(fromRemoteAddress(clientIp)).header("X-Request-Id", requestId + "-" + attempt))
-                    .andExpect(status().isUnauthorized());
+                    .andExpect(status().isUnauthorized()).andReturn().getResponse().getHeader("X-Request-Id");
+            assertThat(lastRequestId).isNotBlank().isNotEqualTo(requestId + "-" + attempt);
         }
 
-        AuditLog lockoutAudit = auditForRequest(requestId + "-5", "LOGIN_LOCKOUT").orElseThrow();
+        AuditLog lockoutAudit = auditForRequest(lastRequestId, "LOGIN_LOCKOUT").orElseThrow();
 
         assertThat(lockoutAudit.getTargetType()).isEqualTo("User");
         assertThat(lockoutAudit.getTargetId()).isNull();

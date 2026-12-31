@@ -8,6 +8,7 @@ import axios, {
   CanceledError,
   type AxiosError,
   type AxiosRequestConfig,
+  type AxiosResponse,
   type GenericAbortSignal,
   type InternalAxiosRequestConfig,
 } from 'axios'
@@ -15,6 +16,7 @@ import { requestVerification } from './adminSecurity'
 
 import { apiClientMessage } from '@/plugins/apiClientMessages'
 import { ApiEnvelopeError, apiErrorStatus } from '@/utils/apiError'
+import { beginRequest, clearDiagnostics, invalidEnvelope } from '@/utils/diagnostics'
 import { isRecord } from '@/utils/isRecord'
 import { safeSetItem, sessionOwner, storageKeys, watchSignIns } from '@/utils/storage'
 import type { ApiResponse, AuthResponse } from '@/types/api'
@@ -36,6 +38,8 @@ const REFRESH_ENDPOINT = '/auth/refresh'
  * already-signed-out logout), not a reason to refresh or invalidate a concurrent sign-in.
  */
 const AUTH_SESSION_ENDPOINTS = new Set(['/auth/login', '/auth/logout', '/auth/me', REFRESH_ENDPOINT])
+const REQUEST_ID = 'X-Request-Id'
+const attempts = new WeakMap<InternalAxiosRequestConfig, ReturnType<typeof beginRequest>>()
 /** The check behind the maintenance page: its own 503 is never reported, so the check cannot start itself again. */
 const HEALTH_ENDPOINT = '/health'
 /**
@@ -83,6 +87,7 @@ type RetriableRequestConfig = InternalAxiosRequestConfig & {
 }
 
 export function setAccessToken(token: string | null): void {
+  clearDiagnostics()
   authSessionVersion += 1
   refreshPromise = null
   otherTabRefreshAt = Number.NEGATIVE_INFINITY
@@ -133,11 +138,11 @@ function tokenIdentity(token: string | null): TokenIdentity | null {
 }
 
 /** The resolved path within this API, or null when the request goes elsewhere. */
-function trustedApiPath(config: InternalAxiosRequestConfig): string | null {
+function trustedApiPath(config: InternalAxiosRequestConfig | string): string | null {
   try {
     const trustedApiBase = new URL(API_BASE_URL, window.location.origin)
     // The URL axios sends the request to (its baseURL and url, either of which a request may override).
-    const target = new URL(http.getUri(config), window.location.origin)
+    const target = new URL(typeof config === 'string' ? config : http.getUri(config), window.location.origin)
     const basePath = trustedApiBase.pathname.replace(/\/+$/, '')
     if (target.origin !== trustedApiBase.origin) return null
     if (target.pathname === basePath) return '/'
@@ -145,6 +150,21 @@ function trustedApiPath(config: InternalAxiosRequestConfig): string | null {
   } catch {
     return null
   }
+}
+
+function responseId(response: AxiosResponse | undefined): unknown {
+  if (!response) return
+  const xhr: unknown = response.request
+  if (
+    isRecord(xhr) &&
+    typeof xhr.responseURL === 'string' &&
+    xhr.responseURL &&
+    trustedApiPath(xhr.responseURL) === null
+  ) {
+    return
+  }
+  const headers = response.headers
+  return headers instanceof AxiosHeaders ? headers.get(REQUEST_ID) : headers?.['x-request-id']
 }
 
 export function requireCurrentSession(version: number): void {
@@ -172,9 +192,11 @@ async function postRefresh(): Promise<string | null> {
   // A sign-out ends local access even if its request could not clear the HttpOnly cookie.
   if (sessionOwner() === null) return null
   safeSetItem(storageKeys.refreshMarker, `${Date.now()}-${Math.random()}`)
-  const { data } = await http.post<ApiResponse<AuthResponse>>(REFRESH_ENDPOINT)
+  const response = await http.post<ApiResponse<AuthResponse>>(REFRESH_ENDPOINT)
+  const { data } = response
   const token = data?.data?.token
   if (data?.success !== true || typeof token !== 'string' || !token.trim()) {
+    invalidEnvelope(response)
     throw new ApiEnvelopeError(apiClientMessage('unexpectedFormat'))
   }
   return token
@@ -321,6 +343,11 @@ async function renewAccessToken(version: number): Promise<string | null> {
 http.interceptors.request.use(
   (config: RetriableRequestConfig) => {
     const path = trustedApiPath(config)
+    if (path !== null) {
+      // Operation IDs in business payloads are independent. Only the API assigns the correlation header.
+      config.headers.delete(REQUEST_ID)
+      attempts.set(config, beginRequest('api'))
+    }
     // External origins and public unauthenticated endpoints (including health probes and single-use email/reset links)
     // must not carry bearer credentials or have already-committed responses canceled by cross-tab session changes.
     if (path === null || isPublicUnauthenticatedPath(path)) {
@@ -360,11 +387,20 @@ http.interceptors.response.use(
   (response) => {
     const { _authSessionVersion: version } = response.config as RetriableRequestConfig
     if (version !== undefined) requireCurrentSession(version)
+    attempts.get(response.config)?.('ok', response.status, responseId(response), response)
     return response
   },
   async (error: AxiosError) => {
     const request = error.config as RetriableRequestConfig | undefined
     const status = error.response?.status
+    if (request && !axios.isCancel(error) && error.code !== 'ERR_CANCELED' && !request.signal?.aborted) {
+      const timeout = error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT'
+      attempts.get(request)?.(
+        status !== undefined ? 'http' : timeout ? 'timeout' : 'network',
+        status,
+        responseId(error.response),
+      )
+    }
     // Only answers from this app's API are handled here; anything else is passed on untouched.
     if (status === undefined || !request) throw error
     const path = trustedApiPath(request)

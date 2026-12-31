@@ -1,5 +1,5 @@
 import { flushPromises, mount, type DOMWrapper, type VueWrapper } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { defineComponent, h, KeepAlive, ref } from 'vue'
 
 import type { aiHelperApi } from '@/api/ai'
@@ -10,6 +10,7 @@ import { i18n } from '@/plugins/i18n'
 import { FakeRecognition, stubSpeech } from '@/test/fakeSpeech'
 import { acceptReport, apiStatusError, buttonNamed, deferred, lastActionToast, withSetup } from '@/test/helpers'
 import type { XiaomeiMemoryNote, XiaomeiReply, XiaomeiSummary } from '@/types/ai'
+import { clearDiagnostics, installDiagnostics } from '@/utils/diagnostics'
 import { storageKeys } from '@/utils/storage'
 
 const api = vi.hoisted(() => ({
@@ -252,6 +253,27 @@ describe('AiTalkTab (Talk with Xiaomei)', () => {
     await flushPromises()
     expect(wrapper.find('tavus-embed').exists()).toBe(false)
   })
+
+  it.each([true, false])(
+    'keeps only a local failure category when a live call fails (connected=%s)',
+    async (connected) => {
+      installDiagnostics()
+      clearDiagnostics()
+      onTestFinished(clearDiagnostics)
+      const wrapper = await mountLiveCall()
+      const video = wrapper.get('tavus-embed').element
+      if (connected) video.dispatchEvent(new CustomEvent('tavus:conversation-started'))
+      await speakInCall(wrapper, 'replica', 'private speech')
+      video.dispatchEvent(
+        new CustomEvent('tavus:error', { detail: { code: 'private text', conversationId: 'hidden' } }),
+      )
+      await flushPromises()
+      expect(window.mandarinSparkDiagnostics?.()).toEqual([
+        { source: 'browser', result: connected ? 'video-disconnected' : 'video-unavailable', at: expect.any(Number) },
+      ])
+      expect(api.xiaomeiLiveCall).not.toHaveBeenCalled()
+    },
+  )
 
   it('says a call that broke off was cut off, not that it could not connect', async () => {
     const wrapper = await mountLiveCall()
