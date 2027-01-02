@@ -321,7 +321,8 @@ test.describe('Home and Learn', () => {
     await expect(page.getByText('Unlocked')).toBeVisible()
     await expect(page.getByText(`Next up: ${LOCKED_LESSON}`)).toBeVisible()
 
-    await page.getByRole('button', { name: 'Continue', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Start next lesson', exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'Back to path', exact: true }).click()
     await passRankUp(page, xpBefore, earned)
     await expect(page).toHaveURL(/\/student\/learn$/)
     // The bonus for the daily goal, if the lesson reached it, is named between the XP and what unlocked.
@@ -389,7 +390,8 @@ test.describe('Home and Learn', () => {
     await expect(page.getByRole('heading', { name: 'Lesson complete!', level: 2 })).toBeVisible()
     await expect(page.getByRole('definition').first()).toHaveText('+' + earned)
     await expect(page.getByText('Perfect daily review · +10 XP')).toBeVisible()
-    await page.getByRole('button', { name: 'Continue', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Start next lesson', exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'Back to path', exact: true }).click()
     await passRankUp(page, xpBefore, earned)
     await expect(page).toHaveURL(/\/student\/learn$/)
     await expect(toast(page, 'Lesson complete')).toContainText('Lesson complete: +' + earned + ' XP')

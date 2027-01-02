@@ -17,7 +17,7 @@ import { fixtureSql, studentId, userId } from './localDatabase'
 import { mailbox, nextLink, startMailbox } from './localMailbox'
 import { cafeOrders, firstMilestone, model, planSummary, startProvider, stopProvider } from './localProvider'
 import { useLocalSpeech } from './localSpeech'
-import { buildPlanPreview, checkMilestone, CLASSMATES_QUIZ, skipUntil } from './studentSupport'
+import { buildPlanPreview, checkMilestone, CLASSMATES_QUIZ, answerLesson } from './studentSupport'
 import {
   API_BASE_URL,
   apiAuthHeaders,
@@ -1870,11 +1870,11 @@ test('a desktop without recording, synthesis or recognition can finish a lesson 
   await postponeSetup(page)
   await page.getByTestId('home-continue').click()
   const finish = page.getByTestId('say-done')
-  await skipUntil(page, finish)
+  await answerLesson(page)
   await expect(page.getByTestId('say-record')).toHaveCount(0)
   await expect(page.locator('.learn-say-note')).toContainText('This browser can’t record.')
   await finish.click()
-  await expect(page.getByRole('definition')).toContainText(['+10', '0%'])
+  await expect(page.getByRole('definition')).toContainText(['+10', '100%'])
   await page.getByTestId('lesson-continue').click()
   await expect(page.getByTestId('daily-goal')).toContainText('10 / 20 XP')
   await page.goto('/student/ai/talk')

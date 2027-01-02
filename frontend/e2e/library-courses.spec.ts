@@ -23,10 +23,14 @@ const library = [
   'Your first week at work',
 ] as const
 
-test.beforeAll(() => {
-  expect(Number(fixtureSql("SELECT COUNT(*) FROM course_packages WHERE content_status='PUBLISHED'"))).toBe(
-    library.length,
-  )
+// The base library commits before the 27 scene courses. Wait for both transactions.
+test.beforeAll(async () => {
+  await expect
+    .poll(() => Number(fixtureSql("SELECT COUNT(*) FROM course_packages WHERE content_status='PUBLISHED'")), {
+      timeout: 60_000,
+    })
+    .toBe(library.length + 27)
+  expect(Number(fixtureSql('SELECT COUNT(*) FROM learn_units'))).toBe(52)
 })
 
 for (const title of library) {
