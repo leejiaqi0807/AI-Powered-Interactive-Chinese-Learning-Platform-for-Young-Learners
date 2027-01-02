@@ -36,6 +36,7 @@
             </dd>
           </div>
         </dl>
+        <p v-if="result.bestPercent < 80" class="callout is-info">{{ t('classPlayer.result.passRule') }}</p>
         <ProgressBar :progress="result.percent" :label="t('classPlayer.result.score')" />
         <p class="type-caption">
           <time :datetime="result.submittedAt">

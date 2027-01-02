@@ -62,6 +62,7 @@ public class ClassQuizService {
     /** Another tab saved something else, or a revision of the quiz replaced questions together with their answers. */
     private static final String ATTEMPT_CHANGED = "This quiz or your saved answers changed. Reload to review them.";
 
+    private final ClassMistakes classMistakes;
     private final ClassAccessService access;
     private final StudentLearningAccessService studentAccess;
     private final ClassContentSupport content;
@@ -316,7 +317,7 @@ public class ClassQuizService {
 
     /**
      * Scores every question, submits the attempt and returns the lesson's state after it. Like the quiz page (its Submit
-     * waits for "Answer N more"), an attempt is submitted with an answer to every question: a submitted attempt is the
+     * waits for "Answer N more"), an attempt is submitted with an answer to every question: a passing attempt is the
      * quiz's lesson step, so an empty one must not complete the lesson.
      */
     private ClassProgressService.LessonState finish(QuizAttempt attempt, AttemptContent contents) {
@@ -334,6 +335,8 @@ public class ClassQuizService {
             answer.setCorrect(correct);
             if (correct) {
                 score += question.getPoints();
+            } else {
+                classMistakes.record(attempt, question, contents.options().getOrDefault(question.getId(), List.of()), answer);
             }
         }
         attempt.setScore(score);

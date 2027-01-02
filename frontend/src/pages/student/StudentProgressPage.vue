@@ -4,6 +4,7 @@
 
     <PlanProgressCard />
 
+    <TransferCoach />
     <div class="progress-row">
       <!-- Am I improving? Each skill, what changed in the last seven days, and what to do next. -->
       <section class="panel progress-skills" aria-labelledby="progress-skills-title" data-testid="skills">
@@ -195,6 +196,7 @@
 </template>
 
 <script setup lang="ts">
+import TransferCoach from '@/components/learn/TransferCoach.vue'
 import { computed, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 

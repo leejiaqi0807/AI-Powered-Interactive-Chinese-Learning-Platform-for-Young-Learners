@@ -1,6 +1,47 @@
 /**
  * Asks the browser to read Mandarin aloud (zh-CN) at normal or slow speed.
  */
+import audioIndex from '@/config/mandarinAudio.json'
+const recordings: Readonly<Record<string, string>> = audioIndex
+let sample: HTMLAudioElement | null = null
+let stoppedSample: SpeechStateListener | undefined
+let playable: boolean | undefined
+export function hasExample(text: string) {
+  const name = recordings[text.trim()]
+  if (typeof name !== 'string' || typeof Audio === 'undefined') return false
+  playable ??= Boolean(new Audio().canPlayType('audio/mpeg'))
+  return playable
+}
+function stopExample() {
+  const previous = sample
+  if (!previous) return
+  sample = null
+  previous.pause()
+  const listener = stoppedSample
+  stoppedSample = undefined
+  listener?.(false, 'cancelled')
+}
+function playExample(text: string, slow: boolean, listener?: SpeechStateListener) {
+  stopSpeaking()
+  const item = new Audio('/assets/' + recordings[text.trim()])
+  sample = item
+  stoppedSample = listener
+  item.playbackRate = slow ? 0.72 : 1
+  item.onplaying = () => {
+    if (sample === item) listener?.(true, 'started')
+  }
+  const finish = (why: 'ended' | 'error') => {
+    if (sample !== item) return
+    sample = null
+    stoppedSample = undefined
+    if (why === 'error' && readWithVoice(text, slow, listener)) return
+    listener?.(false, why)
+  }
+  item.onended = () => finish('ended')
+  item.onerror = () => finish('error')
+  void item.play().catch(() => finish('error'))
+  return true
+}
 const NORMAL_RATE = 0.9
 const SLOW_RATE = 0.55
 
@@ -61,6 +102,11 @@ export function mandarinVoice(): SpeechSynthesisVoice | 'default' | null {
  */
 export function speakChinese(text: string, slow = false, onSpeaking?: SpeechStateListener): boolean {
   if (!text.trim()) return false
+  if (hasExample(text)) return playExample(text, slow, onSpeaking)
+  stopExample()
+  return readWithVoice(text, slow, onSpeaking)
+}
+function readWithVoice(text: string, slow: boolean, onSpeaking?: SpeechStateListener): boolean {
   const voice = mandarinVoice()
   if (!voice) return false
   let utterance: SpeechSynthesisUtterance
@@ -97,6 +143,7 @@ export function speakChinese(text: string, slow = false, onSpeaking?: SpeechStat
 
 /** Stops reading (speech keeps going after a component is gone unless it is cancelled). */
 export function stopSpeaking(): void {
+  stopExample()
   const stopped = ++activeSpeechId
   clearActiveSpeech('cancelled')
   if (activeSpeechId !== stopped) return

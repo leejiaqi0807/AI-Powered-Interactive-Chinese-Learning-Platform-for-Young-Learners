@@ -371,7 +371,7 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
         String matching = STUDENT + "/activities/matching/" + activityIds.get("MATCHING");
         long quizId = lesson.required("quiz").path("id").asLong();
         assertThat(attemptRepository.findLessonQuizzes(studentId, List.of(lessonId)))
-                .containsExactly(new QuizAttemptRepository.QuizState(lessonId, quizId, false, false));
+                .containsExactly(new QuizAttemptRepository.QuizState(lessonId, quizId, false, false, false));
 
         mockMvc.perform(api.authGet(cards, studentToken))
                 .andExpect(status().isOk())
@@ -429,6 +429,12 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.next").doesNotExist());
 
+        // Low scores stay available in history, but do not grant credit. Wrong items become practice snapshots.
+        JsonNode low = api.submitQuiz(studentToken, quizId, false, "wrong");
+        assertThat(low.path("percent").asInt()).isLessThan(80);
+        assertThat(low.path("lessonStatus").asString()).isNotEqualTo("COMPLETED");
+        assertThat(jdbc.queryForObject("select count(*) from learning_mistakes where student_id = ? and item_ref like 'CLASS#%'",
+                Integer.class, studentId)).isGreaterThanOrEqualTo(2);
         // A quiz with one wrong answer completes the lesson; a perfect retake improves the best score.
         JsonNode result = api.submitQuiz(studentToken, quizId, false, "hǎo");
         assertThat(result.path("percent").asInt()).isEqualTo(80);
@@ -453,10 +459,10 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.completedLessons").value(1))
                 .andExpect(jsonPath("$.data.summary.lessonCount").value(4))
                 .andExpect(jsonPath("$.data.nextStep.lessonTitle").value("Family 2"));
-        // Both submitted attempts count; the best one is the perfect retake.
+        // All three submitted attempts count; the best one is the perfect retake.
         mockMvc.perform(api.authGet(STUDENT + "/lessons/" + lessonId, studentToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.quiz.attemptCount").value(2))
+                .andExpect(jsonPath("$.data.quiz.attemptCount").value(3))
                 .andExpect(jsonPath("$.data.quiz.bestAttemptId").value(bestAttemptId));
         mockMvc.perform(api.authGet("/api/v1/students/rewards", studentToken))
                 .andExpect(jsonPath("$.data.totalPoints").value(0));
@@ -472,29 +478,42 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
         // A tied high score belongs to the newest attempt. An open retake changes only the in-progress flag.
         long tiedId = api.submitQuiz(studentToken, quizId, true, "hǎo").path("attemptId").asLong();
         assertThat(attemptRepository.findLessonQuizzes(studentId, List.of(lessonId)))
-                .containsExactly(new QuizAttemptRepository.QuizState(lessonId, quizId, true, false));
+                .containsExactly(new QuizAttemptRepository.QuizState(lessonId, quizId, true, false, true));
         api.startQuiz(studentToken, quizId);
         assertThat(attemptRepository.findLessonQuizzes(studentId, List.of(lessonId)))
-                .containsExactly(new QuizAttemptRepository.QuizState(lessonId, quizId, true, true));
+                .containsExactly(new QuizAttemptRepository.QuizState(lessonId, quizId, true, true, true));
         mockMvc.perform(api.authGet(STUDENT + "/" + classId, studentToken))
                 .andExpect(jsonPath("$.data.completedLessons").value(1));
         mockMvc.perform(api.authGet(STUDENT + "/lessons/" + lessonId, studentToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.quiz.attemptCount").value(4))
+                .andExpect(jsonPath("$.data.quiz.attemptCount").value(5))
                 .andExpect(jsonPath("$.data.quiz.bestAttemptId").value(tiedId))
                 .andExpect(jsonPath("$.data.quiz.inProgress").value(true));
 
         String history = STUDENT + "/quizzes/" + quizId + "/attempts";
         mockMvc.perform(api.authGet(history, studentToken).param("size", "2"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.totalItems").value(4))
+                .andExpect(jsonPath("$.data.totalItems").value(5))
                 .andExpect(jsonPath("$.data.items[0].attemptId").value(tiedId))
                 .andExpect(jsonPath("$.data.items[0].submittedAt").isString())
                 .andExpect(jsonPath("$.data.items[1].percent").value(80));
         mockMvc.perform(api.authGet(history, studentToken).param("size", "2").param("page", "1"))
                 .andExpect(jsonPath("$.data.items[0].attemptId").value(bestAttemptId))
                 .andExpect(jsonPath("$.data.items[1].attemptId").value(firstAttemptId));
+        String coach = "/api/v1/students/learn/coach";
+        var task = api.read(coach, studentToken).required("task");
+        String key = task.required("key").asString();
         String other = api.registerStudent(uniqueEmail("history-other"));
+        mockMvc.perform(api.jsonPost(coach + "/" + lessonId, other, Map.of("key", key, "answer", "你好")))
+                .andExpect(status().isConflict());
+        mockMvc.perform(api.jsonPost(coach + "/" + lessonId, studentToken, Map.of("key", key, "answer", "错")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.correct").value(false));
+        mockMvc.perform(api.jsonPost(coach + "/" + lessonId, studentToken, Map.of("key", key, "answer", "你好")))
+                .andExpect(status().isConflict());
+        String retryKey = api.read(coach, studentToken).required("task").required("key").asString();
+        mockMvc.perform(api.jsonPost(coach + "/" + lessonId, studentToken, Map.of("key", retryKey, "answer", "你好")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.correct").value(true));
+        assertThat(api.read(coach, studentToken).required("due").asInt()).isZero();
         mockMvc.perform(api.authGet(history, other)).andExpect(status().isConflict());
         api.join(other, classId);
         mockMvc.perform(api.authGet(history, other)).andExpect(jsonPath("$.data.totalItems").value(0));

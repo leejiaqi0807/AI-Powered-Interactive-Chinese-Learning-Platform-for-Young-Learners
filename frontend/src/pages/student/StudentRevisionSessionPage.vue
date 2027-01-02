@@ -116,6 +116,9 @@
         >
           {{ nextReview.label }}
         </button>
+        <RouterLink v-else-if="returnTarget" class="btn btn-secondary btn-lg" :to="returnTarget">{{
+          t(route.query.fromHome === '1' ? 'nav.home' : 'bridge.backLesson')
+        }}</RouterLink>
         <RouterLink v-else class="btn btn-secondary btn-lg" :to="{ name: 'student-learn' }">{{
           t('learn.continueLearning')
         }}</RouterLink>
@@ -199,6 +202,8 @@ import { learnBundle } from '@/plugins/learnMessages'
 import type { RevisionAnswer, QuestionAnswer } from '@/types/learn'
 import { focusStayedOrDropped, useStepHeading } from '@/utils/focus'
 import { stepProgress } from '@/utils/format'
+import { afterReview, reviewOrigin } from '@/utils/reviewOrigin'
+import { bridgeMessages } from '@/plugins/bridgeMessages'
 import { parseRecordId } from '@/utils/recordId'
 import { pageFromQuery, pageQuery } from '@/utils/routeQuery'
 import '@/styles/learn-shared.css'
@@ -209,14 +214,16 @@ import '@/styles/learn-shared.css'
  * learner is stuck; leaving asks first once something is answered. The done screen leads with the XP, the items
  * cleared and those left for later; a review that passes a rank opens the rank-up dialog.
  */
-const { t } = useLocalMessages({ learn: learnBundle, badges: learnBadgeMessages })
+const { t } = useLocalMessages({ learn: learnBundle, bridge: bridgeMessages, badges: learnBadgeMessages })
 const { toast, showToast, openPage } = usePageNavigation()
 
 const route = useRoute()
+const returnTarget = computed(() => afterReview(route.query))
 const source = computed(() => revisionSource(route.query.source))
 const single = computed(() => route.query.revisionItemId !== undefined)
 const revisionItemId = computed(() => parseRecordId(route.query.revisionItemId))
 const listQuery = computed(() => ({
+  ...reviewOrigin(route.query),
   source: source.value ?? undefined,
   page: pageQuery(pageFromQuery(route.query.page)),
 }))
@@ -335,7 +342,10 @@ const nextReview = computed(() => {
   const next = left[source.value] > 0 ? source.value : other
   return {
     label: t(next === 'LEARN' ? 'learn.reviewLearn' : 'learn.reviewPractice', { count: left[next] }),
-    to: next === source.value ? sameSource : { name: 'student-practice-review', query: { source: next } },
+    to:
+      next === source.value
+        ? sameSource
+        : { name: 'student-practice-review', query: { ...reviewOrigin(route.query), source: next } },
   }
 })
 

@@ -1,0 +1,4104 @@
+[
+  {
+    "position": 1,
+    "level": 1,
+    "title": "Mandarin from the first sound",
+    "zh": "认识中文",
+    "lessons": [
+      {
+        "number": 1,
+        "title": "P001 · 普通话、汉字与拼音",
+        "zh": "你好",
+        "tiles": [
+          "你好"
+        ],
+        "meaning": "Hello",
+        "note": "Mandarin is spoken. The two characters 你好 show what is written. Pinyin nǐ hǎo shows how it sounds. Listen first, then recognise the greeting.",
+        "task": "点出能听发音的位置和表示意思的图片",
+        "requires": [],
+        "pinyin": "nǐ hǎo"
+      },
+      {
+        "number": 2,
+        "title": "P002 · 第一次听懂问候",
+        "zh": "再见",
+        "tiles": [
+          "再见"
+        ],
+        "meaning": "Goodbye",
+        "note": "Use 你好 when meeting someone. Say 再见 when leaving. Listen for the change from hello to goodbye.",
+        "task": "听完一句，选见面或离开的画面",
+        "requires": [
+          1
+        ],
+        "pinyin": "zài jiàn"
+      },
+      {
+        "number": 3,
+        "title": "P003 · 感谢和回应",
+        "zh": "谢谢",
+        "tiles": [
+          "谢谢"
+        ],
+        "meaning": "Thank you",
+        "note": "Use 谢谢 to thank someone. Answer with 不客气, meaning you are welcome. The repeated syllable is lighter.",
+        "task": "听“谢谢”后选出合适回应",
+        "requires": [
+          2
+        ],
+        "pinyin": "xiè xie"
+      },
+      {
+        "number": 4,
+        "title": "P004 · 字、词和句子",
+        "zh": "我学中文",
+        "tiles": [
+          "我",
+          "学",
+          "中文"
+        ],
+        "meaning": "I study Chinese",
+        "note": "A character can be one word, like 我. 中文 is one word written with two characters. Put words together to make a sentence.",
+        "task": "把两个“妈”合成称呼，听出整句问候",
+        "requires": [
+          1
+        ],
+        "pinyin": "wǒ xué zhōng wén"
+      },
+      {
+        "number": 5,
+        "title": "P005 · 音节与节奏",
+        "zh": "你好吗",
+        "tiles": [
+          "你",
+          "好",
+          "吗"
+        ],
+        "meaning": "How are you?",
+        "note": "Tap once per syllable. 你、好、吗 make three beats. The last one is light.",
+        "task": "跟节奏轻拍，听出一个音节和两个音节的差别",
+        "requires": [
+          2,
+          3
+        ],
+        "pinyin": "nǐ hǎo ma"
+      }
+    ]
+  },
+  {
+    "position": 2,
+    "level": 1,
+    "title": "Pinyin and pitch",
+    "zh": "拼音与音高",
+    "lessons": [
+      {
+        "number": 6,
+        "title": "P006 · 拼音怎样帮助读字",
+        "zh": "妈",
+        "tiles": [
+          "妈"
+        ],
+        "meaning": "Mum",
+        "note": "Pinyin uses letters for sounds. The little line over ā tells you to keep the pitch high and level.",
+        "task": "从同一张卡中指出汉字、拼音和读音提示",
+        "requires": [
+          5
+        ],
+        "pinyin": "mā"
+      },
+      {
+        "number": 7,
+        "title": "P007 · 拼出第一个音节",
+        "zh": "八",
+        "tiles": [
+          "八"
+        ],
+        "meaning": "Eight",
+        "note": "Start with the unaspirated initial b, then open your mouth for a. Hold the pitch level for bā.",
+        "task": "用两块拼音卡合成 ma，听示范自查",
+        "requires": [
+          6
+        ],
+        "pinyin": "bā"
+      },
+      {
+        "number": 8,
+        "title": "P008 · 声调改变词义",
+        "zh": "马",
+        "tiles": [
+          "马"
+        ],
+        "meaning": "Horse",
+        "note": "The syllable ma can mean different things. Listen for a low dipping tone in mǎ, unlike level mā.",
+        "task": "听两次示范后区分妈妈和马",
+        "requires": [
+          7
+        ],
+        "pinyin": "mǎ"
+      },
+      {
+        "number": 9,
+        "title": "P009 · 高平和下降",
+        "zh": "骂",
+        "tiles": [
+          "骂"
+        ],
+        "meaning": "To scold",
+        "note": "The accent in mà slopes down. Start high and drop sharply. Compare the level sound of mā.",
+        "task": "给两段录音选平线或降线",
+        "requires": [
+          8
+        ],
+        "pinyin": "mà"
+      },
+      {
+        "number": 10,
+        "title": "P010 · 上升和低转",
+        "zh": "麻",
+        "tiles": [
+          "麻"
+        ],
+        "meaning": "Hemp",
+        "note": "The accent in má rises. Listen to the rising sound and compare it with the lower mǎ.",
+        "task": "听慢速示范，再分辨第二声和第三声",
+        "requires": [
+          8
+        ],
+        "pinyin": "má"
+      }
+    ]
+  },
+  {
+    "position": 3,
+    "level": 1,
+    "title": "Tones in conversation",
+    "zh": "连读与称呼",
+    "lessons": [
+      {
+        "number": 11,
+        "title": "P011 · 四声合听",
+        "zh": "四",
+        "tiles": [
+          "四"
+        ],
+        "meaning": "Four",
+        "note": "The four tone patterns are level, rising, low and falling. The pitch of sì falls. Do not stretch the vowel.",
+        "task": "把新顺序的声音与四条声调线配对",
+        "requires": [
+          9,
+          10
+        ],
+        "pinyin": "sì"
+      },
+      {
+        "number": 12,
+        "title": "P012 · 轻声和重读",
+        "zh": "妈妈",
+        "tiles": [
+          "妈妈"
+        ],
+        "meaning": "Mother",
+        "note": "The first syllable carries the tone. Say the second ma lightly and quickly, without a full pitch movement.",
+        "task": "从两次“妈妈”中选出第二音节短轻的读法",
+        "requires": [
+          11
+        ],
+        "pinyin": "mā ma"
+      },
+      {
+        "number": 13,
+        "title": "P013 · 连读中的第三声",
+        "zh": "很好",
+        "tiles": [
+          "很",
+          "好"
+        ],
+        "meaning": "Very good",
+        "note": "Two third tones together change in speech. The first sounds like a second tone. Write hěn hǎo and say hén hǎo.",
+        "task": "听出单念和连读的不同，保持原调标写",
+        "requires": [
+          6,
+          10
+        ],
+        "pinyin": "hěn hǎo"
+      },
+      {
+        "number": 14,
+        "title": "P014 · 分清说话人和听话人",
+        "zh": "你",
+        "tiles": [
+          "你"
+        ],
+        "meaning": "You",
+        "note": "Point at yourself for 我. Point at the listener for 你. Decide who is speaking before choosing a pronoun.",
+        "task": "换说话人后重新指认“我”和“你”",
+        "requires": [
+          2,
+          6
+        ],
+        "pinyin": "nǐ"
+      },
+      {
+        "number": 15,
+        "title": "P015 · 称呼和姓名",
+        "zh": "我叫小安",
+        "tiles": [
+          "我",
+          "叫",
+          "小安"
+        ],
+        "meaning": "My name is Xiao An",
+        "note": "叫 introduces a name. Replace 小安 with your own name. Listen for the name after 叫.",
+        "task": "用一个虚构名字回应“你叫什么名字”",
+        "requires": [
+          14
+        ],
+        "pinyin": "wǒ jiào xiǎo ān"
+      }
+    ]
+  },
+  {
+    "position": 4,
+    "level": 1,
+    "title": "First listening strategies",
+    "zh": "理解与求助",
+    "lessons": [
+      {
+        "number": 16,
+        "title": "P016 · 肯定和否定的短答",
+        "zh": "不是",
+        "tiles": [
+          "不是"
+        ],
+        "meaning": "No, that is not so",
+        "note": "Answer a question with its verb. For 是, use 是 or 不是. For 有, use 有 or 没有.",
+        "task": "对照姓名卡确认或否认身份",
+        "requires": [
+          15
+        ],
+        "pinyin": "bú shì"
+      },
+      {
+        "number": 17,
+        "title": "P017 · 听不懂时求助",
+        "zh": "请慢一点",
+        "tiles": [
+          "请",
+          "慢",
+          "一点"
+        ],
+        "meaning": "Please slow down",
+        "note": "请 makes a request polite. 一点 softens it further. You can ask for help even as a beginner.",
+        "task": "没听清和语速太快时分别选一句求助语",
+        "requires": [
+          2
+        ],
+        "pinyin": "qǐng màn yì diǎn"
+      },
+      {
+        "number": 18,
+        "title": "P018 · 认识字形的方向",
+        "zh": "人",
+        "tiles": [
+          "人"
+        ],
+        "meaning": "Person",
+        "note": "Look at the two strokes meeting at the top. Compare 人 and 入, which have different stroke positions.",
+        "task": "按示范摆出“三”，能分辨横画数量",
+        "requires": [
+          4
+        ],
+        "pinyin": "rén"
+      },
+      {
+        "number": 19,
+        "title": "P019 · 同一意思的三种线索",
+        "zh": "水",
+        "tiles": [
+          "水"
+        ],
+        "meaning": "Water",
+        "note": "Connect the shape 水 to the sound shuǐ and the meaning water. Try recognising it with one clue covered.",
+        "task": "换卡片位置仍能把声音和图片配对",
+        "requires": [
+          6,
+          14,
+          18
+        ],
+        "pinyin": "shuǐ"
+      },
+      {
+        "number": 20,
+        "title": "P020 · 第一次独立听说",
+        "zh": "我喝水",
+        "tiles": [
+          "我",
+          "喝",
+          "水"
+        ],
+        "meaning": "I drink water",
+        "note": "First listen to all three syllables. Then say who, action and object in that order.",
+        "task": "听懂新名字并回应问候，允许先点选再跟读",
+        "requires": [
+          2,
+          15,
+          17
+        ],
+        "pinyin": "wǒ hē shuǐ"
+      }
+    ]
+  },
+  {
+    "position": 5,
+    "level": 1,
+    "title": "Vowels and air flow",
+    "zh": "韵母与气流",
+    "lessons": [
+      {
+        "number": 21,
+        "title": "P021 · 单韵母的口形",
+        "zh": "阿姨",
+        "tiles": [
+          "阿姨"
+        ],
+        "meaning": "Auntie",
+        "note": "For a open the mouth. For i spread the lips. Single vowels a, o, e, i, u and ü each have a steady shape.",
+        "task": "根据示范为三个音选口形",
+        "requires": [
+          7
+        ],
+        "pinyin": "ā yí"
+      },
+      {
+        "number": 22,
+        "title": "P022 · 圆唇和展唇",
+        "zh": "鱼",
+        "tiles": [
+          "鱼"
+        ],
+        "meaning": "Fish",
+        "note": "Say i, then round the lips without moving your tongue. This gives ü. In yú the dots are omitted.",
+        "task": "听出 i 与 ü，指出嘴唇应如何变化",
+        "requires": [
+          21
+        ],
+        "pinyin": "yú"
+      },
+      {
+        "number": 23,
+        "title": "P023 · 双唇和唇齿声母",
+        "zh": "怕",
+        "tiles": [
+          "怕"
+        ],
+        "meaning": "Be afraid",
+        "note": "Close the lips for b, p and m. Hold a tissue in front of your mouth. The strong puff in pà should move it.",
+        "task": "在同声调的 bā 和 pā 之间听辨送气",
+        "requires": [
+          21
+        ],
+        "pinyin": "pà"
+      },
+      {
+        "number": 24,
+        "title": "P024 · 舌尖声母",
+        "zh": "他",
+        "tiles": [
+          "他"
+        ],
+        "meaning": "He",
+        "note": "Start d, t, n and l with the tongue near the upper teeth. In tā release a puff of air.",
+        "task": "按声母将样音归组，复听 n 和 l",
+        "requires": [
+          21
+        ],
+        "pinyin": "tā"
+      },
+      {
+        "number": 25,
+        "title": "P025 · 舌根声母",
+        "zh": "看",
+        "tiles": [
+          "看"
+        ],
+        "meaning": "Look",
+        "note": "Use the back of your tongue for g, k and h. Compare the air in kàn with the softer start of gān.",
+        "task": "听三组新音节找出送气的 k",
+        "requires": [
+          21
+        ],
+        "pinyin": "kàn"
+      }
+    ]
+  },
+  {
+    "position": 6,
+    "level": 1,
+    "title": "Initials and glides",
+    "zh": "声母与滑音",
+    "lessons": [
+      {
+        "number": 26,
+        "title": "P026 · 舌面声母",
+        "zh": "七",
+        "tiles": [
+          "七"
+        ],
+        "meaning": "Seven",
+        "note": "Keep the tongue tip low for j, q and x. The middle of the tongue rises. Q is the aspirated sound.",
+        "task": "听音选 jī、qī 或 xī",
+        "requires": [
+          22
+        ],
+        "pinyin": "qī"
+      },
+      {
+        "number": 27,
+        "title": "P027 · 平舌声母",
+        "zh": "三",
+        "tiles": [
+          "三"
+        ],
+        "meaning": "Three",
+        "note": "For z, c and s keep the tongue tip near the front teeth. Let air pass through a narrow gap in sān.",
+        "task": "用相同韵母听辨三组声母",
+        "requires": [
+          21
+        ],
+        "pinyin": "sān"
+      },
+      {
+        "number": 28,
+        "title": "P028 · 翘舌声母",
+        "zh": "吃",
+        "tiles": [
+          "吃"
+        ],
+        "meaning": "Eat",
+        "note": "Raise the tongue tip slightly for zh, ch, sh and r. Compare chī with cī, which starts further forward.",
+        "task": "听出四与十的声母差异，随后区分声调",
+        "requires": [
+          27,
+          11
+        ],
+        "pinyin": "chī"
+      },
+      {
+        "number": 29,
+        "title": "P029 · 复韵母的滑动",
+        "zh": "爱",
+        "tiles": [
+          "爱"
+        ],
+        "meaning": "Love",
+        "note": "In ai, start open and glide towards i. One vowel group has one tone mark. Try ai, ei, ao and ou.",
+        "task": "拆开声母，找出每个音的韵母",
+        "requires": [
+          23,
+          24,
+          25
+        ],
+        "pinyin": "ài"
+      },
+      {
+        "number": 30,
+        "title": "P030 · 带介音的组合",
+        "zh": "家",
+        "tiles": [
+          "家"
+        ],
+        "meaning": "Home",
+        "note": "In jiā pass quickly through i into a. Compare iā, uā and üe without splitting them into two beats.",
+        "task": "选对中间的滑音并拼读新组合",
+        "requires": [
+          22,
+          25,
+          26
+        ],
+        "pinyin": "jiā"
+      }
+    ]
+  },
+  {
+    "position": 7,
+    "level": 1,
+    "title": "Nasal endings",
+    "zh": "鼻音韵尾",
+    "lessons": [
+      {
+        "number": 31,
+        "title": "P031 · 较长的韵母",
+        "zh": "小",
+        "tiles": [
+          "小"
+        ],
+        "meaning": "Small",
+        "note": "In xiǎo the vowel glides through i, a and o in a single syllable. Compare iou, written iu after an initial.",
+        "task": "把 liù、huí 对应到完整韵母",
+        "requires": [
+          29,
+          30
+        ],
+        "pinyin": "xiǎo"
+      },
+      {
+        "number": 32,
+        "title": "P032 · 前鼻韵母",
+        "zh": "山",
+        "tiles": [
+          "山"
+        ],
+        "meaning": "Mountain",
+        "note": "Finish ān with the tip of your tongue touching the upper gum. Compare an, en and in.",
+        "task": "从录音中找出相同的鼻音结尾",
+        "requires": [
+          22,
+          24
+        ],
+        "pinyin": "shān"
+      },
+      {
+        "number": 33,
+        "title": "P033 · 后鼻韵母",
+        "zh": "上",
+        "tiles": [
+          "上"
+        ],
+        "meaning": "Above",
+        "note": "Finish àng at the back of your mouth. Do not release a separate g. Compare ang, eng, ing and ong.",
+        "task": "区分 an 与 ang、in 与 ing 的字音",
+        "requires": [
+          32
+        ],
+        "pinyin": "shàng"
+      },
+      {
+        "number": 34,
+        "title": "P034 · 介音和鼻韵尾",
+        "zh": "光",
+        "tiles": [
+          "光"
+        ],
+        "meaning": "Light",
+        "note": "In guāng round the lips briefly for u before ang. Keep the glide and nasal ending together.",
+        "task": "分三组拼读天、关、圆、想、光、熊、春、翁",
+        "requires": [
+          30,
+          32,
+          33
+        ],
+        "pinyin": "guāng"
+      },
+      {
+        "number": 35,
+        "title": "P035 · 没有声母时怎么写",
+        "zh": "雨",
+        "tiles": [
+          "雨"
+        ],
+        "meaning": "Rain",
+        "note": "When ü stands alone, write yu. Similarly i becomes yi and u becomes wu. The dot is absent in yǔ.",
+        "task": "为衣、乌、鱼选正确拼写，辨认独立的 er",
+        "requires": [
+          22,
+          32
+        ],
+        "pinyin": "yǔ"
+      }
+    ]
+  },
+  {
+    "position": 8,
+    "level": 1,
+    "title": "Pinyin in use",
+    "zh": "标调和变调",
+    "lessons": [
+      {
+        "number": 36,
+        "title": "P036 · ü 在不同声母后",
+        "zh": "去",
+        "tiles": [
+          "去"
+        ],
+        "meaning": "Go",
+        "note": "After j, q and x write ü as u. In qù keep the lips rounded. After n and l the dots distinguish nü from nu.",
+        "task": "恢复 qù 中的 ü，保留 nǚ 的两点",
+        "requires": [
+          26,
+          30,
+          35
+        ],
+        "pinyin": "qù"
+      },
+      {
+        "number": 37,
+        "title": "P037 · 调号的位置",
+        "zh": "六",
+        "tiles": [
+          "六"
+        ],
+        "meaning": "Six",
+        "note": "Mark a first, then o or e. In iu and ui mark the last vowel. This gives liù and shuǐ.",
+        "task": "给四个无调拼音标调，检查 iu 和 ui",
+        "requires": [
+          11,
+          31,
+          36
+        ],
+        "pinyin": "liù"
+      },
+      {
+        "number": 38,
+        "title": "P038 · “一”和“不”的变调",
+        "zh": "一个",
+        "tiles": [
+          "一",
+          "个"
+        ],
+        "meaning": "One item",
+        "note": "Before a fourth tone 一 sounds like yí and 不 sounds like bú. Compare 一个 and 不是. 一 alone is yī.",
+        "task": "按后字声调选择自然读音",
+        "requires": [
+          11,
+          16,
+          37
+        ],
+        "pinyin": "yí ge"
+      },
+      {
+        "number": 39,
+        "title": "P039 · 自然连读与停顿",
+        "zh": "我今天去学校",
+        "tiles": [
+          "我",
+          "今天",
+          "去",
+          "学校"
+        ],
+        "meaning": "I am going to school today",
+        "note": "Pause between meaning groups. Keep 今天 and 学校 together. Avoid stopping after each character.",
+        "task": "为短句划分停顿，跟读时保留重音",
+        "requires": [
+          12,
+          13,
+          38
+        ],
+        "pinyin": "wǒ jīn tiān qù xué xiào"
+      },
+      {
+        "number": 40,
+        "title": "P040 · 听写与拼音输入",
+        "zh": "北京",
+        "tiles": [
+          "北京"
+        ],
+        "meaning": "Beijing",
+        "note": "Type beijing without tone marks and choose 北京. Check both characters before confirming the selection.",
+        "task": "听一个学过的新组合，选字并核对意思",
+        "requires": [
+          19,
+          35,
+          37
+        ],
+        "pinyin": "běi jīng"
+      }
+    ]
+  },
+  {
+    "position": 10,
+    "level": 1,
+    "title": "Reading character shapes",
+    "zh": "笔画和部件",
+    "lessons": [
+      {
+        "number": 41,
+        "title": "P041 · 横竖撇捺点",
+        "zh": "木",
+        "tiles": [
+          "木"
+        ],
+        "meaning": "Wood",
+        "note": "Identify the horizontal, vertical, left-falling and right-falling strokes. Compare the dot in 六.",
+        "task": "看轮廓选择缺失笔画，按示范补写",
+        "requires": [
+          18
+        ],
+        "pinyin": "mù"
+      },
+      {
+        "number": 42,
+        "title": "P042 · 提、折与钩",
+        "zh": "小心",
+        "tiles": [
+          "小心"
+        ],
+        "meaning": "Be careful",
+        "note": "A hook turns sharply at the end of a stroke. Find it in 小. Compare a rising stroke in 打 and a bend in 口.",
+        "task": "在字形里找出折和钩，描写“小”",
+        "requires": [
+          41
+        ],
+        "pinyin": "xiǎo xīn"
+      },
+      {
+        "number": 43,
+        "title": "P043 · 笔顺与方格",
+        "zh": "十",
+        "tiles": [
+          "十"
+        ],
+        "meaning": "Ten",
+        "note": "Write the horizontal stroke first and the vertical stroke second. Centre their crossing in the square.",
+        "task": "把拆散的三组笔顺图排回原位",
+        "requires": [
+          41,
+          42
+        ],
+        "pinyin": "shí"
+      },
+      {
+        "number": 44,
+        "title": "P044 · 字形结构",
+        "zh": "明",
+        "tiles": [
+          "明"
+        ],
+        "meaning": "Bright",
+        "note": "日 and 月 stand side by side. Compare the top and bottom structure of 早 and the enclosure in 国.",
+        "task": "给未见过的简单字选择对应结构图",
+        "requires": [
+          43
+        ],
+        "pinyin": "míng"
+      },
+      {
+        "number": 45,
+        "title": "P045 · 部件和意思线索",
+        "zh": "河",
+        "tiles": [
+          "河"
+        ],
+        "meaning": "River",
+        "note": "The three dots on the left suggest water. Use this as a clue in 河、海 and 洗, then verify the word.",
+        "task": "将字按部件归类并说明猜义仍需看上下文",
+        "requires": [
+          44
+        ],
+        "pinyin": "hé"
+      }
+    ]
+  },
+  {
+    "position": 11,
+    "level": 1,
+    "title": "From characters to words",
+    "zh": "字形与构词",
+    "lessons": [
+      {
+        "number": 46,
+        "title": "P046 · 形旁和声旁",
+        "zh": "清",
+        "tiles": [
+          "清"
+        ],
+        "meaning": "Clear",
+        "note": "In 清 the left component hints at water and 青 suggests the sound. A sound component is a clue, not a guarantee.",
+        "task": "用“青”猜字音，再用词义和声调核对",
+        "requires": [
+          11,
+          45
+        ],
+        "pinyin": "qīng"
+      },
+      {
+        "number": 47,
+        "title": "P047 · 容易看混的字",
+        "zh": "末",
+        "tiles": [
+          "末"
+        ],
+        "meaning": "End",
+        "note": "Look at the two horizontal lines. In 末 the top line is longer. In 未 the lower one is longer.",
+        "task": "分别指出笔画方向、数量或位置的差别",
+        "requires": [
+          43
+        ],
+        "pinyin": "mò"
+      },
+      {
+        "number": 48,
+        "title": "P048 · 同音字选用",
+        "zh": "晴天",
+        "tiles": [
+          "晴天"
+        ],
+        "meaning": "Sunny day",
+        "note": "晴 and 情 sound alike. Weather points to the sun component in 晴. Feelings point to the heart in 情.",
+        "task": "根据书面上下文选代词，听音时接受同音",
+        "requires": [
+          14,
+          40,
+          47
+        ],
+        "pinyin": "qíng tiān"
+      },
+      {
+        "number": 49,
+        "title": "P049 · 单字和双音词",
+        "zh": "火车",
+        "tiles": [
+          "火车"
+        ],
+        "meaning": "Train",
+        "note": "火 means fire and 车 means vehicle. Together 火车 names a train. Learn the whole word as one unit.",
+        "task": "从短语里圈出完整词语并匹配释义",
+        "requires": [
+          4,
+          44
+        ],
+        "pinyin": "huǒ chē"
+      },
+      {
+        "number": 50,
+        "title": "P050 · 词的组合与词序",
+        "zh": "牛奶",
+        "tiles": [
+          "牛奶"
+        ],
+        "meaning": "Milk",
+        "note": "牛奶 means milk. Reversing the characters gives 奶牛, a dairy cow. Word order can change what you name.",
+        "task": "用熟字组新词，说明它指地点还是物品",
+        "requires": [
+          49
+        ],
+        "pinyin": "niú nǎi"
+      }
+    ]
+  },
+  {
+    "position": 13,
+    "level": 1,
+    "title": "People and identity",
+    "zh": "人物与身份",
+    "lessons": [
+      {
+        "number": 51,
+        "title": "P051 · 人称与复数",
+        "zh": "我们是朋友",
+        "tiles": [
+          "我们",
+          "是",
+          "朋友"
+        ],
+        "meaning": "We are friends",
+        "note": "Add 们 to a personal pronoun to make it plural. 我们 includes the speaker. 他们 points to other people.",
+        "task": "随说话者变化替换主语和复数形式",
+        "requires": [
+          14,
+          48
+        ],
+        "pinyin": "wǒ men shì péng yǒu"
+      },
+      {
+        "number": 52,
+        "title": "P052 · 用“是”说明身份",
+        "zh": "她是老师",
+        "tiles": [
+          "她",
+          "是",
+          "老师"
+        ],
+        "meaning": "She is a teacher",
+        "note": "Use A 是 B when B is an identity or category. A verb such as 是 does not change with the person.",
+        "task": "用两张新人物卡作肯定或否定判断",
+        "requires": [
+          16,
+          49,
+          51
+        ],
+        "pinyin": "tā shì lǎo shī"
+      },
+      {
+        "number": 53,
+        "title": "P053 · 姓名问答的结构",
+        "zh": "你叫什么名字",
+        "tiles": [
+          "你",
+          "叫",
+          "什么",
+          "名字"
+        ],
+        "meaning": "What is your name?",
+        "note": "Keep the question word where the answer belongs. Replace 什么名字 with a name to answer.",
+        "task": "把“你”换成“他”，提问并代答",
+        "requires": [
+          15,
+          51
+        ],
+        "pinyin": "nǐ jiào shén me míng zì"
+      },
+      {
+        "number": 54,
+        "title": "P054 · 动词和宾语",
+        "zh": "我看书",
+        "tiles": [
+          "我",
+          "看",
+          "书"
+        ],
+        "meaning": "I read books",
+        "note": "A simple sentence places the subject before the verb and the object after it. Replace 书 with 报纸.",
+        "task": "给谁、做什么、涉及什么分别排序",
+        "requires": [
+          49,
+          51
+        ],
+        "pinyin": "wǒ kàn shū"
+      },
+      {
+        "number": 55,
+        "title": "P055 · 用“的”表示所属",
+        "zh": "这是我的书",
+        "tiles": [
+          "这",
+          "是",
+          "我",
+          "的",
+          "书"
+        ],
+        "meaning": "This is my book",
+        "note": "Put the owner before 的 and the thing owned after it. In close family terms 我的妈妈 can become 我妈妈.",
+        "task": "按物主换词，理解亲属称呼可省“的”",
+        "requires": [
+          50,
+          51
+        ],
+        "pinyin": "zhè shì wǒ de shū"
+      }
+    ]
+  },
+  {
+    "position": 14,
+    "level": 1,
+    "title": "Statements and questions",
+    "zh": "陈述与问答",
+    "lessons": [
+      {
+        "number": 56,
+        "title": "P056 · 有和没有",
+        "zh": "我没有车",
+        "tiles": [
+          "我",
+          "没有",
+          "车"
+        ],
+        "meaning": "I do not own a car",
+        "note": "Negate 有 with 没有, never 不有. A question with 有吗 can be answered with 有 or 没有.",
+        "task": "根据图片描述拥有和缺少的物品",
+        "requires": [
+          54,
+          55
+        ],
+        "pinyin": "wǒ méi yǒu chē"
+      },
+      {
+        "number": 57,
+        "title": "P057 · 形容词作谓语",
+        "zh": "今天很热",
+        "tiles": [
+          "今天",
+          "很",
+          "热"
+        ],
+        "meaning": "It is hot today",
+        "note": "An adjective can serve as the predicate. 很 often links it to the subject without a strong sense of very.",
+        "task": "从名词和形容词两组选项中选合适句型",
+        "requires": [
+          52,
+          54
+        ],
+        "pinyin": "jīn tiān hěn rè"
+      },
+      {
+        "number": 58,
+        "title": "P058 · “吗”和简短回答",
+        "zh": "你忙吗",
+        "tiles": [
+          "你",
+          "忙",
+          "吗"
+        ],
+        "meaning": "Are you busy?",
+        "note": "Add 吗 to the end of a statement to ask yes or no. Answer 忙 or 不忙.",
+        "task": "把陈述变问句，再依谓语给短答",
+        "requires": [
+          12,
+          52,
+          56
+        ],
+        "pinyin": "nǐ máng ma"
+      },
+      {
+        "number": 59,
+        "title": "P059 · “呢”和接续提问",
+        "zh": "你呢",
+        "tiles": [
+          "你",
+          "呢"
+        ],
+        "meaning": "What about you?",
+        "note": "Use 呢 after a topic to refer back to the previous question. 我很好，你呢 asks how the other person is.",
+        "task": "听前一句判定是在反问同一件事还是找物品",
+        "requires": [
+          53,
+          55,
+          58
+        ],
+        "pinyin": "nǐ ne"
+      },
+      {
+        "number": 60,
+        "title": "P060 · “也”和“都”的范围",
+        "zh": "他们也都来",
+        "tiles": [
+          "他们",
+          "也",
+          "都",
+          "来"
+        ],
+        "meaning": "They are all coming too",
+        "note": "Put 也 before 都 when both modify the verb. 都 refers to the whole group mentioned before it.",
+        "task": "把“也”换成“都”后指出说话范围如何变化",
+        "requires": [
+          51,
+          54,
+          57
+        ],
+        "pinyin": "tā men yě dōu lái"
+      }
+    ]
+  },
+  {
+    "position": 16,
+    "level": 1,
+    "title": "Numbers and classifiers",
+    "zh": "数字和量词",
+    "lessons": [
+      {
+        "number": 61,
+        "title": "P061 · 从零到十",
+        "zh": "零一二三四五六七八九十",
+        "tiles": [
+          "零",
+          "一",
+          "二",
+          "三",
+          "四",
+          "五",
+          "六",
+          "七",
+          "八",
+          "九",
+          "十"
+        ],
+        "meaning": "Zero to ten",
+        "note": "Count aloud. Telephone numbers are read digit by digit. 十 is the first two-digit number.",
+        "task": "按录音摆数量，分辨四和十",
+        "requires": [
+          18,
+          28
+        ],
+        "pinyin": "líng yī èr sān sì wǔ liù qī bā jiǔ shí"
+      },
+      {
+        "number": 62,
+        "title": "P062 · 十位和百位",
+        "zh": "二十三",
+        "tiles": [
+          "二十",
+          "三"
+        ],
+        "meaning": "Twenty-three",
+        "note": "Say how many tens, then the units. 二十三 is 23. 三十二 is 32. 十一 omits the first 一.",
+        "task": "听数写出 12 与 21，换一组再确认",
+        "requires": [
+          61
+        ],
+        "pinyin": "èr shí sān"
+      },
+      {
+        "number": 63,
+        "title": "P063 · 较大的数和零占位",
+        "zh": "一百零五",
+        "tiles": [
+          "一百",
+          "零",
+          "五"
+        ],
+        "meaning": "One hundred and five",
+        "note": "Use 零 for a missing place inside the number. 一百五十 is 150. 一百零五 is 105.",
+        "task": "按位拆分 105、1060 与 10000",
+        "requires": [
+          62
+        ],
+        "pinyin": "yì bǎi líng wǔ"
+      },
+      {
+        "number": 64,
+        "title": "P064 · 二和两",
+        "zh": "两本书",
+        "tiles": [
+          "两",
+          "本",
+          "书"
+        ],
+        "meaning": "Two books",
+        "note": "Use 两 before most measure words. Use 二 in counting and place values such as 二十.",
+        "task": "给顺序、数量和十位数字分别选词",
+        "requires": [
+          62
+        ],
+        "pinyin": "liǎng běn shū"
+      },
+      {
+        "number": 65,
+        "title": "P065 · 量词与名词",
+        "zh": "三张票",
+        "tiles": [
+          "三",
+          "张",
+          "票"
+        ],
+        "meaning": "Three tickets",
+        "note": "Put a measure word between a number and a noun. 张 goes with flat things, 本 with bound books.",
+        "task": "为书、纸和笔选择量词，换成两件",
+        "requires": [
+          38,
+          49,
+          64
+        ],
+        "pinyin": "sān zhāng piào"
+      }
+    ]
+  },
+  {
+    "position": 17,
+    "level": 1,
+    "title": "Quantity and position",
+    "zh": "数量与方位",
+    "lessons": [
+      {
+        "number": 66,
+        "title": "P066 · 容器和份量",
+        "zh": "一杯茶",
+        "tiles": [
+          "一",
+          "杯",
+          "茶"
+        ],
+        "meaning": "A cup of tea",
+        "note": "A container measures a serving. Compare 一杯茶 with 一壶茶. The drink stays the same but the amount changes.",
+        "task": "听数量和食物，配对容器再复述",
+        "requires": [
+          54,
+          65
+        ],
+        "pinyin": "yī bēi chá"
+      },
+      {
+        "number": 67,
+        "title": "P067 · 指示词与量词",
+        "zh": "那个人",
+        "tiles": [
+          "那",
+          "个",
+          "人"
+        ],
+        "meaning": "That person",
+        "note": "Use 这 for near and 那 for far. Place a measure word before the noun. Compare 这个人 and 那个人.",
+        "task": "从近处和远处各指出一件，改成复数",
+        "requires": [
+          65,
+          66
+        ],
+        "pinyin": "nà ge rén"
+      },
+      {
+        "number": 68,
+        "title": "P068 · 问数量和价格",
+        "zh": "多少钱",
+        "tiles": [
+          "多少",
+          "钱"
+        ],
+        "meaning": "How much money?",
+        "note": "Ask about prices with 多少钱. To ask for a small number use 几 with the measure word, as in 几杯.",
+        "task": "对小数量和未知总价分别提问，听懂数字",
+        "requires": [
+          62,
+          65
+        ],
+        "pinyin": "duō shǎo qián"
+      },
+      {
+        "number": 69,
+        "title": "P069 · “谁”和“什么”",
+        "zh": "谁在说话",
+        "tiles": [
+          "谁",
+          "在",
+          "说话"
+        ],
+        "meaning": "Who is speaking?",
+        "note": "Use 谁 for people and 什么 for things. The question word occupies the position of the unknown information.",
+        "task": "把答案里的目标成分替换成疑问词",
+        "requires": [
+          53,
+          54,
+          55
+        ],
+        "pinyin": "shéi zài shuō huà"
+      },
+      {
+        "number": 70,
+        "title": "P070 · 地点和方位词",
+        "zh": "桌子下面",
+        "tiles": [
+          "桌子",
+          "下面"
+        ],
+        "meaning": "Under the table",
+        "note": "Place the reference object before the position. Below the table becomes 桌子下面. Replace 下面 with 上面.",
+        "task": "按口头描述把两件物品摆到正确位置",
+        "requires": [
+          49,
+          67
+        ],
+        "pinyin": "zhuō zi xià miàn"
+      }
+    ]
+  },
+  {
+    "position": 18,
+    "level": 1,
+    "title": "Places and time",
+    "zh": "处所与时间",
+    "lessons": [
+      {
+        "number": 71,
+        "title": "P071 · “在”和“哪儿”",
+        "zh": "你在哪儿",
+        "tiles": [
+          "你",
+          "在",
+          "哪儿"
+        ],
+        "meaning": "Where are you?",
+        "note": "Use 在 for a location. Replace 哪儿 with a place, as in 我在学校.",
+        "task": "区分物品位置和动作发生的地点",
+        "requires": [
+          54,
+          70
+        ],
+        "pinyin": "nǐ zài nǎ ér"
+      },
+      {
+        "number": 72,
+        "title": "P072 · 处所和存在句",
+        "zh": "门口有人",
+        "tiles": [
+          "门口",
+          "有",
+          "人"
+        ],
+        "meaning": "Someone is at the entrance",
+        "note": "Begin with a place and add 有 to introduce what is there. Use 人在门口 to locate a known person.",
+        "task": "从介绍新物品切换到定位已知物品",
+        "requires": [
+          56,
+          65,
+          71
+        ],
+        "pinyin": "mén kǒu yǒu rén"
+      },
+      {
+        "number": 73,
+        "title": "P073 · 起点、终点与方向",
+        "zh": "从家到学校",
+        "tiles": [
+          "从",
+          "家",
+          "到",
+          "学校"
+        ],
+        "meaning": "From home to school",
+        "note": "从 marks the starting point. 到 marks the destination. 往 points in a direction without promising arrival.",
+        "task": "听路线标出起点、方向和终点",
+        "requires": [
+          54,
+          70,
+          71
+        ],
+        "pinyin": "cóng jiā dào xué xiào"
+      },
+      {
+        "number": 74,
+        "title": "P074 · 日期和星期",
+        "zh": "今天是星期三",
+        "tiles": [
+          "今天",
+          "是",
+          "星期三"
+        ],
+        "meaning": "Today is Wednesday",
+        "note": "Chinese dates go from large to small. Say year, month, day and then the weekday.",
+        "task": "对照日历，听懂相对日期并说出星期",
+        "requires": [
+          62
+        ],
+        "pinyin": "jīn tiān shì xīng qī sān"
+      },
+      {
+        "number": 75,
+        "title": "P075 · 钟点和时段",
+        "zh": "下午三点半",
+        "tiles": [
+          "下午",
+          "三点",
+          "半"
+        ],
+        "meaning": "Half past three in the afternoon",
+        "note": "Place the part of the day first. 半 after the hour adds thirty minutes. 一刻 adds fifteen.",
+        "task": "听时间拨钟，确认上午还是下午",
+        "requires": [
+          62,
+          74
+        ],
+        "pinyin": "xià wǔ sān diǎn bàn"
+      }
+    ]
+  },
+  {
+    "position": 19,
+    "level": 1,
+    "title": "Time and alternatives",
+    "zh": "时段和选择",
+    "lessons": [
+      {
+        "number": 76,
+        "title": "P076 · 时间词的位置",
+        "zh": "我明天来",
+        "tiles": [
+          "我",
+          "明天",
+          "来"
+        ],
+        "meaning": "I will come tomorrow",
+        "note": "A time word usually goes before the verb. It can also come before the subject, as in 明天我来.",
+        "task": "用日期和地点扩写一句话",
+        "requires": [
+          54,
+          71,
+          75
+        ],
+        "pinyin": "wǒ míng tiān lái"
+      },
+      {
+        "number": 77,
+        "title": "P077 · 动作持续多久",
+        "zh": "他学了两年",
+        "tiles": [
+          "他",
+          "学",
+          "了",
+          "两",
+          "年"
+        ],
+        "meaning": "He studied for two years",
+        "note": "For duration place the length of time after the action. 两年 answers 多久, not 什么时候.",
+        "task": "区分开始时间和时长，答“多久”",
+        "requires": [
+          65,
+          75,
+          76
+        ],
+        "pinyin": "tā xué le liǎng nián"
+      },
+      {
+        "number": 78,
+        "title": "P078 · 频率和次数",
+        "zh": "每周两次",
+        "tiles": [
+          "每周",
+          "两",
+          "次"
+        ],
+        "meaning": "Twice a week",
+        "note": "每周 gives the time window. Use 次 to count repetitions. Compare 两次 with 两小时.",
+        "task": "根据一周记录选频率词再说明次数",
+        "requires": [
+          60,
+          74,
+          77
+        ],
+        "pinyin": "měi zhōu liǎng cì"
+      },
+      {
+        "number": 79,
+        "title": "P079 · 选择问句",
+        "zh": "喝茶还是咖啡",
+        "tiles": [
+          "喝",
+          "茶",
+          "还是",
+          "咖啡"
+        ],
+        "meaning": "Tea or coffee?",
+        "note": "Ask someone to choose with 还是. In a statement use 或者. Do not add 吗 to this choice question.",
+        "task": "在提问与陈述中选“还是”或“或者”",
+        "requires": [
+          58,
+          60
+        ],
+        "pinyin": "hē chá hái shì kā fēi"
+      },
+      {
+        "number": 80,
+        "title": "P080 · 正反问句",
+        "zh": "你去不去",
+        "tiles": [
+          "你",
+          "去",
+          "不",
+          "去"
+        ],
+        "meaning": "Are you going or not?",
+        "note": "Repeat the verb around 不 to make a yes or no question. This structure already asks a question without 吗.",
+        "task": "将“吗”问句改为正反问并给短答",
+        "requires": [
+          56,
+          57,
+          58
+        ],
+        "pinyin": "nǐ qù bù qù"
+      }
+    ]
+  },
+  {
+    "position": 21,
+    "level": 2,
+    "title": "Wishes and requests",
+    "zh": "愿望与请求",
+    "lessons": [
+      {
+        "number": 81,
+        "title": "P081 · 愿望和需求",
+        "zh": "我想喝水",
+        "tiles": [
+          "我",
+          "想",
+          "喝",
+          "水"
+        ],
+        "meaning": "I would like some water",
+        "note": "想 before a verb expresses a wish. 要 is firmer. Compare 我想喝水 with 我要一杯水.",
+        "task": "分别说出想做的事、需要的物品和不要的配料",
+        "requires": [
+          54,
+          66,
+          79
+        ],
+        "pinyin": "wǒ xiǎng hē shuǐ"
+      },
+      {
+        "number": 82,
+        "title": "P082 · 会、能和可以",
+        "zh": "我会游泳",
+        "tiles": [
+          "我",
+          "会",
+          "游泳"
+        ],
+        "meaning": "I know how to swim",
+        "note": "会 signals a learned skill. 能 concerns capacity or circumstances. 可以 often asks or gives permission.",
+        "task": "区分学会的技能、客观条件和许可",
+        "requires": [
+          54,
+          58,
+          76
+        ],
+        "pinyin": "wǒ huì yóu yǒng"
+      },
+      {
+        "number": 83,
+        "title": "P083 · 礼貌请求",
+        "zh": "请帮我一下",
+        "tiles": [
+          "请",
+          "帮",
+          "我",
+          "一下"
+        ],
+        "meaning": "Please help me for a moment",
+        "note": "请 introduces a request. 一下 makes the action sound brief. Try 请等一下.",
+        "task": "把命令改为请求，能听懂允许和拒绝",
+        "requires": [
+          17,
+          67,
+          82
+        ],
+        "pinyin": "qǐng bāng wǒ yī xià"
+      },
+      {
+        "number": 84,
+        "title": "P084 · 商量和提议",
+        "zh": "我们走吧",
+        "tiles": [
+          "我们",
+          "走",
+          "吧"
+        ],
+        "meaning": "Let us go",
+        "note": "Use 吧 to soften a suggestion and leave room for agreement. Compare 走 with 走吧.",
+        "task": "提出一个建议，并用另一种方式回应",
+        "requires": [
+          79,
+          82
+        ],
+        "pinyin": "wǒ men zǒu ba"
+      },
+      {
+        "number": 85,
+        "title": "P085 · 连接动作",
+        "zh": "我去书店买书",
+        "tiles": [
+          "我",
+          "去",
+          "书店",
+          "买",
+          "书"
+        ],
+        "meaning": "I go to the bookshop to buy books",
+        "note": "Two actions can share one subject. The first shows where you go. The second tells why.",
+        "task": "把两个动作连成一句，说明后一个目的",
+        "requires": [
+          54,
+          73,
+          76
+        ],
+        "pinyin": "wǒ qù shū diàn mǎi shū"
+      }
+    ]
+  },
+  {
+    "position": 22,
+    "level": 2,
+    "title": "Events and experiences",
+    "zh": "动作与经历",
+    "lessons": [
+      {
+        "number": 86,
+        "title": "P086 · 先后顺序",
+        "zh": "先洗手再吃饭",
+        "tiles": [
+          "先",
+          "洗手",
+          "再",
+          "吃饭"
+        ],
+        "meaning": "Wash your hands before eating",
+        "note": "先 gives the first action. 再 introduces the next planned action. Reverse the clauses and the order changes.",
+        "task": "听四步说明，恢复正确的动作顺序",
+        "requires": [
+          76,
+          85
+        ],
+        "pinyin": "xiān xǐ shǒu zài chī fàn"
+      },
+      {
+        "number": 87,
+        "title": "P087 · 正在发生的动作",
+        "zh": "她正在打电话",
+        "tiles": [
+          "她",
+          "正在",
+          "打电话"
+        ],
+        "meaning": "She is on the phone right now",
+        "note": "正在 goes before a verb to show an action in progress. It describes what is happening now.",
+        "task": "通过图片分清正在发生和每天发生的动作",
+        "requires": [
+          59,
+          78
+        ],
+        "pinyin": "tā zhèng zài dǎ diàn huà"
+      },
+      {
+        "number": 88,
+        "title": "P088 · 完成动作的“了”",
+        "zh": "我买了一本书",
+        "tiles": [
+          "我",
+          "买",
+          "了",
+          "一",
+          "本",
+          "书"
+        ],
+        "meaning": "I bought a book",
+        "note": "了 after the verb marks the event as complete. Negate this event with 没买, dropping 了.",
+        "task": "根据行动记录分别说已完成和未发生",
+        "requires": [
+          56,
+          65,
+          76
+        ],
+        "pinyin": "wǒ mǎi le yī běn shū"
+      },
+      {
+        "number": 89,
+        "title": "P089 · 发生变化的“了”",
+        "zh": "天冷了",
+        "tiles": [
+          "天",
+          "冷",
+          "了"
+        ],
+        "meaning": "It has turned cold",
+        "note": "Sentence-final 了 signals a new situation. Compare 天很冷, which simply describes the weather.",
+        "task": "根据前后两张状态图说明变化",
+        "requires": [
+          57,
+          88
+        ],
+        "pinyin": "tiān lěng le"
+      },
+      {
+        "number": 90,
+        "title": "P090 · 过去的经验",
+        "zh": "我去过上海",
+        "tiles": [
+          "我",
+          "去",
+          "过",
+          "上海"
+        ],
+        "meaning": "I have been to Shanghai",
+        "note": "过 after the verb marks experience. Use 没去过 when you have never been there.",
+        "task": "区分是否有过经历和某一次做了什么",
+        "requires": [
+          80,
+          88
+        ],
+        "pinyin": "wǒ qù guò shàng hǎi"
+      }
+    ]
+  },
+  {
+    "position": 24,
+    "level": 2,
+    "title": "States and repetition",
+    "zh": "状态与重复",
+    "lessons": [
+      {
+        "number": 91,
+        "title": "P091 · 持续状态的“着”",
+        "zh": "门开着",
+        "tiles": [
+          "门",
+          "开",
+          "着"
+        ],
+        "meaning": "The door is open",
+        "note": "着 shows a continuing state. 门开了 describes a change. 门开着 describes the result that continues.",
+        "task": "指出持续状态和同时进行的主要动作",
+        "requires": [
+          87,
+          89
+        ],
+        "pinyin": "mén kāi zhe"
+      },
+      {
+        "number": 92,
+        "title": "P092 · 即将发生",
+        "zh": "快下雨了",
+        "tiles": [
+          "快",
+          "下雨",
+          "了"
+        ],
+        "meaning": "It is about to rain",
+        "note": "快要 or 快 before the event and 了 at the end signal that it is imminent.",
+        "task": "根据时间线区分即将发生、正在发生和已经发生",
+        "requires": [
+          87,
+          88,
+          89
+        ],
+        "pinyin": "kuài xià yǔ le"
+      },
+      {
+        "number": 93,
+        "title": "P093 · 已经、还和还没",
+        "zh": "他还没来",
+        "tiles": [
+          "他",
+          "还",
+          "没",
+          "来"
+        ],
+        "meaning": "He has not arrived yet",
+        "note": "已经 signals already and 还没 signals not yet. Use 他已经来了 for the opposite update.",
+        "task": "按照时间线报告三个人的状态",
+        "requires": [
+          87,
+          88,
+          89
+        ],
+        "pinyin": "tā hái méi lái"
+      },
+      {
+        "number": 94,
+        "title": "P094 · 再和又",
+        "zh": "明天再说",
+        "tiles": [
+          "明天",
+          "再",
+          "说"
+        ],
+        "meaning": "Let us discuss it again tomorrow",
+        "note": "再 points to a later repetition. 又 often refers to something that has happened again.",
+        "task": "对下一次和已经重复的动作选副词",
+        "requires": [
+          76,
+          88
+        ],
+        "pinyin": "míng tiān zài shuō"
+      },
+      {
+        "number": 95,
+        "title": "P095 · 就和才",
+        "zh": "他九点才到",
+        "tiles": [
+          "他",
+          "九点",
+          "才",
+          "到"
+        ],
+        "meaning": "He did not arrive until nine",
+        "note": "才 can suggest later than expected. 九点就到 suggests the same time feels early.",
+        "task": "结合预期时间说明说话人觉得早还是晚",
+        "requires": [
+          75,
+          88
+        ],
+        "pinyin": "tā jiǔ diǎn cái dào"
+      }
+    ]
+  },
+  {
+    "position": 25,
+    "level": 2,
+    "title": "Degree and comparison",
+    "zh": "程度与比较",
+    "lessons": [
+      {
+        "number": 96,
+        "title": "P096 · 程度与主观评价",
+        "zh": "这件衣服有点贵",
+        "tiles": [
+          "这",
+          "件",
+          "衣服",
+          "有点",
+          "贵"
+        ],
+        "meaning": "This garment is a little expensive",
+        "note": "有点 usually introduces an unwelcome degree. A request for a smaller amount uses 一点 after the adjective.",
+        "task": "在感受和调整请求中区分“有点儿”和“一点儿”",
+        "requires": [
+          57,
+          83,
+          89
+        ],
+        "pinyin": "zhè jiàn yī fú yǒu diǎn guì"
+      },
+      {
+        "number": 97,
+        "title": "P097 · 比较句",
+        "zh": "妹妹比我高",
+        "tiles": [
+          "妹妹",
+          "比",
+          "我",
+          "高"
+        ],
+        "meaning": "My younger sister is taller than me",
+        "note": "Put the comparison standard after 比 and the adjective last. Do not insert 很 before 高.",
+        "task": "用同两项信息从相反方向比较",
+        "requires": [
+          56,
+          57,
+          67
+        ],
+        "pinyin": "mèi mèi bǐ wǒ gāo"
+      },
+      {
+        "number": 98,
+        "title": "P098 · 相同和不同",
+        "zh": "这两本书一样厚",
+        "tiles": [
+          "这",
+          "两",
+          "本",
+          "书",
+          "一样",
+          "厚"
+        ],
+        "meaning": "These two books are equally thick",
+        "note": "一样 followed by an adjective gives the shared quality. Use 不一样 to point out a difference.",
+        "task": "看图表达相同点与不同点",
+        "requires": [
+          60,
+          97
+        ],
+        "pinyin": "zhè liǎng běn shū yī yàng hòu"
+      },
+      {
+        "number": 99,
+        "title": "P099 · 更和最",
+        "zh": "这条路最近",
+        "tiles": [
+          "这",
+          "条",
+          "路",
+          "最",
+          "近"
+        ],
+        "meaning": "This route is the shortest",
+        "note": "更 compares against a reference. 最 identifies an extreme within a group.",
+        "task": "区分两项比较和一组中的最高程度",
+        "requires": [
+          96,
+          97
+        ],
+        "pinyin": "zhè tiáo lù zuì jìn"
+      },
+      {
+        "number": 100,
+        "title": "P100 · 时间与体貌综合",
+        "zh": "我已经吃过了",
+        "tiles": [
+          "我",
+          "已经",
+          "吃",
+          "过",
+          "了"
+        ],
+        "meaning": "I have already eaten",
+        "note": "已经 sets the time perspective, 过 indicates experience and the final 了 makes the update relevant now.",
+        "task": "依据三幅图组织三句话，能区分经历和计划",
+        "requires": [
+          81,
+          87,
+          90,
+          93
+        ],
+        "pinyin": "wǒ yǐ jīng chī guò le"
+      }
+    ]
+  },
+  {
+    "position": 29,
+    "level": 3,
+    "title": "Results and direction",
+    "zh": "结果与方向",
+    "lessons": [
+      {
+        "number": 101,
+        "title": "P101 · 结果补语的完成",
+        "zh": "我写完作业了",
+        "tiles": [
+          "我",
+          "写",
+          "完",
+          "作业",
+          "了"
+        ],
+        "meaning": "I finished writing my homework",
+        "note": "完 immediately follows 写 and gives the result. 写了作业 alone leaves completion less explicit.",
+        "task": "从结果判断动作是否达到目标",
+        "requires": [
+          88,
+          93
+        ],
+        "pinyin": "wǒ xiě wán zuò yè le"
+      },
+      {
+        "number": 102,
+        "title": "P102 · 结果补语的感知",
+        "zh": "我听懂了",
+        "tiles": [
+          "我",
+          "听",
+          "懂",
+          "了"
+        ],
+        "meaning": "I understood what I heard",
+        "note": "听 describes listening. 懂 gives the successful outcome. Compare 听见, which only confirms hearing.",
+        "task": "说出“听见了但没听懂”的两层意思",
+        "requires": [
+          17,
+          101
+        ],
+        "pinyin": "wǒ tīng dǒng le"
+      },
+      {
+        "number": 103,
+        "title": "P103 · 方向的参照点",
+        "zh": "请进来",
+        "tiles": [
+          "请",
+          "进",
+          "来"
+        ],
+        "meaning": "Please come in",
+        "note": "来 brings an action towards the speaker. 去 takes it away. Imagine which side of the door you are on.",
+        "task": "换听话人的位置重新判断来和去",
+        "requires": [
+          73,
+          85
+        ],
+        "pinyin": "qǐng jìn lái"
+      },
+      {
+        "number": 104,
+        "title": "P104 · 复合趋向与宾语",
+        "zh": "把书拿出来",
+        "tiles": [
+          "把",
+          "书",
+          "拿",
+          "出",
+          "来"
+        ],
+        "meaning": "Take the book out towards me",
+        "note": "Combine a direction such as 出 with 来 or 去. Naming the object with 把 keeps the direction together.",
+        "task": "看动作把处所或物品放入合适位置",
+        "requires": [
+          65,
+          103
+        ],
+        "pinyin": "bǎ shū ná chū lái"
+      },
+      {
+        "number": 105,
+        "title": "P105 · 可能补语",
+        "zh": "我看不清",
+        "tiles": [
+          "我",
+          "看",
+          "不",
+          "清"
+        ],
+        "meaning": "I cannot see it clearly",
+        "note": "Insert 得 or 不 between an action and its possible result. 看得清 means can see clearly.",
+        "task": "根据限制说明能否达到结果",
+        "requires": [
+          82,
+          102
+        ],
+        "pinyin": "wǒ kàn bù qīng"
+      }
+    ]
+  },
+  {
+    "position": 30,
+    "level": 3,
+    "title": "Describing actions",
+    "zh": "动作的方式",
+    "lessons": [
+      {
+        "number": 106,
+        "title": "P106 · 程度补语",
+        "zh": "她跑得很快",
+        "tiles": [
+          "她",
+          "跑",
+          "得",
+          "很",
+          "快"
+        ],
+        "meaning": "She runs fast",
+        "note": "Put 得 after the action and describe how it is done. Keep 很快 together after 得.",
+        "task": "用“得”描述一个动作完成得如何",
+        "requires": [
+          57,
+          96
+        ],
+        "pinyin": "tā pǎo dé hěn kuài"
+      },
+      {
+        "number": 107,
+        "title": "P107 · 动词重复和宾语前置",
+        "zh": "他唱歌唱得好",
+        "tiles": [
+          "他",
+          "唱歌",
+          "唱",
+          "得",
+          "好"
+        ],
+        "meaning": "He sings well",
+        "note": "When the action has an object, repeat the verb before 得. Another option is to move the object to the front.",
+        "task": "保留宾语，换两种说法评价动作",
+        "requires": [
+          54,
+          106
+        ],
+        "pinyin": "tā chàng gē chàng dé hǎo"
+      },
+      {
+        "number": 108,
+        "title": "P108 · 时量与动量补语",
+        "zh": "他敲了三次门",
+        "tiles": [
+          "他",
+          "敲",
+          "了",
+          "三",
+          "次",
+          "门"
+        ],
+        "meaning": "He knocked three times",
+        "note": "次数 counts events and 时长 measures time. Compare 敲了三次 with 敲了三分钟.",
+        "task": "根据问题选择时长、完整遍数或次数",
+        "requires": [
+          77,
+          78,
+          88
+        ],
+        "pinyin": "tā qiāo le sān cì mén"
+      },
+      {
+        "number": 109,
+        "title": "P109 · 动词重叠",
+        "zh": "我想看看",
+        "tiles": [
+          "我",
+          "想",
+          "看看"
+        ],
+        "meaning": "I would like to take a quick look",
+        "note": "Repeating a short verb makes it sound brief or exploratory. 看一看 also works.",
+        "task": "把直接的要求改成轻松的尝试",
+        "requires": [
+          83,
+          94
+        ],
+        "pinyin": "wǒ xiǎng kàn kàn"
+      },
+      {
+        "number": 110,
+        "title": "P110 · 离合词的拆分",
+        "zh": "我们见过两次面",
+        "tiles": [
+          "我们",
+          "见",
+          "过",
+          "两",
+          "次",
+          "面"
+        ],
+        "meaning": "We have met twice",
+        "note": "见面 can be separated. Place 过 and the number of occasions between 见 and 面.",
+        "task": "给离合词加经历、次数或对象",
+        "requires": [
+          90,
+          108
+        ],
+        "pinyin": "wǒ men jiàn guò liǎng cì miàn"
+      }
+    ]
+  },
+  {
+    "position": 31,
+    "level": 3,
+    "title": "Changing the focus",
+    "zh": "处置与被动",
+    "lessons": [
+      {
+        "number": 111,
+        "title": "P111 · “把”字句的处置",
+        "zh": "请把门关上",
+        "tiles": [
+          "请",
+          "把",
+          "门",
+          "关上"
+        ],
+        "meaning": "Please shut the door",
+        "note": "把 moves a specific object before the action. 关上 describes what should happen to that object.",
+        "task": "用“把”交代已知物品的去向或结果",
+        "requires": [
+          67,
+          71,
+          101
+        ],
+        "pinyin": "qǐng bǎ mén guān shang"
+      },
+      {
+        "number": 112,
+        "title": "P112 · “把”的否定和情态",
+        "zh": "别把手机忘在车上",
+        "tiles": [
+          "别",
+          "把",
+          "手机",
+          "忘",
+          "在",
+          "车上"
+        ],
+        "meaning": "Do not leave your phone in the car",
+        "note": "Place a negative or modal before 把. Compare 别把 and 要把.",
+        "task": "把否定词和情态词放在“把”前",
+        "requires": [
+          81,
+          104,
+          111
+        ],
+        "pinyin": "bié bǎ shǒu jī wàng zài chē shàng"
+      },
+      {
+        "number": 113,
+        "title": "P113 · “被”字句",
+        "zh": "杯子被打破了",
+        "tiles": [
+          "杯子",
+          "被",
+          "打破",
+          "了"
+        ],
+        "meaning": "The cup was broken",
+        "note": "被 foregrounds the affected object. Include the person after 被 if needed, or omit them when unknown.",
+        "task": "切换叙述焦点，指出谁受到影响",
+        "requires": [
+          101,
+          104
+        ],
+        "pinyin": "bēi zi bèi dǎ pò le"
+      },
+      {
+        "number": 114,
+        "title": "P114 · 请、让、叫",
+        "zh": "老师让我读课文",
+        "tiles": [
+          "老师",
+          "让",
+          "我",
+          "读",
+          "课文"
+        ],
+        "meaning": "The teacher asked me to read the passage",
+        "note": "In 让＋person＋verb the person receives the request and performs the next action. 请 is more polite.",
+        "task": "识别谁提出要求、谁执行动作",
+        "requires": [
+          83,
+          94,
+          108
+        ],
+        "pinyin": "lǎo shī ràng wǒ dú kè wén"
+      },
+      {
+        "number": 115,
+        "title": "P115 · 给、跟、对、向",
+        "zh": "他向老师请教",
+        "tiles": [
+          "他",
+          "向",
+          "老师",
+          "请教"
+        ],
+        "meaning": "He asked his teacher for advice",
+        "note": "向 marks direction towards someone. 给 introduces a recipient, 跟 a companion and 对 a target or attitude.",
+        "task": "根据动作选择引出对象的词",
+        "requires": [
+          83,
+          110
+        ],
+        "pinyin": "tā xiàng lǎo shī qǐng jiào"
+      }
+    ]
+  },
+  {
+    "position": 32,
+    "level": 3,
+    "title": "Topics and modifiers",
+    "zh": "话题与修饰",
+    "lessons": [
+      {
+        "number": 116,
+        "title": "P116 · 对话中的话题",
+        "zh": "这本书我读过",
+        "tiles": [
+          "这",
+          "本",
+          "书",
+          "我",
+          "读",
+          "过"
+        ],
+        "meaning": "This book, I have read",
+        "note": "A shared topic can come first. The rest of the sentence comments on it. The topic need not be the subject.",
+        "task": "把要对比的对象提前，补出下文",
+        "requires": [
+          59,
+          93,
+          101
+        ],
+        "pinyin": "zhè běn shū wǒ dú guò"
+      },
+      {
+        "number": 117,
+        "title": "P117 · 长定语的组织",
+        "zh": "昨天买的那本书",
+        "tiles": [
+          "昨天",
+          "买",
+          "的",
+          "那",
+          "本",
+          "书"
+        ],
+        "meaning": "The book bought yesterday",
+        "note": "Place the full description before 的. The noun follows. Start with 书 and work back to identify the modifier.",
+        "task": "逐层增加时间、动作、指示和数量",
+        "requires": [
+          55,
+          67,
+          88
+        ],
+        "pinyin": "zuó tiān mǎi de nà běn shū"
+      },
+      {
+        "number": 118,
+        "title": "P118 · “的、地、得”辨析",
+        "zh": "她认真地写字",
+        "tiles": [
+          "她",
+          "认真",
+          "地",
+          "写字"
+        ],
+        "meaning": "She writes carefully",
+        "note": "Use 的 before a noun, 地 before an action and 得 after a verb to introduce a description of performance.",
+        "task": "按修饰名词、修饰动作和补充程度分类",
+        "requires": [
+          55,
+          106,
+          117
+        ],
+        "pinyin": "tā rèn zhēn dì xiě zì"
+      },
+      {
+        "number": 119,
+        "title": "P119 · “是……的”突出细节",
+        "zh": "我是坐火车来的",
+        "tiles": [
+          "我",
+          "是",
+          "坐",
+          "火车",
+          "来",
+          "的"
+        ],
+        "meaning": "I came by train",
+        "note": "Use 是 and 的 to highlight how, when or where a known event happened. Here the important detail is transport.",
+        "task": "在已知事件中突出时间、地点或方式",
+        "requires": [
+          52,
+          76,
+          88
+        ],
+        "pinyin": "wǒ shì zuò huǒ chē lái de"
+      },
+      {
+        "number": 120,
+        "title": "P120 · 句式转换",
+        "zh": "他把作业交了",
+        "tiles": [
+          "他",
+          "把",
+          "作业",
+          "交",
+          "了"
+        ],
+        "meaning": "He handed in the homework",
+        "note": "Compare 作业交了 with 他把作业交了. The latter identifies the person and foregrounds what was handled.",
+        "task": "同一件事换三种焦点，说明各自强调什么",
+        "requires": [
+          111,
+          113,
+          116,
+          119
+        ],
+        "pinyin": "tā bǎ zuò yè jiāo le"
+      }
+    ]
+  },
+  {
+    "position": 34,
+    "level": 3,
+    "title": "Cause and conditions",
+    "zh": "因果与条件",
+    "lessons": [
+      {
+        "number": 121,
+        "title": "P121 · 因果关系",
+        "zh": "因为下雨所以比赛取消了",
+        "tiles": [
+          "因为",
+          "下雨",
+          "所以",
+          "比赛",
+          "取消",
+          "了"
+        ],
+        "meaning": "The match was cancelled because of rain",
+        "note": "因为 introduces the cause. 所以 introduces the consequence. Either can be omitted when the link is clear.",
+        "task": "找出原因和结果，改成口头解释",
+        "requires": [
+          89,
+          95
+        ],
+        "pinyin": "yīn wèi xià yǔ suǒ yǐ bǐ sài qǔ xiāo le"
+      },
+      {
+        "number": 122,
+        "title": "P122 · 转折与让步",
+        "zh": "虽然很累但是我很开心",
+        "tiles": [
+          "虽然",
+          "很",
+          "累",
+          "但是",
+          "我",
+          "很",
+          "开心"
+        ],
+        "meaning": "Although tired, I am very happy",
+        "note": "虽然 sets an expectation. 但是 introduces a result that contrasts with it.",
+        "task": "指出预期与实际的反差并补全后句",
+        "requires": [
+          97,
+          121
+        ],
+        "pinyin": "suī rán hěn lèi dàn shì wǒ hěn kāi xīn"
+      },
+      {
+        "number": 123,
+        "title": "P123 · 假设与后果",
+        "zh": "如果有时间我就去",
+        "tiles": [
+          "如果",
+          "有",
+          "时间",
+          "我",
+          "就",
+          "去"
+        ],
+        "meaning": "If I have time, I will go",
+        "note": "如果 introduces the condition. 就 links it to the outcome. The situation need not have occurred.",
+        "task": "把未发生的情况和已知事实分开",
+        "requires": [
+          84,
+          92,
+          121
+        ],
+        "pinyin": "rú guǒ yǒu shí jiān wǒ jiù qù"
+      },
+      {
+        "number": 124,
+        "title": "P124 · 充分条件和必要条件",
+        "zh": "只有努力才能进步",
+        "tiles": [
+          "只有",
+          "努力",
+          "才",
+          "能",
+          "进步"
+        ],
+        "meaning": "Only with effort can you improve",
+        "note": "只有 and 才 indicate a necessary condition. Compare 只要 and 就, which present a sufficient condition.",
+        "task": "用未预约的反例说明两句话的差别",
+        "requires": [
+          82,
+          123
+        ],
+        "pinyin": "zhǐ yǒu nǔ lì cái néng jìn bù"
+      },
+      {
+        "number": 125,
+        "title": "P125 · 不利条件下的坚持",
+        "zh": "即使下雨我也去",
+        "tiles": [
+          "即使",
+          "下雨",
+          "我",
+          "也",
+          "去"
+        ],
+        "meaning": "Even if it rains, I will go",
+        "note": "即使 presents a possible obstacle. 也 keeps the result unchanged. 尽管 normally introduces an actual fact.",
+        "task": "辨别是假设让步还是既成事实",
+        "requires": [
+          122,
+          123
+        ],
+        "pinyin": "jí shǐ xià yǔ wǒ yě qù"
+      }
+    ]
+  },
+  {
+    "position": 35,
+    "level": 3,
+    "title": "Connecting events",
+    "zh": "衔接与先后",
+    "lessons": [
+      {
+        "number": 126,
+        "title": "P126 · 目的与手段",
+        "zh": "为了省钱我坐公交车",
+        "tiles": [
+          "为了",
+          "省钱",
+          "我",
+          "坐",
+          "公交车"
+        ],
+        "meaning": "I take the bus to save money",
+        "note": "为了 introduces the purpose. The following action is the means used to achieve it.",
+        "task": "给出一个目标和可行做法",
+        "requires": [
+          85,
+          105,
+          121
+        ],
+        "pinyin": "wèi le shěng qián wǒ zuò gōng jiāo chē"
+      },
+      {
+        "number": 127,
+        "title": "P127 · 选择与取舍",
+        "zh": "与其等不如先走",
+        "tiles": [
+          "与其",
+          "等",
+          "不如",
+          "先",
+          "走"
+        ],
+        "meaning": "Rather than waiting, let us leave first",
+        "note": "与其 introduces the rejected option. 不如 presents the preferred one.",
+        "task": "提出两个选项并说明偏好",
+        "requires": [
+          79,
+          97,
+          121
+        ],
+        "pinyin": "yǔ qí děng bù rú xiān zǒu"
+      },
+      {
+        "number": 128,
+        "title": "P128 · 并列与递进",
+        "zh": "不但便宜而且耐用",
+        "tiles": [
+          "不但",
+          "便宜",
+          "而且",
+          "耐用"
+        ],
+        "meaning": "Both cheap and durable",
+        "note": "不但 introduces one advantage. 而且 adds another. Use parallel descriptions to make the pair clear.",
+        "task": "区分并列特点和进一步强调",
+        "requires": [
+          60,
+          99
+        ],
+        "pinyin": "bù dàn pián yi ér qiě nài yòng"
+      },
+      {
+        "number": 129,
+        "title": "P129 · 同步与先后",
+        "zh": "她一边听一边写",
+        "tiles": [
+          "她",
+          "一边",
+          "听",
+          "一边",
+          "写"
+        ],
+        "meaning": "She listens and writes at the same time",
+        "note": "一边 and 一边 link simultaneous activities. Use 先 and 再 when actions must happen in order.",
+        "task": "用时间轴表示同时发生和紧接发生",
+        "requires": [
+          86,
+          87
+        ],
+        "pinyin": "tā yī biān tīng yī biān xiě"
+      },
+      {
+        "number": 130,
+        "title": "P130 · 时间界限",
+        "zh": "我到家以后再联系你",
+        "tiles": [
+          "我",
+          "到家",
+          "以后",
+          "再",
+          "联系",
+          "你"
+        ],
+        "meaning": "I will contact you after I get home",
+        "note": "Put the whole event before 以后. 以前 places the reference point on the other side of that event.",
+        "task": "根据事件顺序补出合适的时间边界",
+        "requires": [
+          86,
+          95,
+          129
+        ],
+        "pinyin": "wǒ dào jiā yǐ hòu zài lián xì nǐ"
+      }
+    ]
+  },
+  {
+    "position": 36,
+    "level": 3,
+    "title": "Scope and emphasis",
+    "zh": "范围和强调",
+    "lessons": [
+      {
+        "number": 131,
+        "title": "P131 · 趋势和相关变化",
+        "zh": "越练越熟练",
+        "tiles": [
+          "越",
+          "练",
+          "越",
+          "熟练"
+        ],
+        "meaning": "The more you practise, the more fluent you become",
+        "note": "Use 越 twice for linked changes. 越来越 describes a change in one quality over time.",
+        "task": "区分单项变化与两项联动",
+        "requires": [
+          89,
+          97
+        ],
+        "pinyin": "yuè liàn yuè shú liàn"
+      },
+      {
+        "number": 132,
+        "title": "P132 · 范围与例外",
+        "zh": "除了小安大家都到了",
+        "tiles": [
+          "除了",
+          "小安",
+          "大家",
+          "都",
+          "到",
+          "了"
+        ],
+        "meaning": "Everyone except Xiao An has arrived",
+        "note": "除了 with 都 often marks an exception. Pair it with 也 or 还 to add another example.",
+        "task": "判断被提到的对象是否包含在内",
+        "requires": [
+          60,
+          78,
+          93
+        ],
+        "pinyin": "chú le xiǎo ān dà jiā dōu dào le"
+      },
+      {
+        "number": 133,
+        "title": "P133 · 全面肯定与否定",
+        "zh": "没有人不知道",
+        "tiles": [
+          "没有",
+          "人",
+          "不",
+          "知道"
+        ],
+        "meaning": "Everyone knows",
+        "note": "Two negatives can make a strong affirmative. Identify the scope of each negative before translating.",
+        "task": "判断疑问词何时表示任指或全指",
+        "requires": [
+          69,
+          71,
+          105
+        ],
+        "pinyin": "méi yǒu rén bù zhī dào"
+      },
+      {
+        "number": 134,
+        "title": "P134 · 部分否定",
+        "zh": "他们不都同意",
+        "tiles": [
+          "他们",
+          "不",
+          "都",
+          "同意"
+        ],
+        "meaning": "They do not all agree",
+        "note": "不都 is a partial negative. 都不 means none agree. Changing the order changes the claim.",
+        "task": "用三个对象的图说明否定作用范围",
+        "requires": [
+          60,
+          133
+        ],
+        "pinyin": "tā men bù dōu tóng yì"
+      },
+      {
+        "number": 135,
+        "title": "P135 · 突出极端情况",
+        "zh": "连他也会做",
+        "tiles": [
+          "连",
+          "他",
+          "也",
+          "会",
+          "做"
+        ],
+        "meaning": "Even he can do it",
+        "note": "连 introduces an unexpected example. 也 or 都 signals that the claim extends that far.",
+        "task": "指出说话人觉得最出乎意料的部分",
+        "requires": [
+          99,
+          101,
+          134
+        ],
+        "pinyin": "lián tā yě huì zuò"
+      }
+    ]
+  },
+  {
+    "position": 37,
+    "level": 3,
+    "title": "Tone and intent",
+    "zh": "语气与意图",
+    "lessons": [
+      {
+        "number": 136,
+        "title": "P136 · 推测与把握",
+        "zh": "他可能已经到了",
+        "tiles": [
+          "他",
+          "可能",
+          "已经",
+          "到",
+          "了"
+        ],
+        "meaning": "He may have arrived already",
+        "note": "可能 marks uncertainty. 一定 expresses stronger confidence. Choose a degree that fits the evidence.",
+        "task": "根据证据调整语气，区分表示推测和义务的“应该”",
+        "requires": [
+          82,
+          123
+        ],
+        "pinyin": "tā kě néng yǐ jīng dào le"
+      },
+      {
+        "number": 137,
+        "title": "P137 · 反问与真实提问",
+        "zh": "这难道不重要吗",
+        "tiles": [
+          "这",
+          "难道",
+          "不",
+          "重要",
+          "吗"
+        ],
+        "meaning": "Surely this matters?",
+        "note": "难道 often signals a rhetorical question. The speaker expects agreement rather than new information.",
+        "task": "将反问改为意思接近的陈述",
+        "requires": [
+          58,
+          69,
+          134
+        ],
+        "pinyin": "zhè nán dào bú zhòng yào ma"
+      },
+      {
+        "number": 138,
+        "title": "P138 · 委婉表达",
+        "zh": "恐怕不太方便",
+        "tiles": [
+          "恐怕",
+          "不",
+          "太",
+          "方便"
+        ],
+        "meaning": "I am afraid that would be inconvenient",
+        "note": "恐怕 softens a refusal. 不太 sounds less blunt than a direct 不. Offer another time when appropriate.",
+        "task": "把生硬拒绝改为保留关系的回应",
+        "requires": [
+          80,
+          83,
+          136
+        ],
+        "pinyin": "kǒng pà bù tài fāng biàn"
+      },
+      {
+        "number": 139,
+        "title": "P139 · 转述别人的话",
+        "zh": "她说她明天来",
+        "tiles": [
+          "她",
+          "说",
+          "她",
+          "明天",
+          "来"
+        ],
+        "meaning": "She says she will come tomorrow",
+        "note": "When reporting speech, adjust pronouns and time references to the new speaker and date.",
+        "task": "改变叙述时间和人称，保留事实",
+        "requires": [
+          51,
+          74,
+          119
+        ],
+        "pinyin": "tā shuō tā míng tiān lái"
+      },
+      {
+        "number": 140,
+        "title": "P140 · 多重复句",
+        "zh": "如果下雨虽然路远我也去",
+        "tiles": [
+          "如果",
+          "下雨",
+          "虽然",
+          "路",
+          "远",
+          "我",
+          "也",
+          "去"
+        ],
+        "meaning": "If it rains, I will still go despite the distance",
+        "note": "Find the main claim 我也去 first. Then separate the condition from the concession.",
+        "task": "划出两层关系，改动一个条件后续写结果",
+        "requires": [
+          122,
+          123,
+          128
+        ],
+        "pinyin": "rú guǒ xià yǔ suī rán lù yuǎn wǒ yě qù"
+      }
+    ]
+  },
+  {
+    "position": 39,
+    "level": 4,
+    "title": "Building vocabulary",
+    "zh": "构词和搭配",
+    "lessons": [
+      {
+        "number": 141,
+        "title": "P141 · 构词与语素",
+        "zh": "电车",
+        "tiles": [
+          "电车"
+        ],
+        "meaning": "Electric vehicle",
+        "note": "电 contributes electricity to words such as 电车 and 电脑. Recognise the shared part before guessing the whole.",
+        "task": "依据已知语素猜测新词，再用语境核对",
+        "requires": [
+          49,
+          50
+        ],
+        "pinyin": "diàn chē"
+      },
+      {
+        "number": 142,
+        "title": "P142 · 同一个词的不同意思",
+        "zh": "开会",
+        "tiles": [
+          "开会"
+        ],
+        "meaning": "Hold a meeting",
+        "note": "开 can mean open, start or operate. Compare 开门, 开会 and 开车. The following noun selects the sense.",
+        "task": "根据宾语解释“开”，换成恰当近义说法",
+        "requires": [
+          54,
+          141
+        ],
+        "pinyin": "kāi huì"
+      },
+      {
+        "number": 143,
+        "title": "P143 · 多音字和词义",
+        "zh": "银行",
+        "tiles": [
+          "银行"
+        ],
+        "meaning": "Bank",
+        "note": "行 sounds háng in 银行 and xíng in 行人. Read the whole word before choosing the pronunciation.",
+        "task": "看完整词组后选读音并说明词义",
+        "requires": [
+          37,
+          46,
+          142
+        ],
+        "pinyin": "yín háng"
+      },
+      {
+        "number": 144,
+        "title": "P144 · 近义词的搭配",
+        "zh": "提高效率",
+        "tiles": [
+          "提高",
+          "效率"
+        ],
+        "meaning": "Improve efficiency",
+        "note": "提高 pairs naturally with a level or efficiency. 增加 is often used for an amount or number.",
+        "task": "替换近义词后判断搭配是否自然",
+        "requires": [
+          115,
+          141
+        ],
+        "pinyin": "tí gāo xiào lǜ"
+      },
+      {
+        "number": 145,
+        "title": "P145 · 动宾搭配",
+        "zh": "解决问题",
+        "tiles": [
+          "解决",
+          "问题"
+        ],
+        "meaning": "Solve a problem",
+        "note": "Learn verbs with their typical objects. 提出问题 raises a question. 解决问题 resolves it.",
+        "task": "修正不自然的动宾搭配，保留原意",
+        "requires": [
+          101,
+          144
+        ],
+        "pinyin": "jiě jué wèn tí"
+      }
+    ]
+  },
+  {
+    "position": 40,
+    "level": 4,
+    "title": "Shades of meaning",
+    "zh": "感情色彩",
+    "lessons": [
+      {
+        "number": 146,
+        "title": "P146 · 词缀和派生",
+        "zh": "读者",
+        "tiles": [
+          "读者"
+        ],
+        "meaning": "Reader",
+        "note": "者 can form a word for the person doing something. Compare 作者 and 记者. 化 often names a process.",
+        "task": "从词尾推测人物、过程或性质",
+        "requires": [
+          141
+        ],
+        "pinyin": "dú zhě"
+      },
+      {
+        "number": 147,
+        "title": "P147 · 形容词重叠",
+        "zh": "干干净净",
+        "tiles": [
+          "干干净净"
+        ],
+        "meaning": "Spotlessly clean",
+        "note": "Some two-syllable adjectives use the AABB pattern for a vivid description. Start with 干净.",
+        "task": "把普通描写改得更具体，避免多余的“很”",
+        "requires": [
+          109,
+          118
+        ],
+        "pinyin": "gān gān jìng jìng"
+      },
+      {
+        "number": 148,
+        "title": "P148 · 程度与色彩",
+        "zh": "固执",
+        "tiles": [
+          "固执"
+        ],
+        "meaning": "Stubborn",
+        "note": "固执 often implies criticism. 坚持 may praise persistence. Consider how the speaker evaluates the action.",
+        "task": "同一行为换词，解释评价立场如何改变",
+        "requires": [
+          96,
+          144
+        ],
+        "pinyin": "gù zhí"
+      },
+      {
+        "number": 149,
+        "title": "P149 · 固定表达与惯用语",
+        "zh": "帮个忙",
+        "tiles": [
+          "帮",
+          "个",
+          "忙"
+        ],
+        "meaning": "Do someone a favour",
+        "note": "The fixed expression 帮忙 splits around 个 in a casual request. Try 能帮个忙吗.",
+        "task": "为回应、承诺、猜测和时间限制选用表达",
+        "requires": [
+          105,
+          136
+        ],
+        "pinyin": "bāng gè máng"
+      },
+      {
+        "number": 150,
+        "title": "P150 · 口语与书面语",
+        "zh": "请勿入内",
+        "tiles": [
+          "请",
+          "勿",
+          "入内"
+        ],
+        "meaning": "No entry, please",
+        "note": "勿 is common in written notices. In conversation the same instruction can be 请别进去.",
+        "task": "将一段聊天调整为简短通知",
+        "requires": [
+          115,
+          138,
+          144
+        ],
+        "pinyin": "qǐng wù rù nèi"
+      }
+    ]
+  },
+  {
+    "position": 41,
+    "level": 4,
+    "title": "Images and idioms",
+    "zh": "成语与修辞",
+    "lessons": [
+      {
+        "number": 151,
+        "title": "P151 · 成语中的画面",
+        "zh": "画蛇添足",
+        "tiles": [
+          "画蛇添足"
+        ],
+        "meaning": "To spoil something by adding too much",
+        "note": "Picture adding feet to a finished snake. Use this idiom when an unnecessary addition makes the result worse.",
+        "task": "选择能体现“多做反而坏事”的新情节",
+        "requires": [
+          121,
+          139,
+          149
+        ],
+        "pinyin": "huà shé tiān zú"
+      },
+      {
+        "number": 152,
+        "title": "P152 · 成语的使用边界",
+        "zh": "刻舟求剑",
+        "tiles": [
+          "刻舟求剑"
+        ],
+        "meaning": "To rely on a rigid method after circumstances change",
+        "note": "A mark on a moving boat cannot locate a sword in the water. Explain what changed before using this idiom.",
+        "task": "依据结果或需要挑选合适的成语",
+        "requires": [
+          127,
+          148,
+          151
+        ],
+        "pinyin": "kè zhōu qiú jiàn"
+      },
+      {
+        "number": 153,
+        "title": "P153 · 俗语的语境",
+        "zh": "熟能生巧",
+        "tiles": [
+          "熟能生巧"
+        ],
+        "meaning": "Practice makes perfect",
+        "note": "This saying encourages repetition that builds skill. Use it to support someone who is learning.",
+        "task": "先用白话解释，再判断是否适合用来劝说",
+        "requires": [
+          126,
+          149,
+          151
+        ],
+        "pinyin": "shú néng shēng qiǎo"
+      },
+      {
+        "number": 154,
+        "title": "P154 · 比喻和拟人",
+        "zh": "风在唱歌",
+        "tiles": [
+          "风",
+          "在",
+          "唱歌"
+        ],
+        "meaning": "The wind is singing",
+        "note": "Giving the wind a human action is personification. Compare a direct description such as 风很大.",
+        "task": "区分写实与修辞，说明画面带来的感受",
+        "requires": [
+          147,
+          151
+        ],
+        "pinyin": "fēng zài chàng gē"
+      },
+      {
+        "number": 155,
+        "title": "P155 · 指代与省略",
+        "zh": "小安到了她在门口",
+        "tiles": [
+          "小安",
+          "到",
+          "了",
+          "她",
+          "在",
+          "门口"
+        ],
+        "meaning": "Xiao An has arrived. She is at the door.",
+        "note": "Track the most plausible referent of 她. Repeat a name when a second possible person appears.",
+        "task": "补出省略的主语，修正歧义指代",
+        "requires": [
+          111,
+          116,
+          139
+        ],
+        "pinyin": "xiǎo ān dào le tā zài mén kǒu"
+      }
+    ]
+  },
+  {
+    "position": 42,
+    "level": 4,
+    "title": "Precision in conversation",
+    "zh": "语气与修正",
+    "lessons": [
+      {
+        "number": 156,
+        "title": "P156 · 标点与语气",
+        "zh": "你真的要走吗",
+        "tiles": [
+          "你",
+          "真",
+          "的",
+          "要",
+          "走",
+          "吗"
+        ],
+        "meaning": "Are you really leaving?",
+        "note": "A question mark marks a request for confirmation. Read the line again as a surprised exclamation to hear the change.",
+        "task": "给无标点短文断句，读出不同语气",
+        "requires": [
+          137,
+          139
+        ],
+        "pinyin": "nǐ zhēn de yào zǒu ma"
+      },
+      {
+        "number": 157,
+        "title": "P157 · 听辨意群与重音",
+        "zh": "是今天不是明天",
+        "tiles": [
+          "是",
+          "今天",
+          "不是",
+          "明天"
+        ],
+        "meaning": "Today, not tomorrow",
+        "note": "Stress 今天 to correct the date. Move emphasis to a different word and explain what changes.",
+        "task": "判断说话人正在纠正哪一条信息",
+        "requires": [
+          39,
+          119,
+          156
+        ],
+        "pinyin": "shì jīn tiān bú shì míng tiān"
+      },
+      {
+        "number": 158,
+        "title": "P158 · 言外之意",
+        "zh": "这里有点冷",
+        "tiles": [
+          "这里",
+          "有点",
+          "冷"
+        ],
+        "meaning": "It is a little cold here",
+        "note": "In a room with an open window this may be a request. Confirm the intention before acting.",
+        "task": "用前后对话说明意图，提出澄清问题",
+        "requires": [
+          138,
+          149,
+          157
+        ],
+        "pinyin": "zhè lǐ yǒu diǎn lěng"
+      },
+      {
+        "number": 159,
+        "title": "P159 · 修正与复述",
+        "zh": "我的意思是下周",
+        "tiles": [
+          "我",
+          "的",
+          "意思",
+          "是",
+          "下周"
+        ],
+        "meaning": "I meant next week",
+        "note": "Introduce a correction with 我的意思是. State the corrected detail so the other person can act on it.",
+        "task": "发现误解后换措辞复述，并请对方确认",
+        "requires": [
+          17,
+          139,
+          158
+        ],
+        "pinyin": "wǒ de yì si shì xià zhōu"
+      },
+      {
+        "number": 160,
+        "title": "P160 · 精简和扩写",
+        "zh": "会议延期了",
+        "tiles": [
+          "会议",
+          "延期",
+          "了"
+        ],
+        "meaning": "The meeting has been postponed",
+        "note": "This is the core message. Expand it with the reason and new time, then remove details that do not affect the listener.",
+        "task": "从长句中提取主干，再补回必要限定",
+        "requires": [
+          117,
+          140,
+          155
+        ],
+        "pinyin": "huì yì yán qī le"
+      }
+    ]
+  },
+  {
+    "position": 43,
+    "level": 4,
+    "title": "Reading a paragraph",
+    "zh": "段落阅读",
+    "lessons": [
+      {
+        "number": 161,
+        "title": "P161 · 从标题预测内容",
+        "zh": "图书馆开放时间调整",
+        "tiles": [
+          "图书馆",
+          "开放",
+          "时间",
+          "调整"
+        ],
+        "meaning": "Changes to library opening hours",
+        "note": "Use a heading to predict the topic. Look for the old hours, new hours and the date of the change.",
+        "task": "从首尾句选择更恰当的标题并说明依据",
+        "requires": [
+          155,
+          160
+        ],
+        "pinyin": "tú shū guǎn kāi fàng shí jiān tiáo zhěng"
+      },
+      {
+        "number": 162,
+        "title": "P162 · 定位事实细节",
+        "zh": "周五下午五点截止",
+        "tiles": [
+          "周五",
+          "下午",
+          "五点",
+          "截止"
+        ],
+        "meaning": "The deadline is Friday at five in the afternoon",
+        "note": "Scan for time and action together. 截止 signals the latest permitted time, not the start.",
+        "task": "按两个条件查找信息，指出原文位置",
+        "requires": [
+          124,
+          130,
+          161
+        ],
+        "pinyin": "zhōu wǔ xià wǔ wǔ diǎn jié zhǐ"
+      },
+      {
+        "number": 163,
+        "title": "P163 · 句间衔接",
+        "zh": "因此我们改变了计划",
+        "tiles": [
+          "因此",
+          "我们",
+          "改变",
+          "了",
+          "计划"
+        ],
+        "meaning": "We therefore changed the plan",
+        "note": "因此 links this sentence to an earlier reason. Identify the cause before summarising the decision.",
+        "task": "将打乱的句子排序并补连接词",
+        "requires": [
+          129,
+          140,
+          155
+        ],
+        "pinyin": "yīn cǐ wǒ men gǎi biàn le jì huà"
+      },
+      {
+        "number": 164,
+        "title": "P164 · 提取段落主旨",
+        "zh": "这段主要讲节约用水",
+        "tiles": [
+          "这",
+          "段",
+          "主要",
+          "讲",
+          "节约",
+          "用水"
+        ],
+        "meaning": "This paragraph is mainly about saving water",
+        "note": "Group examples such as closing taps under one shared claim. Check that the claim covers the entire paragraph.",
+        "task": "划掉细节后写一句概括，保留核心观点",
+        "requires": [
+          160,
+          161,
+          163
+        ],
+        "pinyin": "zhè duàn zhǔ yào jiǎng jié yuē yòng shuǐ"
+      },
+      {
+        "number": 165,
+        "title": "P165 · 叙事的线索",
+        "zh": "起初他并不同意",
+        "tiles": [
+          "起初",
+          "他",
+          "并不",
+          "同意"
+        ],
+        "meaning": "At first he did not agree",
+        "note": "起初 sets the opening state. Trace what changed with 后来 and 最后.",
+        "task": "把叙述顺序还原为事件顺序",
+        "requires": [
+          130,
+          139,
+          163
+        ],
+        "pinyin": "qǐ chū tā bìng bù tóng yì"
+      }
+    ]
+  },
+  {
+    "position": 44,
+    "level": 4,
+    "title": "Point of view and listening",
+    "zh": "视角与听记",
+    "lessons": [
+      {
+        "number": 166,
+        "title": "P166 · 人物与视角",
+        "zh": "在她看来这很公平",
+        "tiles": [
+          "在",
+          "她",
+          "看来",
+          "这",
+          "很",
+          "公平"
+        ],
+        "meaning": "In her view this is fair",
+        "note": "在她看来 names the viewpoint. Separate what she believes from what the narrator confirms.",
+        "task": "指出两人分别知道和不知道的信息",
+        "requires": [
+          136,
+          155,
+          165
+        ],
+        "pinyin": "zài tā kàn lái zhè hěn gōng píng"
+      },
+      {
+        "number": 167,
+        "title": "P167 · 从语境推断词义",
+        "zh": "雨越来越大路上积水了",
+        "tiles": [
+          "雨",
+          "越来越",
+          "大",
+          "路上",
+          "积水",
+          "了"
+        ],
+        "meaning": "The rain intensified and water collected on the road",
+        "note": "Use the preceding rain as a clue to 积水. Check the inferred meaning against the whole sentence.",
+        "task": "给出猜测，再找第二处线索验证",
+        "requires": [
+          141,
+          144,
+          164
+        ],
+        "pinyin": "yǔ yuè lái yuè dà lù shàng jī shuǐ le"
+      },
+      {
+        "number": 168,
+        "title": "P168 · 读懂态度",
+        "zh": "他对结果有所保留",
+        "tiles": [
+          "他",
+          "对",
+          "结果",
+          "有所",
+          "保留"
+        ],
+        "meaning": "He has reservations about the result",
+        "note": "有所保留 expresses caution without outright rejection. Notice how hedging changes the strength of a view.",
+        "task": "找出体现态度的原词，改为中性描述",
+        "requires": [
+          148,
+          158,
+          164
+        ],
+        "pinyin": "tā duì jié guǒ yǒu suǒ bǎo liú"
+      },
+      {
+        "number": 169,
+        "title": "P169 · 听取关键信息",
+        "zh": "地点改了时间不变",
+        "tiles": [
+          "地点",
+          "改",
+          "了",
+          "时间",
+          "不变"
+        ],
+        "meaning": "The venue has changed. The time stays the same.",
+        "note": "When listening to updates, mark both what changes and what stays the same.",
+        "task": "只记最终生效的时间、地点和条件",
+        "requires": [
+          130,
+          157,
+          162
+        ],
+        "pinyin": "dì diǎn gǎi le shí jiān bù biàn"
+      },
+      {
+        "number": 170,
+        "title": "P170 · 长段听力笔记",
+        "zh": "先记录原因再写结果",
+        "tiles": [
+          "先",
+          "记录",
+          "原因",
+          "再",
+          "写",
+          "结果"
+        ],
+        "meaning": "Record the reason first, then write down the result",
+        "note": "Take brief notes under cause, consequence and action. Check the order as you replay the sentence.",
+        "task": "不看原文，依据笔记复述逻辑关系",
+        "requires": [
+          121,
+          164,
+          169
+        ],
+        "pinyin": "xiān jì lù yuán yīn zài xiě jié guǒ"
+      }
+    ]
+  },
+  {
+    "position": 46,
+    "level": 4,
+    "title": "Summaries and data",
+    "zh": "摘要与数据",
+    "lessons": [
+      {
+        "number": 171,
+        "title": "P171 · 复述与摘要",
+        "zh": "概括来说需求增加了",
+        "tiles": [
+          "概括",
+          "来说",
+          "需求",
+          "增加",
+          "了"
+        ],
+        "meaning": "In short, demand has increased",
+        "note": "State the main trend without listing every example. Preserve the original degree of certainty.",
+        "task": "保留人物、关键转折和结果，不添加推测",
+        "requires": [
+          139,
+          164,
+          165
+        ],
+        "pinyin": "gài kuò lái shuō xū qiú zēng jiā le"
+      },
+      {
+        "number": 172,
+        "title": "P172 · 解释过程",
+        "zh": "首先确认其次登记",
+        "tiles": [
+          "首先",
+          "确认",
+          "其次",
+          "登记"
+        ],
+        "meaning": "First confirm, then register",
+        "note": "Use sequence markers to break an explanation into actions. Add the required input and output for each step.",
+        "task": "按说明重做一个流程，指出缺失步骤",
+        "requires": [
+          86,
+          124,
+          163
+        ],
+        "pinyin": "shǒu xiān què rèn qí cì dēng jì"
+      },
+      {
+        "number": 173,
+        "title": "P173 · 定义与分类",
+        "zh": "所谓方言是指地区变体",
+        "tiles": [
+          "所谓",
+          "方言",
+          "是指",
+          "地区",
+          "变体"
+        ],
+        "meaning": "A regional dialect is a regional variety",
+        "note": "Use 所谓 or 是指 to introduce a definition. Give the broader category and a distinguishing feature.",
+        "task": "给出定义、正例和易混的反例",
+        "requires": [
+          141,
+          167,
+          172
+        ],
+        "pinyin": "suǒ wèi fāng yán shì zhǐ dì qū biàn tǐ"
+      },
+      {
+        "number": 174,
+        "title": "P174 · 说明变化和数据",
+        "zh": "人数从十人增至十五人",
+        "tiles": [
+          "人数",
+          "从",
+          "十",
+          "人",
+          "增至",
+          "十五",
+          "人"
+        ],
+        "meaning": "Attendance rose from ten to fifteen",
+        "note": "从 gives the baseline and 增至 gives the final value. 增加了五人 gives the difference.",
+        "task": "根据小表格准确说明起点、终点和差值",
+        "requires": [
+          63,
+          101,
+          131,
+          162
+        ],
+        "pinyin": "rén shù cóng shí rén zēng zhì shí wǔ rén"
+      },
+      {
+        "number": 175,
+        "title": "P175 · 比较两段材料",
+        "zh": "两份报告的结论不同",
+        "tiles": [
+          "两",
+          "份",
+          "报告",
+          "的",
+          "结论",
+          "不同"
+        ],
+        "meaning": "The two reports reach different conclusions",
+        "note": "Compare the sources using a shared criterion. Check whether they studied the same group and period.",
+        "task": "按相同维度列出共识与分歧，说明出处",
+        "requires": [
+          98,
+          164,
+          168
+        ],
+        "pinyin": "liǎng fèn bào gào de jié lùn bù tóng"
+      }
+    ]
+  },
+  {
+    "position": 47,
+    "level": 4,
+    "title": "Explaining a position",
+    "zh": "观点与表达",
+    "lessons": [
+      {
+        "number": 176,
+        "title": "P176 · 观点和依据",
+        "zh": "我赞成因为成本较低",
+        "tiles": [
+          "我",
+          "赞成",
+          "因为",
+          "成本",
+          "较低"
+        ],
+        "meaning": "I agree because the cost is relatively low",
+        "note": "Identify your position and give a supporting reason. Name the reference point for a relative claim.",
+        "task": "把论点、证据和个人感受分别标出",
+        "requires": [
+          121,
+          136,
+          164
+        ],
+        "pinyin": "wǒ zàn chéng yīn wèi chéng běn jiào dī"
+      },
+      {
+        "number": 177,
+        "title": "P177 · 事实、评价与推断",
+        "zh": "记录显示车晚点了",
+        "tiles": [
+          "记录",
+          "显示",
+          "车",
+          "晚点",
+          "了"
+        ],
+        "meaning": "The records show that the train was late",
+        "note": "Separate the recorded fact from an evaluation such as unacceptable and from guesses about the cause.",
+        "task": "给推断补上依据，标明不确定性",
+        "requires": [
+          136,
+          174,
+          176
+        ],
+        "pinyin": "jì lù xiǎn shì chē wǎn diǎn le"
+      },
+      {
+        "number": 178,
+        "title": "P178 · 从句子写到段落",
+        "zh": "例如这条路更安全",
+        "tiles": [
+          "例如",
+          "这",
+          "条",
+          "路",
+          "更",
+          "安全"
+        ],
+        "meaning": "For example, this route is safer",
+        "note": "Put a topic sentence first, support it with an example and link the example back to the main claim.",
+        "task": "写一段话并删除一句无关细节",
+        "requires": [
+          163,
+          164,
+          176
+        ],
+        "pinyin": "lì rú zhè tiáo lù gèng ān quán"
+      },
+      {
+        "number": 179,
+        "title": "P179 · 修改表达",
+        "zh": "请于周五前提交",
+        "tiles": [
+          "请",
+          "于",
+          "周五",
+          "前",
+          "提交"
+        ],
+        "meaning": "Please submit before Friday",
+        "note": "Make a request precise by naming the action, recipient and deadline. Remove repeated information.",
+        "task": "保留意思修改短文，并逐项说明改动",
+        "requires": [
+          145,
+          155,
+          178
+        ],
+        "pinyin": "qǐng yú zhōu wǔ qián tí jiāo"
+      },
+      {
+        "number": 180,
+        "title": "P180 · 口头介绍与追问",
+        "zh": "您想了解哪一点",
+        "tiles": [
+          "您",
+          "想",
+          "了解",
+          "哪",
+          "一",
+          "点"
+        ],
+        "meaning": "Which point would you like to know more about?",
+        "note": "End an oral explanation by checking what is unclear. Respond to a specific question with a relevant detail.",
+        "task": "脱离逐字稿表达，再回应一条未预告的追问",
+        "requires": [
+          159,
+          170,
+          178
+        ],
+        "pinyin": "nín xiǎng liǎo jiě nǎ yì diǎn"
+      }
+    ]
+  },
+  {
+    "position": 48,
+    "level": 4,
+    "title": "Writing for a reader",
+    "zh": "语体与范围",
+    "lessons": [
+      {
+        "number": 181,
+        "title": "P181 · 语体与读者",
+        "zh": "感谢您的来信",
+        "tiles": [
+          "感谢",
+          "您",
+          "的",
+          "来信"
+        ],
+        "meaning": "Thank you for your letter",
+        "note": "Choose 您 for respectful correspondence. With a friend, 谢谢你写信给我 sounds more conversational.",
+        "task": "根据关系调整称谓、语气与信息量",
+        "requires": [
+          138,
+          150,
+          179
+        ],
+        "pinyin": "gǎn xiè nín de lái xìn"
+      },
+      {
+        "number": 182,
+        "title": "P182 · 书面句式的压缩",
+        "zh": "申请已获批准",
+        "tiles": [
+          "申请",
+          "已",
+          "获",
+          "批准"
+        ],
+        "meaning": "The application has been approved",
+        "note": "Formal writing often compresses 已经获得 into 已获. Expand the phrase when explaining it aloud.",
+        "task": "将书面表达改写为口语并反向还原",
+        "requires": [
+          113,
+          150,
+          160
+        ],
+        "pinyin": "shēn qǐng yǐ huò pī zhǔn"
+      },
+      {
+        "number": 183,
+        "title": "P183 · 明确范围和例外",
+        "zh": "仅限本校学生",
+        "tiles": [
+          "仅",
+          "限",
+          "本校",
+          "学生"
+        ],
+        "meaning": "Only students of this institution are eligible",
+        "note": "仅限 defines eligibility. Check for exceptions before applying a rule to a particular person.",
+        "task": "为一则说明找出边界条件和例外",
+        "requires": [
+          124,
+          132,
+          134
+        ],
+        "pinyin": "jǐn xiàn běn xiào xué shēng"
+      },
+      {
+        "number": 184,
+        "title": "P184 · 概念与抽象关系",
+        "zh": "效率与公平并非对立",
+        "tiles": [
+          "效率",
+          "与",
+          "公平",
+          "并非",
+          "对立"
+        ],
+        "meaning": "Efficiency and fairness are not necessarily opposed",
+        "note": "并非 challenges an assumption. Explain what relationship is being denied before proposing an alternative.",
+        "task": "区分关联、可能原因和必要条件",
+        "requires": [
+          124,
+          173,
+          177
+        ],
+        "pinyin": "xiào lǜ yǔ gōng píng bìng fēi duì lì"
+      },
+      {
+        "number": 185,
+        "title": "P185 · 程度与证据相称",
+        "zh": "现有证据尚不足",
+        "tiles": [
+          "现有",
+          "证据",
+          "尚",
+          "不足"
+        ],
+        "meaning": "Current evidence is still insufficient",
+        "note": "尚 suggests that the assessment could change. Limit the conclusion to what the available evidence supports.",
+        "task": "给绝对化结论加上有依据的限定",
+        "requires": [
+          136,
+          177,
+          184
+        ],
+        "pinyin": "xiàn yǒu zhèng jù shàng bù zú"
+      }
+    ]
+  },
+  {
+    "position": 49,
+    "level": 4,
+    "title": "Reasoning with evidence",
+    "zh": "证据与论证",
+    "lessons": [
+      {
+        "number": 186,
+        "title": "P186 · 长句分层",
+        "zh": "由学生提出的建议已被采纳",
+        "tiles": [
+          "由",
+          "学生",
+          "提出",
+          "的",
+          "建议",
+          "已",
+          "被",
+          "采纳"
+        ],
+        "meaning": "The proposal submitted by students has been adopted",
+        "note": "First find the backbone 建议已被采纳. Then restore the modifier naming who made the proposal.",
+        "task": "拆成三句，再合并并保留全部限制",
+        "requires": [
+          117,
+          140,
+          160
+        ],
+        "pinyin": "yóu xué shēng tí chū de jiàn yì yǐ bèi cǎi nà"
+      },
+      {
+        "number": 187,
+        "title": "P187 · 引用与转述",
+        "zh": "据报告称需求有所下降",
+        "tiles": [
+          "据",
+          "报告",
+          "称",
+          "需求",
+          "有所",
+          "下降"
+        ],
+        "meaning": "According to the report, demand has declined somewhat",
+        "note": "据报告称 attributes the claim. Keep 有所 to preserve the cautious wording when paraphrasing.",
+        "task": "转述一段材料，清楚标明观点归属",
+        "requires": [
+          139,
+          156,
+          171
+        ],
+        "pinyin": "jù bào gào chēng xū qiú yǒu suǒ xià jiàng"
+      },
+      {
+        "number": 188,
+        "title": "P188 · 论证结构",
+        "zh": "这一结论基于两项调查",
+        "tiles": [
+          "这",
+          "一",
+          "结论",
+          "基于",
+          "两",
+          "项",
+          "调查"
+        ],
+        "meaning": "This conclusion rests on two surveys",
+        "note": "Distinguish a claim, the evidence for it and the reasoning that connects them. Check the sample before generalising.",
+        "task": "找出从例子推至结论时缺少的前提",
+        "requires": [
+          176,
+          184,
+          187
+        ],
+        "pinyin": "zhè yī jié lùn jī yú liǎng xiàng diào chá"
+      },
+      {
+        "number": 189,
+        "title": "P189 · 反例与回应",
+        "zh": "这个例外并不能推翻原则",
+        "tiles": [
+          "这个",
+          "例外",
+          "并",
+          "不能",
+          "推翻",
+          "原则"
+        ],
+        "meaning": "This exception does not by itself overturn the principle",
+        "note": "Decide whether a counterexample contradicts a universal claim or merely narrows a general tendency.",
+        "task": "承认合理部分并用具体反例限定范围",
+        "requires": [
+          122,
+          183,
+          188
+        ],
+        "pinyin": "zhè ge lì wài bìng bù néng tuī fān yuán zé"
+      },
+      {
+        "number": 190,
+        "title": "P190 · 权衡和建议",
+        "zh": "综合考虑我们建议分阶段实施",
+        "tiles": [
+          "综合",
+          "考虑",
+          "我们",
+          "建议",
+          "分阶段",
+          "实施"
+        ],
+        "meaning": "On balance, we recommend implementing it in stages",
+        "note": "Compare benefits and costs using the same criteria. State who should act and when the decision should be reviewed.",
+        "task": "说明两个方案的代价，提出有条件的建议",
+        "requires": [
+          127,
+          175,
+          189
+        ],
+        "pinyin": "zōng hé kǎo lǜ wǒ men jiàn yì fēn jiē duàn shí shī"
+      }
+    ]
+  },
+  {
+    "position": 50,
+    "level": 4,
+    "title": "Interpreting a text",
+    "zh": "解读与综合",
+    "lessons": [
+      {
+        "number": 191,
+        "title": "P191 · 辨识反语与幽默",
+        "zh": "你来得可真早",
+        "tiles": [
+          "你",
+          "来",
+          "得",
+          "可",
+          "真",
+          "早"
+        ],
+        "meaning": "You certainly arrived early",
+        "note": "A late arrival can turn praise into irony. Look at the situation and tone before interpreting the words literally.",
+        "task": "根据语气和事实判断含义，避免过度推断",
+        "requires": [
+          157,
+          158,
+          168
+        ],
+        "pinyin": "nǐ lái de kě zhēn zǎo"
+      },
+      {
+        "number": 192,
+        "title": "P192 · 意象与情绪",
+        "zh": "雨点砸在窗上",
+        "tiles": [
+          "雨点",
+          "砸",
+          "在",
+          "窗上"
+        ],
+        "meaning": "Raindrops pounded against the window",
+        "note": "砸 suggests force and tension. Replace it with 轻轻落 to create a quieter impression.",
+        "task": "引用两个词解释气氛如何变化",
+        "requires": [
+          148,
+          154,
+          168
+        ],
+        "pinyin": "yǔ diǎn zá zài chuāng shàng"
+      },
+      {
+        "number": 193,
+        "title": "P193 · 成语与典故的改写",
+        "zh": "不要再画蛇添足了",
+        "tiles": [
+          "不要",
+          "再",
+          "画蛇添足",
+          "了"
+        ],
+        "meaning": "Do not spoil it with unnecessary additions",
+        "note": "Retell the literal story, then replace the picture with a plain explanation suited to the reader.",
+        "task": "用现代例子解释寓意，指出类比的限度",
+        "requires": [
+          151,
+          152,
+          189
+        ],
+        "pinyin": "bú yào zài huà shé tiān zú le"
+      },
+      {
+        "number": 194,
+        "title": "P194 · 隐含立场与偏向",
+        "zh": "所谓改进仍有争议",
+        "tiles": [
+          "所谓",
+          "改进",
+          "仍",
+          "有",
+          "争议"
+        ],
+        "meaning": "The so-called improvement remains controversial",
+        "note": "所谓 can signal distance from a label. Identify whose wording is being questioned and whose evidence is missing.",
+        "task": "指出两处立场线索，写一段中立摘要",
+        "requires": [
+          168,
+          175,
+          185
+        ],
+        "pinyin": "suǒ wèi gǎi jìn réng yǒu zhēng yì"
+      },
+      {
+        "number": 195,
+        "title": "P195 · 多材料综合",
+        "zh": "两项研究都指出了风险",
+        "tiles": [
+          "两",
+          "项",
+          "研究",
+          "都",
+          "指出",
+          "了",
+          "风险"
+        ],
+        "meaning": "Both studies identified a risk",
+        "note": "Summarise shared findings first. Attribute disagreements and avoid combining incompatible measures.",
+        "task": "写出共同结论、分歧和仍缺少的证据",
+        "requires": [
+          174,
+          187,
+          194
+        ],
+        "pinyin": "liǎng xiàng yán jiū dōu zhǐ chū le fēng xiǎn"
+      }
+    ]
+  },
+  {
+    "position": 51,
+    "level": 4,
+    "title": "Extended expression",
+    "zh": "长篇表达",
+    "lessons": [
+      {
+        "number": 196,
+        "title": "P196 · 长篇写作提纲",
+        "zh": "全文分为三部分",
+        "tiles": [
+          "全文",
+          "分为",
+          "三",
+          "部分"
+        ],
+        "meaning": "The text is divided into three parts",
+        "note": "Create an outline with a question, supporting sections and a conclusion. Give each paragraph a distinct job.",
+        "task": "给每段写主题句，检查顺序与重复",
+        "requires": [
+          178,
+          189,
+          195
+        ],
+        "pinyin": "quán wén fēn wéi sān bù fèn"
+      },
+      {
+        "number": 197,
+        "title": "P197 · 长篇写作与修订",
+        "zh": "删去重复的例子",
+        "tiles": [
+          "删去",
+          "重复",
+          "的",
+          "例子"
+        ],
+        "meaning": "Remove the repeated examples",
+        "note": "Revise the argument before polishing words. Keep examples that add new evidence or clarify a difficult point.",
+        "task": "交付修订稿，说明三处实质性修改",
+        "requires": [
+          179,
+          181,
+          196
+        ],
+        "pinyin": "shān qù chóng fù de lì zi"
+      },
+      {
+        "number": 198,
+        "title": "P198 · 即席讨论与协商",
+        "zh": "我同意目标但建议改变方法",
+        "tiles": [
+          "我",
+          "同意",
+          "目标",
+          "但",
+          "建议",
+          "改变",
+          "方法"
+        ],
+        "meaning": "I agree with the goal but suggest another method",
+        "note": "Acknowledge common ground before proposing a change. Invite the other person to identify a constraint.",
+        "task": "复述不同意见，谈成一个双方可接受的条件",
+        "requires": [
+          159,
+          180,
+          190
+        ],
+        "pinyin": "wǒ tóng yì mù biāo dàn jiàn yì gǎi biàn fāng fǎ"
+      },
+      {
+        "number": 199,
+        "title": "P199 · 跨语体转换",
+        "zh": "请把通知改写成对话",
+        "tiles": [
+          "请",
+          "把",
+          "通知",
+          "改写",
+          "成",
+          "对话"
+        ],
+        "meaning": "Turn the notice into a conversation",
+        "note": "Keep the conditions and deadlines intact while replacing formal instructions with natural questions and replies.",
+        "task": "减少术语，保留证据边界，回应质疑",
+        "requires": [
+          181,
+          185,
+          197,
+          198
+        ],
+        "pinyin": "qǐng bǎ tōng zhī gǎi xiě chéng duì huà"
+      },
+      {
+        "number": 200,
+        "title": "P200 · 综合表达与迁移",
+        "zh": "先核实信息再提出建议",
+        "tiles": [
+          "先",
+          "核实",
+          "信息",
+          "再",
+          "提出",
+          "建议"
+        ],
+        "meaning": "Verify the information before proposing a solution",
+        "note": "Read a claim, check the source, explain it to someone else and respond to an objection. Repeat in a new context.",
+        "task": "提交摘要和短文，口头答辩，再用新材料修正结论",
+        "requires": [
+          170,
+          193,
+          195,
+          199
+        ],
+        "pinyin": "xiān hé shí xìn xī zài tí chū jiàn yì"
+      }
+    ]
+  }
+]

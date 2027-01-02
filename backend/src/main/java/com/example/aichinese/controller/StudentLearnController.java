@@ -1,6 +1,7 @@
 package com.example.aichinese.controller;
 
 import java.util.UUID;
+import com.example.aichinese.service.learn.TransferService;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -34,6 +35,19 @@ import lombok.RequiredArgsConstructor;
 public class StudentLearnController {
 
     private final LearnPathService learnPathService;
+    private final TransferService transfer;
+
+    @GetMapping("/coach")
+    public ApiResponse<TransferService.Coach> coach(@AuthenticationPrincipal SecurityUserDetails user,
+            @RequestParam(required = false) Long lessonId) {
+        return ApiResponse.success("Next practice.", transfer.next(user, lessonId));
+    }
+
+    @PostMapping("/coach/{lessonId}")
+    public ApiResponse<TransferService.Result> practice(@AuthenticationPrincipal SecurityUserDetails user,
+            @PathVariable long lessonId, @Valid @RequestBody TransferService.Submission submission) {
+        return ApiResponse.success("Practice checked.", transfer.submit(user, lessonId, submission));
+    }
 
     @GetMapping("/path")
     public ApiResponse<LearnPathResponse> path(@AuthenticationPrincipal SecurityUserDetails currentUser) {

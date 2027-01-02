@@ -213,7 +213,7 @@ export interface LessonResult {
   readonly passed: boolean
   readonly passPercent: number | null
   readonly accuracy: number
-  readonly nextLesson: { readonly title: string; readonly unlockedNow: boolean } | null
+  readonly nextLesson: { readonly id?: number; readonly title: string; readonly unlockedNow: boolean } | null
   readonly dailyReview: LessonReview | null
   readonly xp: XpResult
 }

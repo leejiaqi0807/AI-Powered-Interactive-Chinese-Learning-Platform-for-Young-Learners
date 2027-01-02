@@ -11,6 +11,7 @@
         }}
       </h1>
       <p class="class-focus-sub">{{ submittedLine }}</p>
+      <p v-if="result.bestPercent < 80" class="callout is-info">{{ t('classPlayer.result.passRule') }}</p>
       <NewBadges :badges="result.newBadges" />
     </header>
     <DataNotice :error="actionError" />
@@ -33,6 +34,16 @@
         >
           {{ t('classes.retakeQuiz') }}
         </button>
+        <RouterLink
+          v-if="result.wrongCount && playableLesson"
+          class="btn btn-secondary btn-lg"
+          :to="{
+            name: 'student-practice',
+            params: { type: 'revision' },
+            query: { fromClass: String(playableLesson.classId), fromLesson: String(result.quiz.lessonId) },
+          }"
+          >{{ t('common.openRevision') }}</RouterLink
+        >
       </template>
       <template v-if="resultNote" #default>{{ resultNote }}</template>
       <template #end>

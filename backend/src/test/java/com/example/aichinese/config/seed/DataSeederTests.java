@@ -191,4 +191,25 @@ class DataSeederTests {
                 .hasMessageContaining(expectedMessage);
         verifyNoInteractions(users, auth);
     }
+    @Test
+    @Transactional
+    void upgradePreservesOriginalIdsAndCreatesPlayableLessonsOnlyOnce(
+            @Autowired CoursePackageRepository courses, @Autowired EntityManager entities,
+            @Autowired ObjectMapper mapper, @Autowired LessonEditorService editor) throws IOException {
+        new CourseLibrarySeeder(systemSettingRepository, courses, learningCategoryRepository, entities, mapper).run();
+        var before = entities.createQuery("select u.id from LearnUnit u order by u.position", Long.class).getResultList();
+        var upgrade = new CurriculumUpgrade(entities, systemSettingRepository, learningCategoryRepository, mapper);
+        upgrade.run();
+        entities.clear();
+        upgrade.run();
+        var after = entities.createQuery("select u.id from LearnUnit u order by u.position", Long.class).getResultList();
+        assertThat(after).hasSize(52).containsSubsequence(before);
+        assertThat(courses.findCatalogue(null, Pageable.unpaged()).getContent()).hasSize(34);
+        var lessons = entities.createQuery("select l.id from Lesson l", Long.class).getResultList();
+        assertThat(lessons).hasSize(146).allSatisfy(id -> {
+            var row = editor.editor(id);
+            assertThat(row.checklist().missing()).as(row.title()).isEmpty();
+            assertThat(row.quiz().questions()).hasSize(5);
+        });
+    }
 }

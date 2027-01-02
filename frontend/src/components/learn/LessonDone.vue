@@ -17,6 +17,7 @@
         <dd>{{ result.accuracy }}%</dd>
       </div>
     </dl>
+    <p v-if="corrections" class="learn-done-note">{{ t('bridge.corrected', { count: corrections }) }}</p>
     <p v-if="!result.passed" class="learn-done-note">
       {{ t('learn.checkpointNotPassed', { need: result.passPercent, got: result.accuracy }) }}
     </p>
@@ -48,6 +49,7 @@ import NewBadges from '@/components/learn/NewBadges.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useResource } from '@/composables/useResource'
 import { learnBadgeMessages } from '@/plugins/learnBadgeMessages'
+import { bridgeMessages } from '@/plugins/bridgeMessages'
 import { learnMessages } from '@/plugins/learnMessages'
 import type { LessonResult } from '@/types/learn'
 import { useStepHeading } from '@/utils/focus'
@@ -58,15 +60,16 @@ import { useStepHeading } from '@/utils/focus'
  * unlocked and any new badge. The week is read once the result is on screen, so it never holds the result (or Try
  * again) back; each result shows its own week.
  */
-const props = defineProps<{ result: LessonResult }>()
+const props = defineProps<{ result: LessonResult; corrections?: number }>()
 
-const { t } = useLocalMessages({ learn: learnMessages, badges: learnBadgeMessages })
+const { t } = useLocalMessages({ learn: learnMessages, bridge: bridgeMessages, badges: learnBadgeMessages })
 
 useStepHeading(useTemplateRef('heading'))
 const today = useResource(xpApi.today)
 const week = computed(() => today.data.value?.week ?? [])
 
 const title = computed(() => {
+  if (!props.result.passed) return t('learn.checkpointFailed')
   if (props.result.kind !== 'CHECKPOINT') return t('learn.lessonComplete')
   return props.result.passed ? t('learn.checkpointPassed') : t('learn.checkpointFailed')
 })

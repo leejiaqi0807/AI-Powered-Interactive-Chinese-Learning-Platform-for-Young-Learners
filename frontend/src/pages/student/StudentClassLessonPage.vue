@@ -26,6 +26,11 @@
         </template>
       </ClassPageHeader>
 
+      <TransferCoach
+        v-if="lessonId && lesson.status === 'COMPLETED' && !lesson.archived"
+        :lesson-id="lessonId"
+        :class-id="classId"
+      />
       <div class="student-lesson-layout">
         <section class="panel student-lesson-content" aria-labelledby="lesson-content-title">
           <h2 id="lesson-content-title" class="card-title">{{ t('studentClasses.lesson.content') }}</h2>
@@ -36,7 +41,14 @@
 
           <div v-if="lesson.video" class="student-lesson-block">
             <h3 class="page-eyebrow">{{ t('studentClasses.lesson.video') }}</h3>
+            <SceneStudy
+              v-if="lesson.video.externalUrl && /^\/assets\/ms[0-9]{3}\.mp4$/.test(lesson.video.externalUrl)"
+              :key="lesson.video.id"
+              :url="lesson.video.externalUrl"
+              @watched="markWatched"
+            />
             <LessonVideo
+              v-else
               :key="`${lesson.video.id}:${lesson.video.streamPath ?? lesson.video.externalUrl}`"
               :video="lesson.video"
               @watched="markWatched"
@@ -97,7 +109,9 @@
           <section class="panel student-lesson-quiz" aria-labelledby="lesson-quiz-title">
             <div class="row-list-copy">
               <h2 id="lesson-quiz-title" class="card-title">{{ t('classes.lessonQuiz') }}</h2>
-              <p v-if="quiz" class="card-subtitle">{{ t('common.questionCount', quiz.questionCount) }}</p>
+              <p v-if="quiz" class="card-subtitle">
+                {{ t('common.questionCount', quiz.questionCount) }} · {{ t('studentClasses.lesson.passRule') }}
+              </p>
             </div>
             <p v-if="!quiz" class="type-caption">{{ t('studentClasses.lesson.noQuiz') }}</p>
             <template v-else>
@@ -185,6 +199,8 @@
 </template>
 
 <script setup lang="ts">
+import SceneStudy from '@/components/classes/SceneStudy.vue'
+import TransferCoach from '@/components/learn/TransferCoach.vue'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 
@@ -294,7 +310,7 @@ const nextAction = computed(() => {
     }
   }
   const currentQuiz = quiz.value
-  if (currentQuiz && (currentQuiz.inProgress || !currentQuiz.attemptCount)) {
+  if (currentQuiz && (currentQuiz.inProgress || (currentQuiz.bestPercent ?? 0) < 80)) {
     return {
       to: quizRoute(currentQuiz.id),
       label: t(

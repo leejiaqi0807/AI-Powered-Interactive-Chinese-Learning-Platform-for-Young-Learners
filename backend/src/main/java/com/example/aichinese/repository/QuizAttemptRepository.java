@@ -38,13 +38,15 @@ public interface QuizAttemptRepository extends JpaRepository<QuizAttempt, Long> 
     Set<Long> findSubmittedQuizIds(@Param("quizIds") Collection<Long> quizIds);
 
     /** A completed quiz can also have an open retake. Both checks use the student, quiz, submitted index. */
-    record QuizState(Long lessonId, Long quizId, boolean submitted, boolean open) {
+    record QuizState(Long lessonId, Long quizId, boolean submitted, boolean open, boolean passed) {
     }
 
     @Query("""
             select q.lesson.id, q.id,
                    exists (select 1 from QuizAttempt a where a.student.id = :studentId and a.quiz = q and a.submitted = true),
-                   exists (select 1 from QuizAttempt a where a.student.id = :studentId and a.quiz = q and a.submitted = false)
+                   exists (select 1 from QuizAttempt a where a.student.id = :studentId and a.quiz = q and a.submitted = false),
+                   exists (select 1 from QuizAttempt a where a.student.id = :studentId and a.quiz = q and a.submitted = true
+                           and a.maxScore > 0 and a.score * 100.0 >= a.maxScore * 80.0)
             from Quiz q
             where q.lesson.id in :lessonIds and q.contentStatus = PUBLISHED
             """)

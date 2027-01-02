@@ -54,6 +54,7 @@ export const studentClassesMessages = {
       },
     },
     lesson: {
+      passRule: 'Score at least 80% to complete this quiz. Your highest score counts.',
       stateLine: '{status} · {done} of 1 step | {status} · {done} of {total} steps',
       archivedLine: '{status} · archived class',
       loading: 'Getting the lesson ready.',
@@ -163,6 +164,7 @@ export const studentClassesMessages = {
       },
     },
     lesson: {
+      passRule: 'Capai sekurang-kurangnya 80% untuk lulus. Markah tertinggi dikira.',
       stateLine: '{status} · {done} daripada {total} langkah',
       archivedLine: '{status} · kelas diarkibkan',
       loading: 'Menyediakan pelajaran.',
@@ -272,6 +274,7 @@ export const studentClassesMessages = {
       },
     },
     lesson: {
+      passRule: '测验达到 80% 才算通过，按最高分计算。',
       stateLine: '{status} · {done}/{total} 步',
       archivedLine: '{status} · 已归档的课堂',
       loading: '正在准备课时。',

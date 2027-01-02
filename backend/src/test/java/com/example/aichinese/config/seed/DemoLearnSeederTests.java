@@ -122,16 +122,16 @@ class DemoLearnSeederTests {
     }
 
     @Test
-    void amiraHasASpreadOfSkillsWithSentencesLowest() {
+    void amiraHasASpreadOfSkillsWithListeningLowest() {
         SkillProgressResponse skills = skillProgressService.skills(
                 TestPrincipals.signedIn(refreshTokenService, userRepository, DemoPersonas.STUDENT));
         assertThat(skills.skills()).extracting(SkillProgressResponse.SkillRow::skill).containsExactly(
                 SkillProgressResponse.Skill.VOCABULARY, SkillProgressResponse.Skill.LISTENING,
                 SkillProgressResponse.Skill.CHARACTERS, SkillProgressResponse.Skill.SENTENCES);
-        // The share of each skill's published lessons and sets that she has done; for sentences 4 of 31.
-        assertThat(skills.skills()).extracting(SkillProgressResponse.SkillRow::percent).containsExactly(44, 18, 44, 13);
-        assertThat(skills.skills()).extracting(SkillProgressResponse.SkillRow::weeklyChange).containsExactly(31, 9, 33, 10);
-        assertThat(skills.weakest()).isEqualTo(SkillProgressResponse.Skill.SENTENCES);
+        // The share of each skill's published lessons and sets that she has done, including mixed lessons.
+        assertThat(skills.skills()).extracting(SkillProgressResponse.SkillRow::percent).containsExactly(15, 4, 13, 11);
+        assertThat(skills.skills()).extracting(SkillProgressResponse.SkillRow::weeklyChange).containsExactly(11, 2, 9, 8);
+        assertThat(skills.weakest()).isEqualTo(SkillProgressResponse.Skill.LISTENING);
     }
 
     @Test

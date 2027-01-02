@@ -46,7 +46,7 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useMandarinReadAloud } from '@/composables/useMandarinSpeech'
 import { learnSharedMessages } from '@/plugins/learnSharedMessages'
-import { supportsSpeechSynthesis } from '@/utils/speech'
+import { supportsSpeechSynthesis, hasExample } from '@/utils/speech'
 
 /**
  * Listen for a Chinese word or sentence; hidden where the browser cannot speak. `prompt` is the 56 speaker beside a
@@ -74,8 +74,9 @@ const retryButton = ref<HTMLButtonElement | null>(null)
 let heard = false
 
 const { t } = useLocalMessages({ learn: learnSharedMessages })
-const { canSpeak: speechAvailable, hasInstalledVoice, speak, stopSpeaking } = useMandarinReadAloud()
-const supportsRetry = supportsSpeechSynthesis()
+const { canSpeak: systemVoice, hasInstalledVoice, speak, stopSpeaking } = useMandarinReadAloud()
+const supportsRetry = computed(() => supportsSpeechSynthesis() || hasExample(props.text))
+const speechAvailable = computed(() => systemVoice.value || hasExample(props.text))
 const hasText = computed(() => Boolean(props.text.trim()))
 /** What the accessible name says is played. The audio of a listening question is its answer, so it is not spelt out. */
 const name = computed(() => (props.large ? t('learn.theAudio') : props.text))
@@ -106,7 +107,7 @@ function play(slow = false): void {
     if (speaking) {
       started = true
       // Until the browser has listed its voices it reads with its own choice, which can turn out to be a silent one.
-      heard ||= hasInstalledVoice.value
+      heard ||= hasInstalledVoice.value || hasExample(props.text)
       clearPlaybackFailure()
     } else if (!started && reason !== 'cancelled') {
       // It ended without ever starting: the browser's speech failed.

@@ -30,6 +30,12 @@ public final class RewardRules {
     public static final int QUIZ_STAR_PERCENT = 80;
     /** A level checkpoint is passed at 70% or more. */
     public static final int CHECKPOINT_PASS_PERCENT = 70;
+    public static final int LESSON_PASS_PERCENT = 70;
+    public static final int CLASS_PASS_PERCENT = 80;
+
+    public static boolean passes(long correct, long attempted, int minimum) {
+        return attempted > 0 && correct * 100L >= (long) minimum * attempted;
+    }
 
     private RewardRules() {
     }

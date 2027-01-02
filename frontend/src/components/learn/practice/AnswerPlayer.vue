@@ -6,6 +6,21 @@
       <IconGlyph name="retry" :size="12" />{{ t('answer.onceMore') }}
     </span>
 
+    <details
+      v-if="set.type === 'LISTENING' && !check && item.options.some((option) => hasHan(option.text))"
+      :key="item.key"
+      class="sound-preview"
+      @toggle="showExamples = ($event.currentTarget as HTMLDetailsElement).open"
+    >
+      <summary>{{ t('bridge.listenWords') }}</summary>
+      <p class="type-caption">{{ t('bridge.listenHelp') }}</p>
+      <div v-if="showExamples" class="practice-examples">
+        <div v-for="choice in item.options.filter((o) => hasHan(o.text))" :key="choice.text">
+          <strong lang="zh-CN">{{ choice.text }}</strong> {{ choice.pinyin }}
+          <ListenButtons :text="choice.text" />
+        </div>
+      </div>
+    </details>
     <TypingStage
       v-if="isTyping"
       ref="typingStage"
@@ -122,12 +137,15 @@ import { computed, nextTick, ref, shallowReactive, shallowRef, useId, useTemplat
 
 import { practiceApi } from '@/api/learn'
 import IconGlyph from '@/components/common/IconGlyph.vue'
+import ListenButtons from '@/components/learn/ListenButtons.vue'
+import { bridgeMessages } from '@/plugins/bridgeMessages'
 import QuestionStage from '@/components/learn/QuestionStage.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { practiceAnswerMessages } from '@/plugins/practiceAnswerMessages'
 import { practiceMessages } from '@/plugins/practiceMessages'
 import type { AnswerCheck, AnswerConfidence, PracticeItemAnswer, PracticeSet, QuestionView } from '@/types/learn'
 import { focusStayedOrDropped } from '@/utils/focus'
+import { hasHan } from '@/utils/cjkText'
 import { useAnswerKeys } from '@/utils/questionShortcut'
 
 import PracticeHint from './PracticeHint.vue'
@@ -145,9 +163,10 @@ import { hintReportContext, useStuckHint } from './useStuckHint'
 const props = defineProps<{ set: PracticeSet }>()
 const emit = defineEmits<{ finished: [completion: PracticeCompletion] }>()
 
-const { t } = useLocalMessages({ practice: practiceMessages, answer: practiceAnswerMessages })
+const { t } = useLocalMessages({ practice: practiceMessages, answer: practiceAnswerMessages, bridge: bridgeMessages })
 const baseId = useId()
 // Each signed run mounts a fresh player.
+const showExamples = ref(false)
 const isSentence = props.set.type === 'DRAG_DROP'
 const isTyping = props.set.type === 'TYPING'
 const run = usePracticeRun(props.set, t)
@@ -253,3 +272,26 @@ async function next(): Promise<void> {
   if (result) emit('finished', { result, tally })
 }
 </script>
+
+<style scoped>
+.sound-preview {
+  margin: 10px 0;
+}
+.sound-preview summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.practice-examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.practice-examples > div {
+  display: grid;
+  gap: 6px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #f4f4ff;
+  justify-items: start;
+}
+</style>

@@ -37,10 +37,40 @@
           <RouterLink class="btn btn-primary" :to="{ name: 'student-learn' }">{{ t('learn.backToPath') }}</RouterLink>
         </template>
       </StatePanel>
-      <LessonDone v-else-if="result" :result="result" />
+      <section v-else-if="study" class="panel study-first" aria-labelledby="study-title">
+        <span class="page-eyebrow">{{ t('bridge.teach') }}</span>
+        <h2 id="study-title" class="card-title">{{ study.title }}</h2>
+        <div class="study-example">
+          <span class="type-caption">{{ t('bridge.cards') }}</span>
+          <div class="study-sounds">
+            <strong lang="zh-CN">{{ study.zh }}</strong>
+            <ListenButtons :text="study.zh" prompt />
+          </div>
+          <p lang="zh-Latn">{{ study.pinyin }}</p>
+          <p>{{ study.meaning }}</p>
+        </div>
+        <p class="study-explain">{{ study.note }}</p>
+        <div v-if="study.number === 1" class="starter-syllables">
+          <b>{{ t('bridge.first') }}</b>
+          <div
+            v-for="piece in [
+              ['你', 'nǐ', 'you'],
+              ['好', 'hǎo', 'good'],
+            ]"
+            :key="piece[0]"
+          >
+            <strong lang="zh-CN">{{ piece[0] }}</strong> · {{ piece[1] }} · {{ piece[2] }}
+            <ListenButtons :text="piece[0]!" />
+          </div>
+          <span>{{ t('bridge.firstHint') }}</span>
+        </div>
+        <p v-if="study.number > 100" class="type-caption">{{ t('bridge.focus') }} · {{ study.task }}</p>
+      </section>
+      <LessonDone v-else-if="result" :result="result" :corrections="corrections" />
       <SayStep v-else-if="saying && sayPhrase" v-bind="sayPhrase" :paused="savingResult || leaving || runBlocked" />
       <QuestionStage
         v-else-if="question"
+        :key="question.id + '-' + correcting"
         v-model="answer"
         v-model:audio-failed="audioFailed"
         :question="question"
@@ -76,10 +106,18 @@
       </p>
     </div>
 
-    <FocusFooter v-if="result">
+    <FocusFooter v-if="study">
+      <template #start
+        ><p class="type-caption">{{ t('bridge.pass') }} {{ guidedLesson ? t('bridge.guided') : '' }}</p></template
+      >
+      <template #end>
+        <button type="button" class="btn btn-primary btn-lg" @click="previewed = true">{{ t('bridge.tryIt') }}</button>
+      </template>
+    </FocusFooter>
+    <FocusFooter v-else-if="result">
       <template #start>
         <RouterLink
-          v-if="result.accuracy < 100"
+          v-if="result.accuracy < 100 || corrections"
           class="btn btn-secondary btn-lg"
           :to="REVISION"
           data-testid="lesson-revision"
@@ -101,12 +139,20 @@
         </button>
         <button
           class="btn btn-lg"
-          :class="result.passed ? 'btn-primary' : 'btn-secondary'"
+          :class="result.passed && !result.nextLesson?.id ? 'btn-primary' : 'btn-secondary'"
           type="button"
           data-testid="lesson-continue"
-          @click="finish"
+          @click="finish()"
         >
-          {{ t('learn.continue') }}
+          {{ result.nextLesson?.id ? t('bridge.backPath') : t('learn.continue') }}
+        </button>
+        <button
+          v-if="result.passed && result.nextLesson?.id"
+          type="button"
+          class="btn btn-primary btn-lg"
+          @click="finish(true)"
+        >
+          {{ t('bridge.nextLesson') }}
         </button>
         <button v-if="!result.passed" class="btn btn-primary btn-lg" type="button" @click="tryAgain">
           {{ t('learn.tryAgain') }}
@@ -138,7 +184,9 @@
       :answer-line="question.answerKind === 'BUILD'"
       :note="uncounted ? t('learn.audioNotCounted') : ''"
       :hint="isCheckpoint ? t('learn.checkpointHint', { percent: lesson.data.value?.passPercent }) : ''"
-      :continue-label="isLast && check && !sayPhrase ? t('common.seeResult') : ''"
+      :continue-label="
+        canCorrect ? t('bridge.correctOnce') : isLast && check && !sayPhrase ? t('common.seeResult') : ''
+      "
       @check="submit(answer)"
       @skip="submit(null)"
       @continue="next"
@@ -175,6 +223,9 @@
 </template>
 
 <script setup lang="ts">
+import { modelByTitle } from '@/config/curriculum'
+import { bridgeMessages } from '@/plugins/bridgeMessages'
+import ListenButtons from '@/components/learn/ListenButtons.vue'
 import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 
@@ -219,7 +270,7 @@ import { finishedLessonState } from './finishedLesson'
  * rank-up dialog when the lesson passed a rank. Try again starts the lesson anew while its daily review can be earned.
  */
 const route = useRoute()
-const { t } = useLocalMessages({ learn: learnBundle })
+const { t } = useLocalMessages({ learn: learnBundle, bridge: bridgeMessages })
 const { toast, showToast, openPage } = usePageNavigation()
 
 const lessonId = computed(() => parseRecordId(route.params.lessonId))
@@ -227,6 +278,14 @@ const lesson = useRecordById(lessonId, learnApi.lesson)
 
 const sayDoneButton = ref<HTMLButtonElement | null>(null)
 
+const previewed = ref(false)
+const guidedLesson = computed(() => {
+  const item = lesson.data.value
+  return item?.kind === 'LESSON' && (modelByTitle.get(item.title)?.number ?? 1000) <= 5
+})
+const study = computed(() =>
+  !previewed.value && lesson.data.value?.kind === 'LESSON' ? modelByTitle.get(lesson.data.value.title) : null,
+)
 const questions = computed(() => lesson.data.value?.questions ?? [])
 const isCheckpoint = computed(() => lesson.data.value?.kind === 'CHECKPOINT')
 const isLocked = computed(() => hasServerMessage(lesson.errorReason.value, SERVER_MESSAGE.LESSON_LOCKED))
@@ -253,9 +312,12 @@ function phraseOf(asked: QuestionView, verdict: AnswerCheck): SayPhrase | null {
   return { hanzi, pinyin: asked.pinyin ?? verdict.pinyin, meaning: asked.meaning ?? verdict.meaning }
 }
 
+const corrections = ref(0)
 const grading = retryableSubmission()
 const {
   index,
+  canCorrect,
+  correcting,
   answer,
   audioFailed,
   uncounted,
@@ -278,18 +340,20 @@ const {
 } = useQuestionRun({
   questions,
   recordsMistakesOnCheck: true,
+  allowCorrection: () => guidedLesson.value,
   // Only a lesson that was read has questions, so its id is known in all of these requests.
   grade: (sent) => grading.send([lessonId.value, sent], (key) => learnApi.checkLesson(lessonId.value!, sent, key)),
   saveResult: (sent, key) => learnApi.completeLesson(lessonId.value!, sent, key),
   t,
   onChecked: (current, verdict) => {
+    if (correcting.value && verdict.correct) corrections.value++
     if (!isCheckpoint.value) sayPhrase.value = phraseOf(current, verdict) ?? sayPhrase.value
   },
   onLastQuestion: async () => {
     if (sayPhrase.value) saying.value = true
     else await complete()
   },
-  keysBlocked: (): boolean => leaving.value || saying.value || runBlocked.value,
+  keysBlocked: (): boolean => !!study.value || leaving.value || saying.value || runBlocked.value,
   hintsAllowed: () => !isCheckpoint.value,
   loadHint: (id) => learnApi.hint(lessonId.value!, id, lesson.data.value),
 })
@@ -348,6 +412,8 @@ async function finishSayStep(): Promise<void> {
 const rankingUp = ref(false)
 
 function resetRun(): void {
+  corrections.value = 0
+  previewed.value = false
   grading.reset()
   reset()
   saying.value = false
@@ -357,11 +423,17 @@ function resetRun(): void {
 
 watch(lessonId, resetRun)
 
-const REVISION = { name: 'student-practice', params: { type: 'revision' } }
+const REVISION = computed(() => ({
+  name: 'student-practice',
+  params: { type: 'revision' },
+  query: { fromStudy: String(lessonId.value) },
+}))
+const advance = ref(false)
 const toRevision = ref(false)
 
 /** Continue: back to the map, which says what the lesson earned and unlocked; first the rank-up when there is one. */
-function finish(): void {
+function finish(nextLesson = false): void {
+  advance.value = nextLesson
   toRevision.value = false
   if (result.value?.xp.rankUp) rankingUp.value = true
   else leaveResult()
@@ -371,6 +443,7 @@ function finish(): void {
 function openRevision(event: MouseEvent): void {
   if (!result.value?.xp.rankUp || !isPlainClick(event)) return
   event.preventDefault()
+  advance.value = false
   toRevision.value = true
   rankingUp.value = true
 }
@@ -378,7 +451,11 @@ function openRevision(event: MouseEvent): void {
 function leaveResult(): void {
   if (isStale()) return
   rankingUp.value = false
-  openPage(toRevision.value ? REVISION : { name: 'student-learn', state: finishedLessonState(result.value) })
+  if (advance.value && result.value?.passed && result.value.nextLesson?.id) {
+    openPage({ name: 'student-learn-lesson', params: { lessonId: result.value.nextLesson.id } })
+    return
+  }
+  openPage(toRevision.value ? REVISION.value : { name: 'student-learn', state: finishedLessonState(result.value) })
 }
 
 /** The stop as it is now: a checkpoint's questions follow the units on the path. */
@@ -396,3 +473,63 @@ function requestLeave(): void {
   else openPage({ name: 'student-learn' })
 }
 </script>
+
+<style scoped>
+.starter-syllables {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  font-size: 15px;
+}
+.starter-syllables > b,
+.starter-syllables > span {
+  grid-column: 1/-1;
+}
+.starter-syllables > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.starter-syllables strong {
+  font-size: 24px;
+}
+.study-first {
+  width: min(100%, 42rem);
+  margin: auto;
+  display: grid;
+  gap: 14px;
+  padding: 26px 32px;
+}
+.study-first p,
+.study-first h2 {
+  margin: 0;
+}
+.study-example {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 22px;
+  border-radius: 14px;
+  background: var(--color-primary-50);
+  color: var(--color-primary-900);
+  text-align: center;
+}
+.study-sounds {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+.study-sounds strong {
+  font-size: clamp(1.75rem, 3vw, 2.8rem);
+  font-weight: 600;
+  line-height: 1.4;
+}
+.study-example p[lang] {
+  font-size: 1.25rem;
+  color: var(--color-primary-700);
+}
+.study-explain {
+  line-height: 1.7;
+  font-size: 1.05rem;
+}
+</style>

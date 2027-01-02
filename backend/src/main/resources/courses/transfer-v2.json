@@ -1,0 +1,710 @@
+{
+  "Meeting a classmate · 校园初遇": {
+    "model": "你好！",
+    "prompt": "Greet your teacher with “hello”. 老师，____！",
+    "answer": "你好",
+    "pinyin": "nǐ hǎo"
+  },
+  "Passing a pen · 同桌递文具": {
+    "model": "谢谢！",
+    "prompt": "Thank your teacher. ____，老师！",
+    "answer": "谢谢",
+    "pinyin": "xiè xie"
+  },
+  "Asking a teacher to repeat · 听不清老师的话": {
+    "model": "请慢一点。",
+    "prompt": "Ask someone to speak a little slower. 请说____。",
+    "answer": "慢一点",
+    "pinyin": "màn yì diǎn"
+  },
+  "Meeting a roommate · 宿舍新室友": {
+    "model": "你叫什么名字？",
+    "prompt": "Ask for his name. 他叫____名字？",
+    "answer": "什么",
+    "pinyin": "shén me"
+  },
+  "A lost eraser · 课堂找失主": {
+    "model": "这是谁的橡皮？",
+    "prompt": "Ask whose book this is. 这是谁的____？",
+    "answer": "书",
+    "pinyin": "shū"
+  },
+  "University registration · 迎新报到认姓名": {
+    "model": "你叫小林？",
+    "prompt": "Check if your classmate is called Xiao Wang. 你叫____？",
+    "answer": "小王",
+    "pinyin": "xiǎo wáng"
+  },
+  "Getting a student card · 学生证办理": {
+    "model": "办学生证要带什么？",
+    "prompt": "Ask what to bring for a student ID. 办____要带什么？",
+    "answer": "学生证",
+    "pinyin": "xué shēng zhèng"
+  },
+  "Resolving a timetable clash · 选课冲突": {
+    "model": "两门课的时间重复了。",
+    "prompt": "Explain that the two classes meet at the same time. 这两门课的____重复了。",
+    "answer": "时间",
+    "pinyin": "shí jiān"
+  },
+  "Moving into a dorm · 宿舍入住": {
+    "model": "我来领宿舍钥匙。",
+    "prompt": "Collect the classroom key. 我来领教室____。",
+    "answer": "钥匙",
+    "pinyin": "yào shi"
+  },
+  "At a canteen counter · 食堂排队认窗口": {
+    "model": "四号窗口在哪儿？",
+    "prompt": "Find counter number three. ____号窗口在哪儿？",
+    "answer": "三",
+    "pinyin": "sān"
+  },
+  "Finding a classroom · 新生问教室": {
+    "model": "请问，教室在哪儿？",
+    "prompt": "Find the library. 请问，____在哪儿？",
+    "answer": "图书馆",
+    "pinyin": "tú shū guǎn"
+  },
+  "Joining a student society · 校园社团招新": {
+    "model": "你会唱歌吗？",
+    "prompt": "Find out whether someone can dance. 你会____吗？",
+    "answer": "跳舞",
+    "pinyin": "tiào wǔ"
+  },
+  "Rescheduling a discussion · 小组讨论改时间": {
+    "model": "三点恐怕不方便，能改到四点吗？",
+    "prompt": "Move the meeting to five. 四点不方便，能改到____吗？",
+    "answer": "五点",
+    "pinyin": "wǔ diǎn"
+  },
+  "Library sections · 图书馆认区域": {
+    "model": "阅览区在哪儿？",
+    "prompt": "Look for the study room. ____在哪儿？",
+    "answer": "自习室",
+    "pinyin": "zì xí shì"
+  },
+  "Finding a book by title · 按书名找书": {
+    "model": "请问，这本书在哪儿？",
+    "prompt": "Ask where a magazine is. 请问，这本____在哪儿？",
+    "answer": "杂志",
+    "pinyin": "zá zhì"
+  },
+  "At the lending desk · 借书柜台": {
+    "model": "请问，我可以借这两本书吗？",
+    "prompt": "Ask for three books. 我可以借这____本书吗？",
+    "answer": "三",
+    "pinyin": "sān"
+  },
+  "Checking a due date · 问还书日期": {
+    "model": "请问，什么时候还书？",
+    "prompt": "Ask when to return the books. 请问，什么时候____？",
+    "answer": "还书",
+    "pinyin": "huán shū"
+  },
+  "Using a return box · 归还错放的书": {
+    "model": "请把书放进还书箱。",
+    "prompt": "Direct a classmate to the book return box. 请把书放进____。",
+    "answer": "还书箱",
+    "pinyin": "huán shū xiāng"
+  },
+  "Booking a study room · 预约自习室": {
+    "model": "可以预约两点的自习室吗？",
+    "prompt": "Book a study room for three. 可以预约____的自习室吗？",
+    "answer": "三点",
+    "pinyin": "sān diǎn"
+  },
+  "Joining a waiting list · 借不到书时排队": {
+    "model": "这本书已经借出了。",
+    "prompt": "Say the magazine is out on loan. 这本杂志已经____了。",
+    "answer": "借出",
+    "pinyin": "jiè chū"
+  },
+  "Renewing a book · 图书馆续借": {
+    "model": "可以续借吗？",
+    "prompt": "Ask for a renewal. 这本书可以____吗？",
+    "answer": "续借",
+    "pinyin": "xù jiè"
+  },
+  "The quiet zone · 安静区提醒": {
+    "model": "不好意思，能不能小声一点？",
+    "prompt": "Ask others to speak a little more quietly. 在图书馆请____。",
+    "answer": "小声一点",
+    "pinyin": "xiǎo shēng yì diǎn"
+  },
+  "A double booking · 自习室预约冲突": {
+    "model": "你的意思是两组都订了三点？",
+    "prompt": "Check if both groups booked two. 你的意思是两组都订了____？",
+    "answer": "两点",
+    "pinyin": "liǎng diǎn"
+  },
+  "Choosing a drink · 茶摊选饮料": {
+    "model": "你喝茶还是喝水？",
+    "prompt": "Offer coffee as the second choice. 你喝茶还是喝____？",
+    "answer": "咖啡",
+    "pinyin": "kā fēi"
+  },
+  "Ordering noodles · 校园食堂点餐": {
+    "model": "请给我一碗面。",
+    "prompt": "Order two bowls of noodles. 请给我____面。",
+    "answer": "两碗",
+    "pinyin": "liǎng wǎn"
+  },
+  "Sugar and ice · 饮料店调整甜度": {
+    "model": "加冰吗？",
+    "prompt": "Ask about adding ice to lemon tea. 柠檬茶要加____吗？",
+    "answer": "冰",
+    "pinyin": "bīng"
+  },
+  "Paying at a stall · 小吃摊买单": {
+    "model": "请问，一共多少钱？",
+    "prompt": "Ask for the total for two teas. 这两杯茶____多少钱？",
+    "answer": "一共",
+    "pinyin": "yí gòng"
+  },
+  "Reserving a table · 餐馆订座": {
+    "model": "请问，晚上七点有位吗？",
+    "prompt": "Check for a table at eight. 请问，晚上____有位吗？",
+    "answer": "八点",
+    "pinyin": "bā diǎn"
+  },
+  "Eat here or take away · 外带和堂食": {
+    "model": "在这里吃还是带走？",
+    "prompt": "Offer takeaway as an alternative. 在这里吃还是____？",
+    "answer": "带走",
+    "pinyin": "dài zǒu"
+  },
+  "When rice sells out · 点餐遇到售罄": {
+    "model": "米饭已经卖完了。",
+    "prompt": "Tell a customer the noodles are sold out. 面已经____了。",
+    "answer": "卖完",
+    "pinyin": "mài wán"
+  },
+  "Checking an order number · 取餐核对号码": {
+    "model": "我没听清，是十二号吗？",
+    "prompt": "Confirm order number twenty. 我没听清，是____号吗？",
+    "answer": "二十",
+    "pinyin": "èr shí"
+  },
+  "A missing dish · 餐馆漏上一道菜": {
+    "model": "汤还没上，能帮我查一下吗？",
+    "prompt": "Check on the missing rice. ____还没上，能帮我查一下吗？",
+    "answer": "米饭",
+    "pinyin": "mǐ fàn"
+  },
+  "Sharing a menu · 为同伴协调菜单": {
+    "model": "除了这道菜，其他都行。",
+    "prompt": "Say everything is fine except soup. 除了____，其他都行。",
+    "answer": "汤",
+    "pinyin": "tāng"
+  },
+  "Finding the train entrance · 轻轨站问方向": {
+    "model": "请问，入口在哪儿？",
+    "prompt": "Ask for the exit. 请问，____在哪儿？",
+    "answer": "出口",
+    "pinyin": "chū kǒu"
+  },
+  "Buying a one-way ticket · 车站买单程票": {
+    "model": "我要两张到中央车站的票。",
+    "prompt": "Buy three tickets. 我要____到中央车站的票。",
+    "answer": "三张",
+    "pinyin": "sān zhāng"
+  },
+  "Changing buses · 公交换乘": {
+    "model": "先坐三路，再换五路。",
+    "prompt": "Transfer to bus number three. 先坐五路，再换____路。",
+    "answer": "三",
+    "pinyin": "sān"
+  },
+  "Confirming a pickup · 确认网约车": {
+    "model": "请问，您在哪儿？",
+    "prompt": "Politely ask a driver where they are. 请问，____在哪儿？",
+    "answer": "您",
+    "pinyin": "nín"
+  },
+  "A gate change · 机场找登机口": {
+    "model": "还是六号登机口吗？",
+    "prompt": "Confirm gate nine. 还是____号登机口吗？",
+    "answer": "九",
+    "pinyin": "jiǔ"
+  },
+  "Checking into a hotel · 酒店前台入住": {
+    "model": "您预订过房间吗？",
+    "prompt": "Check a guest’s room reservation. 您预订过____吗？",
+    "answer": "房间",
+    "pinyin": "fáng jiān"
+  },
+  "Storing luggage · 寄存行李": {
+    "model": "我可以寄存行李吗？",
+    "prompt": "Ask to leave two suitcases. 我可以寄存两个____吗？",
+    "answer": "箱子",
+    "pinyin": "xiāng zi"
+  },
+  "Comparing ticket prices · 景点买票": {
+    "model": "学生票比全票便宜多少？",
+    "prompt": "Compare the discount for students. 学生票比全票____多少？",
+    "answer": "便宜",
+    "pinyin": "pián yi"
+  },
+  "Rebooking a delayed train · 火车晚点改签": {
+    "model": "如果七点才到，能改签吗？",
+    "prompt": "Ask to rebook after a delay. 如果八点才到，能____吗？",
+    "answer": "改签",
+    "pinyin": "gǎi qiān"
+  },
+  "Lost luggage · 旅行中找回行李": {
+    "model": "你找哪一个？",
+    "prompt": "Ask which suitcase someone is looking for. 你找____箱子？",
+    "answer": "哪一个",
+    "pinyin": "nǎ yí ge"
+  },
+  "Buying stationery · 文具店买用品": {
+    "model": "我要两支笔，一个本子。",
+    "prompt": "Buy one pen, along with two notebooks. 我要____笔，两个本子。",
+    "answer": "一支",
+    "pinyin": "yì zhī"
+  },
+  "Choosing fruit · 夜市挑水果": {
+    "model": "哪种更甜？",
+    "prompt": "Compare apples for sweetness. 哪种苹果更____？",
+    "answer": "甜",
+    "pinyin": "tián"
+  },
+  "Trying a larger size · 试衣间换尺码": {
+    "model": "这件有点儿小，能换大一点的吗？",
+    "prompt": "Ask for a slightly smaller size. 这件太大了，能换____的吗？",
+    "answer": "小一点",
+    "pinyin": "xiǎo yì diǎn"
+  },
+  "Reading a discount sign · 超市读促销牌": {
+    "model": "买一件也打折吗？",
+    "prompt": "Check for a discount on two items. 买两件也____吗？",
+    "answer": "打折",
+    "pinyin": "dǎ zhé"
+  },
+  "Delivery or pickup · 网上下单选配送": {
+    "model": "自取还是配送？",
+    "prompt": "Offer self-pickup first. ____还是配送？",
+    "answer": "自取",
+    "pinyin": "zì qǔ"
+  },
+  "Using a parcel locker · 快递柜取件": {
+    "model": "先输入号码，再按确认。",
+    "prompt": "Explain that the number comes first. 先输入____，再按确认。",
+    "answer": "号码",
+    "pinyin": "hào mǎ"
+  },
+  "Exchanging a damaged cup · 退换破损商品": {
+    "model": "杯子被压坏了，可以换一个吗？",
+    "prompt": "Ask for a replacement bowl. 碗被压坏了，可以____吗？",
+    "answer": "换一个",
+    "pinyin": "huàn yí ge"
+  },
+  "Getting a haircut · 理发店说明长度": {
+    "model": "请把两边剪短一点。",
+    "prompt": "Ask for a slightly shorter cut at the back. 请把后面剪____。",
+    "answer": "短一点",
+    "pinyin": "duǎn yì diǎn"
+  },
+  "Collecting dry cleaning · 洗衣店取衣": {
+    "model": "我的外套洗好了吗？",
+    "prompt": "Check whether your coat is ready. 我的____洗好了吗？",
+    "answer": "外套",
+    "pinyin": "wài tào"
+  },
+  "A repair quote · 维修店核对报价": {
+    "model": "换件快但贵，不如先修。",
+    "prompt": "Suggest repairing it first using bùrú. 换件贵，____先修。",
+    "answer": "不如",
+    "pinyin": "bù rú"
+  },
+  "Meeting a family · 认识朋友的家人": {
+    "model": "这是你姐姐吗？",
+    "prompt": "Ask if this is a younger brother. 这是你____吗？",
+    "answer": "弟弟",
+    "pinyin": "dì di"
+  },
+  "Visiting a friend · 朋友家做客": {
+    "model": "喝茶还是喝水？",
+    "prompt": "Offer tea first. 喝____还是喝水？",
+    "answer": "茶",
+    "pinyin": "chá"
+  },
+  "A film invitation · 约朋友看电影": {
+    "model": "周六一起看电影怎么样？",
+    "prompt": "Suggest a movie on Sunday. ____一起看电影怎么样？",
+    "answer": "周日",
+    "pinyin": "zhōu rì"
+  },
+  "Planning a birthday · 生日聚会分工": {
+    "model": "我请小文买蛋糕，你帮我布置好吗？",
+    "prompt": "Ask a friend to buy cake. 我买饮料，你买____好吗？",
+    "answer": "蛋糕",
+    "pinyin": "dàn gāo"
+  },
+  "A shared kitchen · 共用厨房收拾物品": {
+    "model": "请把碗放进柜子，别把门开着。",
+    "prompt": "Put the cup away. 请把____放进柜子。",
+    "answer": "杯子",
+    "pinyin": "bēi zi"
+  },
+  "Sharing the chores · 合租安排打扫": {
+    "model": "我周一扫地，你周二拖地。",
+    "prompt": "Assign mopping for Wednesday. 我周一扫地，你周三____。",
+    "answer": "拖地",
+    "pinyin": "tuō dì"
+  },
+  "A noisy neighbour · 邻居沟通噪声": {
+    "model": "已经十一点了。",
+    "prompt": "Remind a neighbour it is twelve. 已经____了，请小声一点。",
+    "answer": "十二点",
+    "pinyin": "shí èr diǎn"
+  },
+  "Apologising for being late · 迟到后道歉": {
+    "model": "对不起，路上堵车，我现在才到。",
+    "prompt": "Explain that traffic was backed up. 对不起，路上____，我迟到了。",
+    "answer": "堵车",
+    "pinyin": "dǔ chē"
+  },
+  "Clearing up a mix-up · 朋友间澄清误会": {
+    "model": "你说的明天是周五吗？",
+    "prompt": "Clarify whether tomorrow means Saturday. 你说的明天是____吗？",
+    "answer": "周六",
+    "pinyin": "zhōu liù"
+  },
+  "A graduation photo caption · 为毕业照配文": {
+    "model": "这句祝福合适吗？",
+    "prompt": "Check the well-wishes for a birthday card. 这句____合适吗？",
+    "answer": "祝福",
+    "pinyin": "zhù fú"
+  },
+  "An intern checks in · 实习第一天报到": {
+    "model": "我是新来的实习生，请问人事部在哪儿？",
+    "prompt": "Introduce yourself as an intern. 我是新来的____，请问会议室在哪儿？",
+    "answer": "实习生",
+    "pinyin": "shí xí shēng"
+  },
+  "Taking a phone message · 接听办公室电话": {
+    "model": "请告诉小林，三点给我回电话。",
+    "prompt": "Request a call back at four. 请告诉小林，____给我回电话。",
+    "answer": "四点",
+    "pinyin": "sì diǎn"
+  },
+  "Meeting a supervisor · 预约导师面谈": {
+    "model": "老师，周三方便吗？",
+    "prompt": "Ask about meeting on Thursday. 老师，____方便吗？",
+    "answer": "周四",
+    "pinyin": "zhōu sì"
+  },
+  "A shift swap · 申请调整排班": {
+    "model": "如果周五换班，你能上早班吗？",
+    "prompt": "Ask a colleague to cover the evening shift. 如果周五换班，你能上____吗？",
+    "answer": "晚班",
+    "pinyin": "wǎn bān"
+  },
+  "Handing over work · 交接未完成任务": {
+    "model": "资料已经整理好了，名单还没核对。",
+    "prompt": "Explain that the documents have not been organised yet. 名单已经核对好了，资料____整理。",
+    "answer": "还没",
+    "pinyin": "hái méi"
+  },
+  "An internship interview · 模拟实习面试": {
+    "model": "你解决过什么难题？",
+    "prompt": "Ask about a difficult problem in an interview. 你解决过什么____？",
+    "answer": "难题",
+    "pinyin": "nán tí"
+  },
+  "Reporting project progress · 汇报项目进展": {
+    "model": "完成了多少？",
+    "prompt": "Ask how much of the report is finished. 报告____了多少？",
+    "answer": "完成",
+    "pinyin": "wán chéng"
+  },
+  "Clarifying a client request · 客户要求改动": {
+    "model": "您的意思是只改封面吗？",
+    "prompt": "Clarify whether only the title needs changing. 您的意思是只改____吗？",
+    "answer": "标题",
+    "pinyin": "biāo tí"
+  },
+  "Reviewing an error · 团队复盘失误": {
+    "model": "是系统慢导致的吗？",
+    "prompt": "Ask whether a slow network caused the problem. 是网络慢____的吗？",
+    "answer": "导致",
+    "pinyin": "dǎo zhì"
+  },
+  "Negotiating a deadline · 项目方案协商": {
+    "model": "能否先交核心部分？",
+    "prompt": "Ask to submit a first draft first. 能否先交____？",
+    "answer": "初稿",
+    "pinyin": "chū gǎo"
+  },
+  "Sports commentary · 运动会现场解说": {
+    "model": "谁领先？",
+    "prompt": "Ask who is in the lead now. 现在谁____？",
+    "answer": "领先",
+    "pinyin": "lǐng xiān"
+  },
+  "A volunteer briefing · 志愿活动集合通知": {
+    "model": "集合地点变了吗？",
+    "prompt": "Check for a change of meeting time. 集合____变了吗？",
+    "answer": "时间",
+    "pinyin": "shí jiān"
+  },
+  "At a museum · 参观博物馆": {
+    "model": "这是谁的看法？",
+    "prompt": "Ask if this is the author’s view, using kànfǎ. 这是作者的____吗？",
+    "answer": "看法",
+    "pinyin": "kàn fǎ"
+  },
+  "Talking about festivals · 节日文化交流": {
+    "model": "你们也这样过节吗？",
+    "prompt": "Compare ways of celebrating a holiday. 你们也这样____吗？",
+    "answer": "过节",
+    "pinyin": "guò jié"
+  },
+  "A reading group · 读书会讨论寓言": {
+    "model": "这个例子也算刻舟求剑吗？",
+    "prompt": "Use the idiom about marking a boat to find a sword. 这也算____吗？",
+    "answer": "刻舟求剑",
+    "pinyin": "kè zhōu qiú jiàn"
+  },
+  "A podcast interview · 校园播客采访": {
+    "model": "您刚才说的是去年吗？",
+    "prompt": "Check whether the speaker meant this year. 您刚才说的是____吗？",
+    "answer": "今年",
+    "pinyin": "jīn nián"
+  },
+  "Checking a news claim · 新闻编辑核稿": {
+    "model": "可以说人数翻倍了吗？",
+    "prompt": "Check the claim that income doubled. 可以说收入____了吗？",
+    "answer": "翻倍",
+    "pinyin": "fān bèi"
+  },
+  "A community hearing · 社区公共空间听证": {
+    "model": "能不能延长开放时间？",
+    "prompt": "Request longer opening hours. 能不能延长____？",
+    "answer": "开放时间",
+    "pinyin": "kāi fàng shí jiān"
+  },
+  "A thesis workshop · 毕业论文写作工作坊": {
+    "model": "这句是谁的观点？",
+    "prompt": "Ask whose viewpoint a paragraph presents, using guāndiǎn. 这段话是谁的____？",
+    "answer": "观点",
+    "pinyin": "guān diǎn"
+  },
+  "A project defence · 毕业项目答辩": {
+    "model": "新材料会改变结论吗？",
+    "prompt": "Check whether new data changes the conclusion. 新数据会改变____吗？",
+    "answer": "结论",
+    "pinyin": "jié lùn"
+  },
+  "Distinguishing names · 校园广播找人": {
+    "model": "找小林还是小凌？",
+    "prompt": "Use the question form of “or” between two names. 找小王____小林？",
+    "answer": "还是",
+    "pinyin": "hái shì"
+  },
+  "Choosing the right character · 校园识字寻宝": {
+    "model": "这里写的是晴天的晴吗？",
+    "prompt": "Identify 晴 by referring to sunny weather. 这是____的晴吗？",
+    "answer": "晴天",
+    "pinyin": "qíng tiān"
+  },
+  "Finding a window seat · 寻找空座位": {
+    "model": "窗边还有座位吗？",
+    "prompt": "Ask about seats near the door. 门口还有____吗？",
+    "answer": "座位",
+    "pinyin": "zuò wèi"
+  },
+  "A study log · 学习日志分享": {
+    "model": "这一课你学过吗？",
+    "prompt": "Ask about previous experience learning a word. 这个词你____吗？",
+    "answer": "学过",
+    "pinyin": "xué guo"
+  },
+  "Giving feedback at a talent show · 才艺展示点评": {
+    "model": "她唱歌唱得怎么样？",
+    "prompt": "Ask how well he runs. 他跑步跑得____？",
+    "answer": "怎么样",
+    "pinyin": "zěn me yàng"
+  },
+  "Returning equipment · 实验室物品归位": {
+    "model": "相机放哪儿了？",
+    "prompt": "Ask where someone put the camera. ____放哪儿了？",
+    "answer": "相机",
+    "pinyin": "xiàng jī"
+  },
+  "A rainy sports day · 校园长跑遇雨": {
+    "model": "即使下雨也跑吗？",
+    "prompt": "Ask about going even if it rains. ____下雨也去吗？",
+    "answer": "即使",
+    "pinyin": "jí shǐ"
+  },
+  "Recruiting new members · 社团宣传日": {
+    "model": "这个很难吗？",
+    "prompt": "Check how hard the activity is. 这个活动很____吗？",
+    "answer": "难",
+    "pinyin": "nán"
+  },
+  "At a campus bank · 校园服务台接待": {
+    "model": "银行开门了吗？",
+    "prompt": "Find out if the library has opened. 图书馆____了吗？",
+    "answer": "开门",
+    "pinyin": "kāi mén"
+  },
+  "A careers exhibition · 职业体验展": {
+    "model": "志愿者是人吗？",
+    "prompt": "Ask if she is a volunteer. 她是____吗？",
+    "answer": "志愿者",
+    "pinyin": "zhì yuàn zhě"
+  },
+  "Separated on a trip · 旅游日记交换": {
+    "model": "你看到我上车了吗？",
+    "prompt": "Ask whether someone saw you get off. 你看到我____了吗？",
+    "answer": "下车",
+    "pinyin": "xià chē"
+  },
+  "At a service centre · 市民中心读通知": {
+    "model": "“凭预约单办理”是什么意思？",
+    "prompt": "Ask the meaning of a notice for student ID holders. “凭学生证入场”是____意思？",
+    "answer": "什么",
+    "pinyin": "shén me"
+  },
+  "Recognising sarcasm · 朋友聚会迟到": {
+    "model": "你可真早啊！",
+    "prompt": "Tease a late friend by saying they are early. 你可真____啊！",
+    "answer": "早",
+    "pinyin": "zǎo"
+  },
+  "Booking a sports court · 社区运动场订场": {
+    "model": "只有会员才能订吗？",
+    "prompt": "Check whether bookings are limited to members. 只有____才能订吗？",
+    "answer": "会员",
+    "pinyin": "huì yuán"
+  },
+  "Finding a friend in a market · 市集走散后会合": {
+    "model": "你说的左边是从门口看吗？",
+    "prompt": "Clarify what “the right side” means. 你说的____是从门口看吗？",
+    "answer": "右边",
+    "pinyin": "yòu biān"
+  },
+  "Changing cinema seats · 电影院换座位": {
+    "model": "这排离银幕更近，可以换到后面吗？",
+    "prompt": "Ask for seats nearer the front. 这排太远，可以换到____吗？",
+    "answer": "前面",
+    "pinyin": "qián miàn"
+  },
+  "Park opening hours · 公园看活动告示": {
+    "model": "除了周一都开吗？",
+    "prompt": "Confirm the venue opens every day except Tuesday. 除了____都开吗？",
+    "answer": "周二",
+    "pinyin": "zhōu èr"
+  },
+  "Swapping used books · 旧物交换会": {
+    "model": "这两本书差不多，不如直接交换吧。",
+    "prompt": "Suggest a swap instead of a purchase. 这两件衣服差不多，不如直接____吧。",
+    "answer": "交换",
+    "pinyin": "jiāo huàn"
+  },
+  "Voice-over rehearsal · 社区短片配音": {
+    "model": "这句要重读哪个字？",
+    "prompt": "Ask which word to stress when dubbing. 这句要____哪个词？",
+    "answer": "重读",
+    "pinyin": "zhòng dú"
+  },
+  "A local history exhibition · 城市故事展讲解": {
+    "model": "这件事有记录吗？",
+    "prompt": "Check whether there is a written record. 这件事有书面____吗？",
+    "answer": "记录",
+    "pinyin": "jì lù"
+  },
+  "First date at a café · 第一次约会": {
+    "model": "周六想一起喝咖啡吗？",
+    "prompt": "Invite someone for coffee on Sunday. ____想一起喝咖啡吗？",
+    "answer": "周日",
+    "pinyin": "zhōu rì"
+  },
+  "Offering a different time · 约会改期": {
+    "model": "我周六没空，可以改到周日吗？",
+    "prompt": "Suggest moving the date to Monday. 我周日没空，可以改到____吗？",
+    "answer": "周一",
+    "pinyin": "zhōu yī"
+  },
+  "Responding to a refusal · 婉拒邀请": {
+    "model": "谢谢你的邀请，但我不想约会。",
+    "prompt": "Decline politely with the single-character word for “but”. 谢谢你的邀请，____我不想约会。",
+    "answer": "但",
+    "pinyin": "dàn"
+  },
+  "Taking an order · 餐厅接单": {
+    "model": "请问，您想点什么？",
+    "prompt": "As a server, ask what the customer wants to drink. 请问，您想____什么？",
+    "answer": "喝",
+    "pinyin": "hē"
+  },
+  "Reading back an order · 店员复述订单": {
+    "model": "两杯热茶，一杯冰水，对吗？",
+    "prompt": "Confirm an order for three cups of hot tea. ____热茶，一杯冰水，对吗？",
+    "answer": "三杯",
+    "pinyin": "sān bēi"
+  },
+  "Changing an order · 店员处理改单": {
+    "model": "可以把咖啡换成茶吗？",
+    "prompt": "Check a request to change tea to coffee. 可以把茶换成____吗？",
+    "answer": "咖啡",
+    "pinyin": "kā fēi"
+  },
+  "Booking a clinic visit · 诊所挂号": {
+    "model": "请问，今天能挂号吗？",
+    "prompt": "Ask if you can register tomorrow. 请问，____能挂号吗？",
+    "answer": "明天",
+    "pinyin": "míng tiān"
+  },
+  "Explaining when it started · 就诊说明时间": {
+    "model": "你从什么时候开始不舒服？",
+    "prompt": "Ask when a person first felt unwell. 你从____开始不舒服？",
+    "answer": "什么时候",
+    "pinyin": "shén me shí hou"
+  },
+  "Confirming a follow-up · 复诊安排": {
+    "model": "下次什么时候来？",
+    "prompt": "Ask when to return next time. ____什么时候来？",
+    "answer": "下次",
+    "pinyin": "xià cì"
+  },
+  "Arranging a viewing · 租房看房": {
+    "model": "请问，今天可以看房吗？",
+    "prompt": "Ask to see an apartment on Saturday. 请问，____可以看房吗？",
+    "answer": "周六",
+    "pinyin": "zhōu liù"
+  },
+  "Clarifying the rent · 租金和水电": {
+    "model": "房租包括水电费吗？",
+    "prompt": "Ask whether water and electricity are covered. 房租包括____吗？",
+    "answer": "水电费",
+    "pinyin": "shuǐ diàn fèi"
+  },
+  "Reporting a leak · 报修漏水": {
+    "model": "厨房的水管漏水了。",
+    "prompt": "Report a leak in the bathroom. ____的水管漏水了。",
+    "answer": "浴室",
+    "pinyin": "yù shì"
+  },
+  "Getting help in a station · 紧急求助": {
+    "model": "我找不到同伴了，能帮帮我吗？",
+    "prompt": "Ask for help locating a friend. 我找不到____了，能帮帮我吗？",
+    "answer": "朋友",
+    "pinyin": "péng you"
+  },
+  "Replacing a ticket · 补办车票": {
+    "model": "我的车票丢了，怎么办？",
+    "prompt": "Explain that you lost your passport. 我的____丢了，怎么办？",
+    "answer": "护照",
+    "pinyin": "hù zhào"
+  },
+  "Asking for a charger · 手机没电": {
+    "model": "手机没电了，哪里能充电？",
+    "prompt": "Find somewhere to charge a laptop. 电脑没电了，哪里能____？",
+    "answer": "充电",
+    "pinyin": "chōng diàn"
+  }
+}

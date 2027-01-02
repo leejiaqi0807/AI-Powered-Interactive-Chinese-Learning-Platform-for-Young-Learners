@@ -95,7 +95,7 @@ public class PlanAdvisor {
             LocalDate today,
             String language) {
         StringBuilder prompt = new StringBuilder();
-        prompt.append("Help plan the Mandarin learning path of a young adult beginner on MandarinSpark.")
+        prompt.append("Help plan a MandarinSpark learning path. Follow the supplied placement and completed work. For a new learner, introduce sound, pinyin and meaning before testing.")
                 .append(" The platform already chose the Learn units and the level; you only summarise the goal, map it")
                 .append(" to skills, order the steps and explain them. Use only the ids listed below.\n");
         prompt.append("Main reason: ").append(word(goal.reason()));

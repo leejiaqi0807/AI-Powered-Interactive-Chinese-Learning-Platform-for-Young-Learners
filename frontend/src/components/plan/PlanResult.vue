@@ -46,6 +46,12 @@
           </li>
         </ul>
       </div>
+      <div v-if="scenarios.length" class="plan-result-list">
+        <h4 class="plan-result-sub">{{ t('bridge.task') }}</h4>
+        <ul class="plan-icon-list">
+          <li v-for="item in scenarios" :key="item.refId"><IconGlyph name="classes" :size="16" />{{ item.title }}</li>
+        </ul>
+      </div>
     </section>
 
     <section class="plan-result-card" aria-labelledby="plan-result-goal-title">
@@ -97,6 +103,7 @@ import { computed } from 'vue'
 
 import IconGlyph, { type IconName } from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { bridgeMessages } from '@/plugins/bridgeMessages'
 import { planPathBundle } from '@/plugins/planPathMessages'
 import type { LearningPlan } from '@/types/plan'
 import { daysBetween, formatList, formatWeekdayDate, formatWeekdayLongDate } from '@/utils/format'
@@ -116,7 +123,10 @@ import PlanReportLink from './PlanReportLink.vue'
 const props = defineProps<{ plan: LearningPlan }>()
 const emit = defineEmits<{ reported: []; dailyGoal: [message: string] }>()
 
-const { t, locale } = useLocalMessages({ plan: planPathBundle })
+const { t, locale } = useLocalMessages({ plan: planPathBundle, bridge: bridgeMessages })
+const scenarios = computed(() =>
+  props.plan.steps.filter((step) => step.kind === 'CLASS' && step.status !== 'DONE').slice(0, 2),
+)
 
 /** The lists stay short: the road and the rail on the next screen carry the rest. */
 const LIST_LENGTH = 3

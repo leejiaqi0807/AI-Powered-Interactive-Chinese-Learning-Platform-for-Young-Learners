@@ -95,6 +95,7 @@
         <p class="home-notice-copy">{{ planNotice }}</p>
       </div>
 
+      <TransferCoach />
       <div class="home-desk">
         <HomeNextTile
           :has-published-lessons="home.hasPublishedLessons"
@@ -166,6 +167,7 @@
 </template>
 
 <script setup lang="ts">
+import TransferCoach from '@/components/learn/TransferCoach.vue'
 import '@/styles/home.css'
 
 import { computed, ref, watch } from 'vue'

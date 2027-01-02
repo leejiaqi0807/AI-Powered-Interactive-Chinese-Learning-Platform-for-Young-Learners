@@ -102,6 +102,7 @@
 </template>
 
 <script setup lang="ts">
+import { reviewOrigin } from '@/utils/reviewOrigin'
 import { computed, ref, useId, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 
@@ -144,7 +145,7 @@ const revisionList = useResource(async () => {
   return { ...(await revisionApi.list(requestedSource, VISIBLE_ROWS, page.value)), source: requestedSource }
 })
 function syncAddress() {
-  sync({ query: { source: source.value ?? undefined, page: pageQuery(page.value) } })
+  sync({ query: { ...reviewOrigin(route.query), source: source.value ?? undefined, page: pageQuery(page.value) } })
 }
 onDataChange(['progress', 'resume'], revisionList.reload)
 const {
@@ -179,7 +180,12 @@ const changingSource = computed(() => revisionList.data.value?.source !== source
 function reviewRoute(id?: number) {
   return {
     name: 'student-practice-review',
-    query: { source: source.value ?? undefined, page: pageQuery(displayedPage.value), revisionItemId: id },
+    query: {
+      ...reviewOrigin(route.query),
+      source: source.value ?? undefined,
+      page: pageQuery(displayedPage.value),
+      revisionItemId: id,
+    },
   }
 }
 

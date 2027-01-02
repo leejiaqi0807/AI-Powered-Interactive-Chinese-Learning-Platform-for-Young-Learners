@@ -330,14 +330,15 @@ const CHECK_MODE = {
   },
 } as const
 
-const type = ref<PracticeCheckType>('RECORDING')
+const resume = window.history.state
+const type = ref<PracticeCheckType>(resume?.reviewType === 'HANDWRITING' ? 'HANDWRITING' : 'RECORDING')
 const mode = computed(() => CHECK_MODE[type.value])
 const checkTypeOptions = computed<SegmentedOption<PracticeCheckType>[]>(() => [
   { value: 'RECORDING', label: t('aiHelper.recording'), icon: 'mic' },
   { value: 'HANDWRITING', label: t('aiHelper.handwriting'), icon: 'pen' },
 ])
 const lessonId = ref<number | null>(null)
-const target = ref('')
+const target = ref<string>(typeof resume?.reviewTarget === 'string' ? resume.reviewTarget.slice(0, 100) : '')
 const cleanTarget = computed(() => formText(target.value))
 const lessonSelect = ref<HTMLSelectElement | null>(null)
 const targetInput = ref<HTMLInputElement | null>(null)

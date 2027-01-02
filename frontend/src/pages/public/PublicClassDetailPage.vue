@@ -86,6 +86,7 @@
 </template>
 
 <script setup lang="ts">
+import { hasPrimer } from '@/config/scenarioTitles'
 import { computed } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
@@ -129,7 +130,9 @@ const facts = computed(() => {
     summary.topicName && classThemeLabel(summary.topicName),
     t('classes.free'),
     studyFacts(summary, t),
-    summary.bestAfterUnit ? t('classes.bestAfterLearn', { unit: summary.bestAfterUnit }) : null,
+    summary.bestAfterUnit
+      ? t(hasPrimer(summary.title) ? 'classes.guidedAfter' : 'classes.bestAfterLearn', { unit: summary.bestAfterUnit })
+      : null,
   ]
     .filter(Boolean)
     .join(' · ')

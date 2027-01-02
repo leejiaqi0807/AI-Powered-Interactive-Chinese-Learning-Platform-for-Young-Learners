@@ -172,7 +172,7 @@ public class DemoClassesSeeder implements CommandLineRunner {
         LessonHistory amiraFood = new LessonHistory(amira, orderingFood);
         amiraFood.completeAllActivities(4);
         amiraFood.watch(true, 4);
-        amiraFood.attempt(3, 20, 0, true, false, true, true, false);
+        amiraFood.attempt(3, 20, 0, true, true, true, true, false);
         amiraFood.saveProgress();
 
         LessonHistory amiraMeeting = new LessonHistory(amira, meeting);
@@ -190,12 +190,12 @@ public class DemoClassesSeeder implements CommandLineRunner {
 
         LessonHistory chenRooms = new LessonHistory(chen, rooms);
         chenRooms.completeAllActivities(10);
-        chenRooms.attempt(10, 21, 0, true, true, false, true, false);
+        chenRooms.attempt(10, 21, 0, true, true, true, true, false);
         chenRooms.saveProgress();
 
         LessonHistory chenFood = new LessonHistory(chen, orderingFood);
         chenFood.completeAllActivities(5);
-        chenFood.attempt(5, 20, 0, true, false, true, true, false);
+        chenFood.attempt(5, 20, 0, true, true, true, true, false);
         chenFood.saveProgress();
 
         LessonHistory chenUniversity = new LessonHistory(chen, universityLife);
@@ -207,7 +207,7 @@ public class DemoClassesSeeder implements CommandLineRunner {
         LessonHistory zhangMeeting = new LessonHistory(zhang, meeting);
         zhangMeeting.completeAllActivities(9);
         zhangMeeting.attempt(10, 15, 0, true, false, true, false, false);
-        zhangMeeting.attempt(9, 16, 0, true, false, true, false, true);
+        zhangMeeting.attempt(9, 16, 0, true, true, true, true, false);
         zhangMeeting.saveProgress();
     }
 

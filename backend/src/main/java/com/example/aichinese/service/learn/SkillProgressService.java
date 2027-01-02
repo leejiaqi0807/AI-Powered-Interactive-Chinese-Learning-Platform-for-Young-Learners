@@ -30,7 +30,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class SkillProgressService {
 
-    // One row per published item, including unfinished items. Typing mixes skills and has no single skill to count.
+    // One row per published item and assessed skill, including unfinished items. Typing mixes skills and has no single skill to count.
     private static final String SKILL_ITEMS = String.join(" union all ",
             practiceItems(PracticeType.FLASHCARDS, Skill.VOCABULARY),
             practiceItems(PracticeType.MATCHING, Skill.VOCABULARY),
@@ -38,13 +38,17 @@ public class SkillProgressService {
             practiceItems(PracticeType.TRACING, Skill.CHARACTERS),
             practiceItems(PracticeType.DRAG_DROP, Skill.SENTENCES),
             """
-            select case u.position
-                       when 1 then 'LISTENING'
-                       when 2 then 'CHARACTERS'
-                       when 4 then 'VOCABULARY'
-                       else 'SENTENCES'
-                   end as skill, c.first_completed_at, null as practice_type
+            select k.skill, c.first_completed_at, null as practice_type
             from learn_lessons l join learn_units u on u.id = l.unit_id
+            join (
+                select distinct lesson_id, case
+                    when question_kind in ('LISTEN_CHOOSE', 'LISTEN_BUILD') then 'LISTENING'
+                    when question_kind in ('HANZI', 'PINYIN') then 'CHARACTERS'
+                    when question_kind = 'MEANING' then 'VOCABULARY'
+                    when question_kind = 'TRANSLATE_BUILD' then 'SENTENCES'
+                end as skill
+                from learn_questions
+            ) k on k.lesson_id = l.id
             left join learn_lesson_completions c on c.lesson_id = l.id and c.student_id = :student
             where l.lesson_kind = 'LESSON' and u.publish_status = 'PUBLISHED'
             """);

@@ -46,6 +46,7 @@ export const LEARN_MESSAGES: readonly MessageRow[] = [
   ],
   [SERVER_MESSAGE.QUESTION_NOT_IN_LESSON, 'Soalan ini bukan sebahagian daripada pelajaran.', '这道题不属于本课。'],
 
+  ['Refresh this practice task.', 'Muat semula latihan ini.', '请刷新这道练习。'],
   // Revision (MistakeService)
   [
     'This item changed. Reload Revision to continue.',

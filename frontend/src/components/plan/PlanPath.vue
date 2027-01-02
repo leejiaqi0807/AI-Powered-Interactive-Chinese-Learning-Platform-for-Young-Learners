@@ -161,6 +161,7 @@
 </template>
 
 <script setup lang="ts">
+import { hasPrimer } from '@/config/scenarioTitles'
 import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 
@@ -208,7 +209,9 @@ const optionalSteps = computed(() => optionalClassesInOrder(props.plan, props.pi
 
 function branchMeta(step: PlanStep): string {
   const unit = bestAfterUnit(props.plan, step)
-  return unit === null ? t('plan.path.classFromWeek', { week: step.weekFrom }) : t('plan.path.classBestAfter', { unit })
+  return unit === null
+    ? t('plan.path.classFromWeek', { week: step.weekFrom })
+    : t(hasPrimer(step.title) ? 'plan.path.guidedAfter' : 'plan.path.classBestAfter', { unit })
 }
 
 const branches = computed(() => optionalClassSteps(props.plan).map((step) => ({ step, meta: branchMeta(step) })))

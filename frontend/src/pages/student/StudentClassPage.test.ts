@@ -543,6 +543,7 @@ describe('StudentClassPage', () => {
     expect(next.text()).toContain('You finished every lesson of this class.')
     expect(next.get('a').text()).toBe('Find classes')
     expect(next.get('a').attributes('href')).toBe('/student/classes/find')
+    expect(next.text()).toContain('Back to path')
   })
 
   it('does not claim all lessons are finished when a joined class has zero lessons', async () => {

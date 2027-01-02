@@ -10,6 +10,9 @@ const types = {
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.svg': 'image/svg+xml',
+  '.mp4': 'video/mp4',
+  '.mp3': 'audio/mpeg',
+  '.woff2': 'font/woff2',
   '.webp': 'image/webp',
 }
 
@@ -51,11 +54,25 @@ createServer((req, res) => {
   const page = pathname === '/' || (!pathname.startsWith('/assets/') && req.headers.accept?.includes('text/html'))
   const file = files.get(pathname) ?? (page ? index : undefined)
   if (!file) return res.writeHead(404).end()
-  res.writeHead(200, {
+  const size = file.body.length
+  const headers = {
     'Content-Type': file.type,
-    'Content-Length': file.body.length,
+    'Content-Length': size,
     'X-Content-Type-Options': 'nosniff',
     'Cache-Control': 'no-cache',
-  })
+  }
+  if (file.type === 'video/mp4' || file.type === 'audio/mpeg') {
+    headers['Accept-Ranges'] = 'bytes'
+    const range = /^bytes=([0-9]*)-([0-9]*)$/i.exec(req.headers.range ?? '')
+    if (req.method === 'GET' && range && (range[1] || range[2]) && !req.headers['if-range']) {
+      const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]))
+      const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1
+      if (start > end) return res.writeHead(416, { 'Content-Range': 'bytes */' + size }).end()
+      headers['Content-Length'] = end - start + 1
+      headers['Content-Range'] = 'bytes ' + start + '-' + end + '/' + size
+      return res.writeHead(206, headers).end(file.body.subarray(start, end + 1))
+    }
+  }
+  res.writeHead(200, headers)
   res.end(req.method === 'HEAD' ? undefined : file.body)
 }).listen(port, host)

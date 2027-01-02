@@ -13,6 +13,7 @@ export const classCatalogueMessages = {
     loadErrorTitle: 'Classes could not be loaded',
     pagination: 'Class pages',
     bestAfterInline: 'best after Unit {unit}',
+    guidedAfter: 'Preview now · practise independently after Unit {unit}',
     level: { starter: 'Starter', beginner: 'Beginner', elementary: 'Elementary' },
     studyTime: 'about {minutes} min',
     detail: {
@@ -48,6 +49,7 @@ export const classCatalogueMessages = {
     loadErrorTitle: 'Kelas tidak dapat dimuatkan',
     pagination: 'Halaman kelas',
     bestAfterInline: 'terbaik selepas Unit {unit}',
+    guidedAfter: 'Pratonton sekarang · berlatih sendiri selepas Unit {unit}',
     level: { starter: 'Permulaan', beginner: 'Pemula', elementary: 'Asas' },
     studyTime: 'sekitar {minutes} minit',
     detail: {
@@ -83,6 +85,7 @@ export const classCatalogueMessages = {
     loadErrorTitle: '无法加载课堂',
     pagination: '课堂分页',
     bestAfterInline: '建议学完第 {unit} 单元后学习',
+    guidedAfter: '现在可跟学 · 第 {unit} 单元后可独立练习',
     level: { starter: '零基础', beginner: '入门', elementary: '初级' },
     studyTime: '约 {minutes} 分钟',
     detail: {

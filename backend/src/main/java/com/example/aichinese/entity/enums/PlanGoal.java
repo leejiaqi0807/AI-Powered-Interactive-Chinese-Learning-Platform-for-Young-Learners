@@ -6,7 +6,7 @@ import java.util.List;
  * What a student wants to be able to do (setup step 2). The keywords match the goal to Learn units and lessons and
  * to classes by their titles, descriptions and themes: a goal is covered when a lesson or class in the plan matches.
  * Learn lessons are named after the language they teach, so a goal also lists the lesson that teaches its patterns
- * ("to be called" for introducing yourself, "want" for ordering). "Not sure yet" has no keywords; the plan then uses
+ * ("to be called" for introducing yourself, "ordering" for dining). "Not sure yet" has no keywords; the plan then uses
  * the reason's default goals.
  */
 public enum PlanGoal {
@@ -16,7 +16,7 @@ public enum PlanGoal {
     GREET_CUSTOMERS(List.of("greet", "hello", "polite", "customer", "first words")),
 
     ORDER_FOOD(List.of("food", "drink", "canteen", "ordering", "menu", "eat", "café", "cafe", "restaurant",
-            "hawker", "want")),
+            "hawker", "点餐", "点菜")),
 
     ASK_DIRECTIONS(List.of("direction", "where is", "the way", "your way", "map", "question words")),
 
@@ -43,6 +43,15 @@ public enum PlanGoal {
 
     ENJOY_MEDIA(List.of("culture", "festival", "song", "music", "story", "stories", "film")),
 
+    ENROL(List.of("registration", "入学", "报到")),
+    DORM(List.of("dorm", "roommate", "宿舍")),
+    LIBRARY(List.of("library", "borrow", "续借")),
+    DATING(List.of("first date", "约会")),
+    TAKE_ORDERS(List.of("taking orders", "餐厅服务")),
+    INTERVIEW(List.of("interview", "面试")),
+    RENT(List.of("renting", "租房")),
+    CLINIC(List.of("clinic", "诊所")),
+    GET_HELP(List.of("travel disruptions", "出行求助")),
     NOT_SURE(List.of());
 
     private final List<String> keywords;

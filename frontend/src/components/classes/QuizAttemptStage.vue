@@ -75,6 +75,7 @@
         @blur="onTypedBlur"
         @keydown.enter="onTypedEnter"
       />
+      <CharacterPicker v-model="currentTypedAnswer" :disabled="locked" :limit="1000" />
     </div>
     <div
       v-else
@@ -169,6 +170,7 @@
 </template>
 
 <script setup lang="ts">
+import CharacterPicker from '@/components/learn/CharacterPicker.vue'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 
 import { studentClassesApi } from '@/api/classes'

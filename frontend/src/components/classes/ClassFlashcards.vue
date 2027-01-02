@@ -13,7 +13,7 @@
           {{ t('classPlayer.flashcards.card', { number: index + 1, total: cards.length }) }}
         </strong>
         <button
-          v-if="canListen"
+          v-if="canListen || hasExample(card.chinese)"
           type="button"
           class="btn btn-secondary btn-sm"
           :aria-label="t('classes.listenTo', { text: card.chinese })"
@@ -81,6 +81,7 @@
 </template>
 
 <script setup lang="ts">
+import { hasExample } from '@/utils/speech'
 import { computed, ref } from 'vue'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'

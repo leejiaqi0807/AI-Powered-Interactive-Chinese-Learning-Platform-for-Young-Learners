@@ -78,8 +78,8 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
         // Each result without review XP says why: a perfect run would still pay it, it is paid, or the day's limit is reached.
         mockMvc.perform(api.jsonPost(finish, token, Map.of("answers", skipAll(rightAnswers(first)))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.xp.xpEarned").value(0))
-                .andExpect(jsonPath("$.data.dailyReview.outcome").value("OPEN"))
-                .andExpect(jsonPath("$.data.dailyReview.xp").value(10));
+                .andExpect(jsonPath("$.data.passed").value(false))
+                .andExpect(jsonPath("$.data.dailyReview").doesNotExist());
         String submission = finish + "?operationId=" + UUID.randomUUID();
         for (int i = 0; i < 2; i++) {
             mockMvc.perform(api.jsonPost(submission, token, Map.of("answers", rightAnswers(first))))
@@ -363,12 +363,12 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.jsonPost(lessonPath + "/complete", token, Map.of("answers", List.of())))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Answer or skip every question before you finish the lesson."));
-        // A replay is welcome but earns nothing twice; a replay that skips everything still finishes a lesson.
+        // A replay is welcome but earns nothing twice; a failed replay cannot undo the earlier pass.
         mockMvc.perform(api.jsonPost(lessonPath + "/complete", token, Map.of("answers", skipAll(answers))))
-                .andExpect(jsonPath("$.data.passed").value(true))
+                .andExpect(jsonPath("$.data.passed").value(false))
                 .andExpect(jsonPath("$.data.accuracy").value(0))
                 .andExpect(jsonPath("$.data.xp.xpEarned").value(0))
-                .andExpect(jsonPath("$.data.nextLesson.unlockedNow").value(false));
+                .andExpect(jsonPath("$.data.nextLesson").doesNotExist());
 
         // The second lesson reaches the default goal of 20 XP: +5 bonus and a streak of one day.
         LearnLesson second = learnLesson(SECOND);
@@ -443,9 +443,11 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
                         token, Map.of("answers", submitted)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.accuracy").value(0))
-                // Unlike a checkpoint, an ordinary lesson is finished and pays its XP whatever the accuracy.
-                .andExpect(jsonPath("$.data.passed").value(true))
-                .andExpect(jsonPath("$.data.xp.xpEarned").value(10));
+                // Only the first answer counts. Appending correct duplicates earns no credit.
+                .andExpect(jsonPath("$.data.passed").value(false))
+                .andExpect(jsonPath("$.data.passPercent").value(70))
+                .andExpect(jsonPath("$.data.nextLesson").doesNotExist())
+                .andExpect(jsonPath("$.data.xp.xpEarned").value(0));
     }
 
     @Test

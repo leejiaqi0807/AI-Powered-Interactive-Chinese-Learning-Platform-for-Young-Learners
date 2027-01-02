@@ -16,7 +16,7 @@ public record LessonCompleteResponse(
         DailyReview dailyReview,
         XpResultResponse xp) {
 
-    public record NextStop(String title, boolean unlockedNow) {
+    public record NextStop(String title, boolean unlockedNow, long id) {
     }
 
     /**

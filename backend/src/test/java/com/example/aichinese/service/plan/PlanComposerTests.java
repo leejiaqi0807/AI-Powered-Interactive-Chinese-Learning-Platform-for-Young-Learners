@@ -548,4 +548,31 @@ class PlanComposerTests {
     private static PlanClass option(Long id, String title, String description, String topic, boolean joined) {
         return new PlanClass(id, title, description, topic, null, joined);
     }
+    @Test
+    void theTaskPrecedesThemeAndAWordIsNotMastery() {
+        var choices = List.of(
+                option(91L, "Ordering tea and dining out", "Order a meal", "Daily life", false),
+                option(92L, "At the airport", "Take a taxi", "Travel", false),
+                option(93L, "University registration", "Enrolment", "Study or exchange", false),
+                option(94L, "First date", "Suggest a meeting", "Personal interest", false),
+                option(95L, "Taking orders", "As a waiter", "Work and career", false));
+        var catalogue = new PlanCatalogue.Catalogue(List.of(
+                unit(1L, 1, 1, "First sentences", "句子", List.of("Want · 想 要"), 0)), choices);
+        for (var reason : List.of(com.example.aichinese.entity.enums.PlanReason.TRAVEL,
+                com.example.aichinese.entity.enums.PlanReason.EVERYDAY)) {
+            var goal = new PlanComposer.Goal(reason, null, List.of(PlanGoal.ORDER_FOOD), null, null,
+                    PlanPace.HOURS_1_TO_2, List.of());
+            var pool = PlanComposer.candidates(goal, BRAND_NEW, catalogue);
+            assertThat(pool.covered()).isEmpty();
+            assertThat(pool.classes().getFirst().id()).isEqualTo(91L);
+        }
+        var cases = java.util.Map.of("我要去上大学", 93L, "约对方去喝咖啡", 94L, "服务员替客人点餐", 95L,
+                "我想自己点餐", 91L, "pendaftaran universiti", 93L, "ask someone out", 94L);
+        cases.forEach((words, id) -> {
+            var goal = new PlanComposer.Goal(com.example.aichinese.entity.enums.PlanReason.OTHER,
+                    words, List.of(), null, null, PlanPace.HOURS_1_TO_2, List.of());
+            var pool = PlanComposer.candidates(goal, BRAND_NEW, catalogue);
+            assertThat(pool.classes().getFirst().id()).as(words).isEqualTo(id);
+        });
+    }
 }

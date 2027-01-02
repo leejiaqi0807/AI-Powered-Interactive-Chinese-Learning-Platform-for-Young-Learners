@@ -231,7 +231,8 @@ public final class PlanComposer {
         }
         int furthest = -1;
         for (PlanGoal planGoal : goal.effectiveGoals()) {
-            furthest = Math.max(furthest, firstIndex(units, unit -> matches(planGoal, unit.text())));
+            furthest = Math.max(furthest, firstIndex(units, unit -> matches(planGoal, unit.text())
+                    || (planGoal == PlanGoal.ORDER_FOOD && startsAWord(List.of("want"), unit.text()))));
         }
         int end = Math.max(start, furthest);
         int nextLevel = units.get(start).level();
@@ -240,6 +241,11 @@ public final class PlanComposer {
         int reach = firstIndex(units, unit -> unit.level() > reachedLevel);
         // At the highest available level include the entire remaining band.
         end = Math.max(end, reach >= 0 ? reach : units.size() - 1);
+        // A stage is a manageable slice of a longer path. The next plan continues at the first unfinished unit.
+        if (units.size() > 12) {
+            int unitBudget = placement.level() == MandarinLevel.NEW_TO_MANDARIN ? 4 : 6;
+            end = Math.min(end, start + unitBudget - 1);
+        }
         return List.copyOf(units.subList(start, end + 1));
     }
 
@@ -264,7 +270,7 @@ public final class PlanComposer {
             int uncovered = (int) goals.stream().filter(planGoal -> !covered.contains(planGoal)).count();
             boolean theme = ofReason(goal, option);
             boolean focus = goal.focus().stream().anyMatch(skill -> startsAWord(skill.keywords(), text));
-            fits.put(option.id(), new ClassFit(uncovered, theme, !isForLater(option, units),
+            fits.put(option.id(), new ClassFit(TaskMatch.priority(goal, option), uncovered, theme, !isForLater(option, units),
                     goals.size() + uncovered + (theme ? 2 : 0) + (focus ? 1 : 0)));
         }
         Comparator<PlanClass> bestFirst = Comparator.comparing(option -> fits.get(option.id()), ClassFit.BEST_FIRST);
@@ -273,7 +279,7 @@ public final class PlanComposer {
                 .sorted(bestFirst)
                 .limit(MAX_JOINED_CLASSES);
         Stream<PlanClass> others = classes.stream()
-                .filter(option -> !option.joined() && fits.get(option.id()).score() >= 2)
+                .filter(option -> !option.joined() && (fits.get(option.id()).score() >= 2 || fits.get(option.id()).priority() > 0))
                 .sorted(bestFirst);
         return Stream.concat(joined, others).limit(MAX_CLASS_CANDIDATES).toList();
     }
@@ -294,7 +300,8 @@ public final class PlanComposer {
         // Best first, and of equals the first is taken.
         List<PlanClass> others = new ArrayList<>(candidates.classes().stream().filter(option -> !option.joined()).toList());
         Comparator<PlanClass> fit = Comparator
-                .<PlanClass>comparingLong(option -> goalsOf(goal, classText(option)).stream().filter(open::contains).count())
+                .<PlanClass>comparingInt(option -> TaskMatch.priority(goal, option))
+                    .thenComparingLong(option -> goalsOf(goal, classText(option)).stream().filter(open::contains).count())
                 .thenComparing(option -> ofReason(goal, option))
                 .thenComparing(option -> !isForLater(option, candidates.units()));
         for (int picked = 0; picked < otherClasses && !others.isEmpty(); picked++) {
@@ -468,6 +475,21 @@ public final class PlanComposer {
         // The joined classes keep their places, also those SparkBot left out. Its optional ones share the rest.
         long optionalPlaces = MAX_PLAN_CLASSES - candidates.classes().stream().filter(PlanClass::joined).count();
         Long anchor = null;
+        // Reserve the top direct task even when an advisor omits it from the draft.
+        for (PlanClass direct : candidates.classes()) {
+            int priority = TaskMatch.priority(goal, direct);
+            if (!direct.joined() && optionalPlaces > 0 && priority >= 3) {
+                // Honour the advisor's pick when it serves a goal just as directly.
+                PlanClass match = draft.get().steps().stream()
+                        .filter(step -> step.kind() == PlanStepKind.CLASS)
+                        .map(step -> byId.get(step.refId()))
+                        .filter(option -> option != null && !option.joined() && TaskMatch.priority(goal, option) >= priority)
+                        .findFirst().orElse(direct);
+                anchors.put(match, ruleAnchor(goal, candidates.units(), learnSteps, match));
+                optionalPlaces--;
+                break;
+            }
+        }
         for (DraftStep step : draft.get().steps()) {
             if (step.kind() == PlanStepKind.LEARN_UNIT) {
                 anchor = step.refId();
@@ -478,6 +500,8 @@ public final class PlanComposer {
                 continue;
             }
             if (option.joined()) {
+                anchors.put(option, anchor);
+            } else if (anchors.containsKey(option)) {
                 anchors.put(option, anchor);
             } else if (optionalPlaces > 0) {
                 anchors.put(option, anchor);
@@ -577,8 +601,9 @@ public final class PlanComposer {
                 .filter(Objects::nonNull).collect(Collectors.joining(" · "));
     }
 
-    private record ClassFit(int uncoveredGoals, boolean theme, boolean fitsThePlan, int score) {
-        static final Comparator<ClassFit> BEST_FIRST = Comparator.comparingInt(ClassFit::uncoveredGoals)
+    private record ClassFit(int priority, int uncoveredGoals, boolean theme, boolean fitsThePlan, int score) {
+        static final Comparator<ClassFit> BEST_FIRST = Comparator.comparingInt(ClassFit::priority)
+                .thenComparingInt(ClassFit::uncoveredGoals)
                 .thenComparing(ClassFit::theme).thenComparing(ClassFit::fitsThePlan).thenComparingInt(ClassFit::score)
                 .reversed();
     }

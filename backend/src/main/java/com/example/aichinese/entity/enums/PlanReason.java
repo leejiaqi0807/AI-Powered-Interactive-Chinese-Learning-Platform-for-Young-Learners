@@ -9,23 +9,29 @@ import java.util.List;
 public enum PlanReason {
 
     TRAVEL("Travel", List.of(PlanGoal.INTRODUCE_MYSELF, PlanGoal.ORDER_FOOD, PlanGoal.ASK_DIRECTIONS, PlanGoal.GET_AROUND,
-            PlanGoal.GO_SHOPPING, PlanGoal.UNDERSTAND_PRICES, PlanGoal.READ_SIGNS, PlanGoal.SHORT_CHATS)),
+            PlanGoal.GO_SHOPPING, PlanGoal.UNDERSTAND_PRICES, PlanGoal.READ_SIGNS, PlanGoal.SHORT_CHATS,
+            PlanGoal.GET_HELP)),
 
     WORK("Work and career", List.of(PlanGoal.GREET_CUSTOMERS, PlanGoal.SMALL_TALK, PlanGoal.TALK_ABOUT_WORK, PlanGoal.WRITE_MESSAGES,
-            PlanGoal.UNDERSTAND_PRICES, PlanGoal.TELL_TIME, PlanGoal.ORDER_FOOD)),
+            PlanGoal.UNDERSTAND_PRICES, PlanGoal.TELL_TIME, PlanGoal.ORDER_FOOD,
+            PlanGoal.TAKE_ORDERS, PlanGoal.INTERVIEW)),
 
     STUDY("Study or exchange", List.of(PlanGoal.INTRODUCE_MYSELF, PlanGoal.TALK_IN_CLASS, PlanGoal.READ_SIGNS, PlanGoal.WRITE_MESSAGES,
-            PlanGoal.TELL_TIME, PlanGoal.SHORT_CHATS)),
+            PlanGoal.TELL_TIME, PlanGoal.SHORT_CHATS,
+            PlanGoal.ENROL, PlanGoal.DORM, PlanGoal.LIBRARY)),
 
     EVERYDAY("Daily life", List.of(PlanGoal.INTRODUCE_MYSELF, PlanGoal.ORDER_FOOD, PlanGoal.GO_SHOPPING, PlanGoal.UNDERSTAND_PRICES,
-            PlanGoal.GET_AROUND, PlanGoal.SHORT_CHATS, PlanGoal.TELL_TIME)),
+            PlanGoal.GET_AROUND, PlanGoal.SHORT_CHATS, PlanGoal.TELL_TIME,
+            PlanGoal.RENT, PlanGoal.CLINIC)),
 
     JUST_FOR_ME("Personal interest", List.of(PlanGoal.INTRODUCE_MYSELF, PlanGoal.SHORT_CHATS, PlanGoal.ORDER_FOOD, PlanGoal.READ_SIGNS,
-            PlanGoal.ENJOY_MEDIA, PlanGoal.WRITE_MESSAGES)),
+            PlanGoal.ENJOY_MEDIA, PlanGoal.WRITE_MESSAGES,
+            PlanGoal.DATING)),
 
     /** "Something else": the student says it in their own words, so no theme is made for it. */
     OTHER(null, List.of(PlanGoal.INTRODUCE_MYSELF, PlanGoal.SHORT_CHATS, PlanGoal.ORDER_FOOD, PlanGoal.GET_AROUND,
-            PlanGoal.READ_SIGNS, PlanGoal.WRITE_MESSAGES));
+            PlanGoal.READ_SIGNS, PlanGoal.WRITE_MESSAGES,
+            PlanGoal.ENROL, PlanGoal.DATING, PlanGoal.TAKE_ORDERS, PlanGoal.GET_HELP, PlanGoal.RENT, PlanGoal.CLINIC, PlanGoal.LIBRARY, PlanGoal.INTERVIEW, PlanGoal.DORM));
 
     private static final int DEFAULT_GOALS = 3;
 

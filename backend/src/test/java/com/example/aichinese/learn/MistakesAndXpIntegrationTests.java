@@ -525,11 +525,11 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.skills[0].percent").value(0))
                 .andExpect(jsonPath("$.data.skills[0].weeklyChange").value(0));
 
-        // A Unit 1 lesson counts for Listening: 1 of 6 pronunciation lessons plus 5 listening sets.
+        // Every lesson testing listening contributes once, even when its unit mixes multiple skills.
         finishFirstLesson(token);
         mockMvc.perform(api.authGet(skills, token))
-                .andExpect(jsonPath("$.data.skills[1].percent").value(9))
-                .andExpect(jsonPath("$.data.skills[1].weeklyChange").value(9))
+                .andExpect(jsonPath("$.data.skills[1].percent").value(2))
+                .andExpect(jsonPath("$.data.skills[1].weeklyChange").value(2))
                 .andExpect(jsonPath("$.data.nextPractice").value("FLASHCARDS"))
                 .andExpect(jsonPath("$.data.weakest").value("VOCABULARY"));
 
@@ -537,7 +537,7 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
         assertThat(jdbc.update("update learn_lesson_completions set first_completed_at = ? where student_id = ?",
                 LocalDateTime.now().minusDays(10), studentProfile(email).getId())).isOne();
         mockMvc.perform(api.authGet(skills, token))
-                .andExpect(jsonPath("$.data.skills[1].percent").value(9))
+                .andExpect(jsonPath("$.data.skills[1].percent").value(2))
                 .andExpect(jsonPath("$.data.skills[1].weeklyChange").value(0));
     }
 
@@ -556,7 +556,7 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
                     (student_id, lesson_id, attempts, best_accuracy, first_completed_at, last_completed_at, created_at, updated_at)
                 select ?, l.id, 1, 100, now(), now(), now(), now()
                 from learn_lessons l join learn_units u on u.id = l.unit_id
-                where l.lesson_kind = 'LESSON' and u.position <> 4
+                where l.lesson_kind = 'LESSON' and exists (select 1 from learn_questions q where q.lesson_id = l.id and q.question_kind <> 'MEANING')
                 """, student.getId());
         String url = "/api/v1/students/progress/skills";
         mockMvc.perform(api.authGet(url, token))
@@ -615,8 +615,8 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.done").value(true));
         mockMvc.perform(api.authGet("/api/v1/students/progress/skills", token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.skills[1].percent").value(18))
-                .andExpect(jsonPath("$.data.skills[1].weeklyChange").value(9));
+                .andExpect(jsonPath("$.data.skills[1].percent").value(4))
+                .andExpect(jsonPath("$.data.skills[1].weeklyChange").value(2));
     }
 
     private static PracticeCompletion practiceRun(StudentProfile student, PracticeType type, Long id,

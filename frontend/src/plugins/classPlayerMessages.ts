@@ -98,6 +98,7 @@ export const classPlayerMessages = {
       loadErrorTitle: 'This quiz could not be loaded',
     },
     result: {
+      passRule: 'Aim for 80% to finish this step. Review missed questions in Revision, then try again.',
       scored: 'You scored {correct} out of {total} ({percent}%)',
       submittedAt: 'Submitted {when} · Your best is {best} out of {total} ({percent}%)',
       submitted: 'Submitted {when}',
@@ -219,6 +220,7 @@ export const classPlayerMessages = {
       loadErrorTitle: 'Kuiz ini tidak dapat dimuatkan',
     },
     result: {
+      passRule: 'Capai 80% untuk melengkapkan langkah ini. Ulang kaji soalan yang tersilap dan cuba lagi.',
       scored: 'Skor anda {correct} daripada {total} ({percent}%)',
       submittedAt: 'Dihantar {when} · Skor terbaik anda {best} daripada {total} ({percent}%)',
       submitted: 'Dihantar {when}',
@@ -337,6 +339,7 @@ export const classPlayerMessages = {
       loadErrorTitle: '无法加载这个测验',
     },
     result: {
+      passRule: '达到 80% 即可完成本环节。答错的题已加入复习，巩固后可以再试。',
       scored: '你答对了 {correct}/{total} 题（{percent}%）',
       submittedAt: '{when}提交 · 你的最佳成绩是 {best}/{total} 题（{percent}%）',
       submitted: '{when}提交',

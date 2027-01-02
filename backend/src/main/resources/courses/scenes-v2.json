@@ -1,0 +1,6019 @@
+[
+  {
+    "title": "Campus greetings and introductions · 校园初遇",
+    "topic": "Study or exchange",
+    "after": 1,
+    "sections": [
+      {
+        "title": "Meeting a classmate · 校园初遇",
+        "video": "ms001",
+        "words": [
+          {
+            "chinese": "你好！",
+            "pinyin": "ní hǎo！",
+            "meaning": "Hello!"
+          },
+          {
+            "chinese": "你好，很高兴认识你！",
+            "pinyin": "ní hǎo， hěn gāo xìng rèn shí nǐ！",
+            "meaning": "Hello, nice to meet you!"
+          },
+          {
+            "chinese": "问候",
+            "pinyin": "wèn hòu",
+            "meaning": "greet"
+          },
+          {
+            "chinese": "告别",
+            "pinyin": "gào bié",
+            "meaning": "say goodbye"
+          },
+          {
+            "chinese": "你",
+            "meaning": "you",
+            "pinyin": "nǐ"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "问",
+            "meaning": "In 问候 · greet",
+            "pinyin": "wèn"
+          },
+          {
+            "chinese": "告",
+            "meaning": "In 告别 · say goodbye",
+            "pinyin": "gào"
+          }
+        ],
+        "task": "换到放学画面，选对告别语",
+        "needs": [
+          2
+        ]
+      },
+      {
+        "title": "Passing a pen · 同桌递文具",
+        "video": "ms002",
+        "words": [
+          {
+            "chinese": "谢谢！",
+            "pinyin": "xiè xiè！",
+            "meaning": "Thank you!"
+          },
+          {
+            "chinese": "不客气！",
+            "pinyin": "bú kè qì！",
+            "meaning": "You are welcome!"
+          },
+          {
+            "chinese": "笔",
+            "pinyin": "bǐ",
+            "meaning": "pen"
+          },
+          {
+            "chinese": "递给",
+            "pinyin": "dì gěi",
+            "meaning": "hand to"
+          },
+          {
+            "chinese": "不",
+            "meaning": "not",
+            "pinyin": "bù"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "笔",
+            "meaning": "In 笔 · pen",
+            "pinyin": "bǐ"
+          },
+          {
+            "chinese": "递",
+            "meaning": "In 递给 · hand to",
+            "pinyin": "dì"
+          }
+        ],
+        "task": "交换角色，完成感谢和回应",
+        "needs": [
+          2,
+          3
+        ]
+      },
+      {
+        "title": "Asking a teacher to repeat · 听不清老师的话",
+        "video": "ms004",
+        "words": [
+          {
+            "chinese": "请慢一点。",
+            "pinyin": "qǐng màn yì diǎn。",
+            "meaning": "Please slow down."
+          },
+          {
+            "chinese": "好的，我再说一次。",
+            "pinyin": "hǎo de， wǒ zài shuō yī cì。",
+            "meaning": "Sure. I will say it again."
+          },
+          {
+            "chinese": "老师",
+            "pinyin": "lǎo shī",
+            "meaning": "teacher"
+          },
+          {
+            "chinese": "重播",
+            "pinyin": "chóng bō",
+            "meaning": "replay"
+          },
+          {
+            "chinese": "请",
+            "meaning": "please",
+            "pinyin": "qǐng"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "老",
+            "meaning": "In 老师 · teacher",
+            "pinyin": "lǎo"
+          },
+          {
+            "chinese": "重",
+            "meaning": "In 重播 · replay",
+            "pinyin": "chóng"
+          }
+        ],
+        "task": "第二次没听清时主动要求重复",
+        "needs": [
+          3,
+          17
+        ]
+      },
+      {
+        "title": "Meeting a roommate · 宿舍新室友",
+        "video": "ms005",
+        "words": [
+          {
+            "chinese": "你叫什么名字？",
+            "pinyin": "nǐ jiào shén me míng zì？",
+            "meaning": "What is your name?"
+          },
+          {
+            "chinese": "我叫小安，我是新生。",
+            "pinyin": "wǒ jiào xiǎo ān， wǒ shì xīn shēng。",
+            "meaning": "I am Xiao An, a new student."
+          },
+          {
+            "chinese": "室友",
+            "pinyin": "shì yǒu",
+            "meaning": "roommate"
+          },
+          {
+            "chinese": "新生",
+            "pinyin": "xīn shēng",
+            "meaning": "new student"
+          },
+          {
+            "chinese": "我",
+            "meaning": "I or me",
+            "pinyin": "wǒ"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "室",
+            "meaning": "In 室友 · roommate",
+            "pinyin": "shì"
+          },
+          {
+            "chinese": "新",
+            "meaning": "In 新生 · new student",
+            "pinyin": "xīn"
+          }
+        ],
+        "task": "换同伴后互报名字和身份",
+        "needs": [
+          20,
+          52,
+          53
+        ]
+      },
+      {
+        "title": "A lost eraser · 课堂找失主",
+        "video": "ms006",
+        "words": [
+          {
+            "chinese": "这是谁的橡皮？",
+            "pinyin": "zhè shì shéi de xiàng pí？",
+            "meaning": "Whose eraser is this?"
+          },
+          {
+            "chinese": "是我的，谢谢！",
+            "pinyin": "shì wǒ de， xiè xiè！",
+            "meaning": "Mine, thank you!"
+          },
+          {
+            "chinese": "铅笔",
+            "pinyin": "qiān bǐ",
+            "meaning": "pencil"
+          },
+          {
+            "chinese": "橡皮",
+            "pinyin": "xiàng pí",
+            "meaning": "eraser"
+          },
+          {
+            "chinese": "我",
+            "meaning": "I or me",
+            "pinyin": "wǒ"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "铅",
+            "meaning": "In 铅笔 · pencil",
+            "pinyin": "qiān"
+          },
+          {
+            "chinese": "橡",
+            "meaning": "In 橡皮 · eraser",
+            "pinyin": "xiàng"
+          }
+        ],
+        "task": "换一件物品，确认物品归属",
+        "needs": [
+          55,
+          59,
+          69
+        ]
+      }
+    ],
+    "summary": "Meeting a classmate · Passing a pen · Asking a teacher to repeat · Meeting a roommate · A lost eraser"
+  },
+  {
+    "title": "University registration and orientation · 大学新生报到",
+    "topic": "Study or exchange",
+    "after": 4,
+    "sections": [
+      {
+        "title": "University registration · 迎新报到认姓名",
+        "video": "ms003",
+        "words": [
+          {
+            "chinese": "你叫小林？",
+            "pinyin": "nǐ jiào xiǎo lín？",
+            "meaning": "Are you Xiaolin?"
+          },
+          {
+            "chinese": "不是，我叫小安。",
+            "pinyin": "bú shì， wǒ jiào xiǎo ān。",
+            "meaning": "No, my name is Xiao An."
+          },
+          {
+            "chinese": "姓名牌",
+            "pinyin": "xìng míng pái",
+            "meaning": "name badge"
+          },
+          {
+            "chinese": "报到",
+            "pinyin": "bào dào",
+            "meaning": "register"
+          },
+          {
+            "chinese": "我",
+            "meaning": "I or me",
+            "pinyin": "wǒ"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "姓",
+            "meaning": "In 姓名牌 · name badge",
+            "pinyin": "xìng"
+          },
+          {
+            "chinese": "报",
+            "meaning": "In 报到 · register",
+            "pinyin": "bào"
+          }
+        ],
+        "task": "对方拿错名牌时纠正名字",
+        "needs": [
+          15,
+          16
+        ]
+      },
+      {
+        "title": "Getting a student card · 学生证办理",
+        "video": "ms113",
+        "words": [
+          {
+            "chinese": "办学生证要带什么？",
+            "pinyin": "bàn xué shēng zhèng yào dài shén me？",
+            "meaning": "What do I need for a student card?"
+          },
+          {
+            "chinese": "请带护照和照片。",
+            "pinyin": "qǐng dài hù zhào hé zhào piān。",
+            "meaning": "Bring your passport and a photo."
+          },
+          {
+            "chinese": "学生证",
+            "pinyin": "xué shēng zhèng",
+            "meaning": "student card"
+          },
+          {
+            "chinese": "护照",
+            "pinyin": "hù zhào",
+            "meaning": "passport"
+          },
+          {
+            "chinese": "照片",
+            "pinyin": "zhào piān",
+            "meaning": "photo"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "学",
+            "meaning": "In 学生证 · student card",
+            "pinyin": "xué"
+          },
+          {
+            "chinese": "护",
+            "meaning": "In 护照 · passport",
+            "pinyin": "hù"
+          }
+        ],
+        "task": "Getting a student card",
+        "needs": [
+          69
+        ]
+      },
+      {
+        "title": "Resolving a timetable clash · 选课冲突",
+        "video": "ms114",
+        "words": [
+          {
+            "chinese": "两门课的时间重复了。",
+            "pinyin": "liǎng mén kè de shí jiān chóng fù le。",
+            "meaning": "The two classes clash."
+          },
+          {
+            "chinese": "你可以换到周五的班。",
+            "pinyin": "nǐ ké yǐ huàn dào zhōu wǔ de bān。",
+            "meaning": "You can switch to the Friday group."
+          },
+          {
+            "chinese": "选课",
+            "pinyin": "xuǎn kè",
+            "meaning": "choose courses"
+          },
+          {
+            "chinese": "时间",
+            "pinyin": "shí jiān",
+            "meaning": "time"
+          },
+          {
+            "chinese": "周五",
+            "pinyin": "zhōu wǔ",
+            "meaning": "Friday"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "选",
+            "meaning": "In 选课 · choose courses",
+            "pinyin": "xuǎn"
+          },
+          {
+            "chinese": "时",
+            "meaning": "In 时间 · time",
+            "pinyin": "shí"
+          }
+        ],
+        "task": "Resolving a timetable clash",
+        "needs": [
+          89
+        ]
+      },
+      {
+        "title": "Moving into a dorm · 宿舍入住",
+        "video": "ms115",
+        "words": [
+          {
+            "chinese": "我来领宿舍钥匙。",
+            "pinyin": "wǒ lái lǐng sù shè yào shi。",
+            "meaning": "I am here to collect my dorm key."
+          },
+          {
+            "chinese": "请先出示学生证。",
+            "pinyin": "qǐng xiān chū shì xué shēng zhèng。",
+            "meaning": "Show your student card first."
+          },
+          {
+            "chinese": "宿舍",
+            "pinyin": "sù shè",
+            "meaning": "dormitory"
+          },
+          {
+            "chinese": "钥匙",
+            "pinyin": "yào shi",
+            "meaning": "key"
+          },
+          {
+            "chinese": "出示",
+            "pinyin": "chū shì",
+            "meaning": "show"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "宿",
+            "meaning": "In 宿舍 · dormitory",
+            "pinyin": "sù"
+          },
+          {
+            "chinese": "钥",
+            "meaning": "In 钥匙 · key",
+            "pinyin": "yào"
+          }
+        ],
+        "task": "Moving into a dorm",
+        "needs": [
+          86
+        ]
+      }
+    ],
+    "summary": "University registration · Getting a student card · Resolving a timetable clash · Moving into a dorm"
+  },
+  {
+    "title": "Campus life and student societies · 食堂与社团",
+    "topic": "Study or exchange",
+    "after": 18,
+    "sections": [
+      {
+        "title": "At a canteen counter · 食堂排队认窗口",
+        "video": "ms007",
+        "words": [
+          {
+            "chinese": "四号窗口在哪儿？",
+            "pinyin": "sì hào chuāng kǒu zài nǎ ér？",
+            "meaning": "Where is counter four?"
+          },
+          {
+            "chinese": "在左边。",
+            "pinyin": "zài zuǒ biān。",
+            "meaning": "On the left."
+          },
+          {
+            "chinese": "窗口",
+            "pinyin": "chuāng kǒu",
+            "meaning": "counter"
+          },
+          {
+            "chinese": "食堂",
+            "pinyin": "shí táng",
+            "meaning": "canteen"
+          },
+          {
+            "chinese": "在",
+            "meaning": "at",
+            "pinyin": "zài"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "窗",
+            "meaning": "In 窗口 · counter",
+            "pinyin": "chuāng"
+          },
+          {
+            "chinese": "食",
+            "meaning": "In 食堂 · canteen",
+            "pinyin": "shí"
+          }
+        ],
+        "task": "听新号码，指向正确窗口",
+        "needs": [
+          61,
+          70,
+          71
+        ]
+      },
+      {
+        "title": "Finding a classroom · 新生问教室",
+        "video": "ms008",
+        "words": [
+          {
+            "chinese": "请问，教室在哪儿？",
+            "pinyin": "qǐng wèn， jiào shì zài nǎ ér？",
+            "meaning": "Excuse me, where is the classroom?"
+          },
+          {
+            "chinese": "往左走。",
+            "pinyin": "wǎng zuǒ zǒu。",
+            "meaning": "Go left."
+          },
+          {
+            "chinese": "教学楼",
+            "pinyin": "jiào xué lóu",
+            "meaning": "teaching building"
+          },
+          {
+            "chinese": "教室",
+            "pinyin": "jiào shì",
+            "meaning": "classroom"
+          },
+          {
+            "chinese": "请",
+            "meaning": "please",
+            "pinyin": "qǐng"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "教",
+            "meaning": "In 教学楼 · teaching building",
+            "pinyin": "jiào"
+          },
+          {
+            "chinese": "请",
+            "meaning": "In 请 · please",
+            "pinyin": "qǐng"
+          }
+        ],
+        "task": "从另一个入口出发复述方向",
+        "needs": [
+          71,
+          73,
+          83
+        ]
+      },
+      {
+        "title": "Joining a student society · 校园社团招新",
+        "video": "ms009",
+        "words": [
+          {
+            "chinese": "你会唱歌吗？",
+            "pinyin": "nǐ huì chàng gē ma？",
+            "meaning": "Can you sing?"
+          },
+          {
+            "chinese": "会，我也想报名。",
+            "pinyin": "huì， wǒ yě xiǎng bào míng。",
+            "meaning": "Yes, and I would like to sign up."
+          },
+          {
+            "chinese": "社团",
+            "pinyin": "shè tuán",
+            "meaning": "society"
+          },
+          {
+            "chinese": "唱歌",
+            "pinyin": "chàng gē",
+            "meaning": "sing"
+          },
+          {
+            "chinese": "报名",
+            "pinyin": "bào míng",
+            "meaning": "sign up"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "社",
+            "meaning": "In 社团 · society",
+            "pinyin": "shè"
+          },
+          {
+            "chinese": "唱",
+            "meaning": "In 唱歌 · sing",
+            "pinyin": "chàng"
+          }
+        ],
+        "task": "换一种活动，确认会不会并表达意愿",
+        "needs": [
+          60,
+          81,
+          82,
+          84
+        ]
+      },
+      {
+        "title": "Rescheduling a discussion · 小组讨论改时间",
+        "video": "ms010",
+        "words": [
+          {
+            "chinese": "三点恐怕不方便，能改到四点吗？",
+            "pinyin": "sān diǎn kǒng pà bù fāng biàn， néng gǎi dào sì diǎn ma？",
+            "meaning": "Three might be difficult. Could we move it to four?"
+          },
+          {
+            "chinese": "可以。",
+            "pinyin": "ké yǐ。",
+            "meaning": "Sure."
+          },
+          {
+            "chinese": "讨论",
+            "pinyin": "tǎo lùn",
+            "meaning": "discussion"
+          },
+          {
+            "chinese": "改时间",
+            "pinyin": "gǎi shí jiān",
+            "meaning": "reschedule"
+          },
+          {
+            "chinese": "不",
+            "meaning": "not",
+            "pinyin": "bù"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "讨",
+            "meaning": "In 讨论 · discussion",
+            "pinyin": "tǎo"
+          },
+          {
+            "chinese": "改",
+            "meaning": "In 改时间 · reschedule",
+            "pinyin": "gǎi"
+          }
+        ],
+        "task": "避开冲突，谈妥时间并再次确认",
+        "needs": [
+          75,
+          76,
+          82,
+          138
+        ]
+      }
+    ],
+    "summary": "At a canteen counter · Finding a classroom · Joining a student society · Rescheduling a discussion"
+  },
+  {
+    "title": "At the library · finding and borrowing books · 图书馆借书",
+    "topic": "Study or exchange",
+    "after": 18,
+    "sections": [
+      {
+        "title": "Library sections · 图书馆认区域",
+        "video": "ms011",
+        "words": [
+          {
+            "chinese": "阅览区在哪儿？",
+            "pinyin": "yuè lǎn qū zài nǎ ér？",
+            "meaning": "Where is the reading area?"
+          },
+          {
+            "chinese": "在书架右边。",
+            "pinyin": "zài shū jià yòu biān。",
+            "meaning": "To the right of the shelves."
+          },
+          {
+            "chinese": "书架",
+            "pinyin": "shū jià",
+            "meaning": "shelf"
+          },
+          {
+            "chinese": "阅览区",
+            "pinyin": "yuè lǎn qū",
+            "meaning": "reading area"
+          },
+          {
+            "chinese": "在",
+            "meaning": "at",
+            "pinyin": "zài"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "书",
+            "meaning": "In 书架 · shelf",
+            "pinyin": "shū"
+          },
+          {
+            "chinese": "阅",
+            "meaning": "In 阅览区 · reading area",
+            "pinyin": "yuè"
+          }
+        ],
+        "task": "根据新图找到阅览区",
+        "needs": [
+          49,
+          70,
+          71
+        ]
+      },
+      {
+        "title": "Finding a book by title · 按书名找书",
+        "video": "ms012",
+        "words": [
+          {
+            "chinese": "请问，这本书在哪儿？",
+            "pinyin": "qǐng wèn， zhè běn shū zài nǎ ér？",
+            "meaning": "Excuse me, where is this book?"
+          },
+          {
+            "chinese": "在那边的书架上。",
+            "pinyin": "zài nà biān de shū jià shàng。",
+            "meaning": "On the shelf over there."
+          },
+          {
+            "chinese": "书名",
+            "pinyin": "shū míng",
+            "meaning": "book title"
+          },
+          {
+            "chinese": "书架",
+            "pinyin": "shū jià",
+            "meaning": "shelf"
+          },
+          {
+            "chinese": "书卡",
+            "pinyin": "shū kǎ",
+            "meaning": "book card"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "书",
+            "meaning": "In 书名 · book title",
+            "pinyin": "shū"
+          }
+        ],
+        "task": "用另一张书卡定位对应书架",
+        "needs": [
+          67,
+          71,
+          83
+        ]
+      },
+      {
+        "title": "At the lending desk · 借书柜台",
+        "video": "ms013",
+        "words": [
+          {
+            "chinese": "请问，我可以借这两本书吗？",
+            "pinyin": "qǐng wèn， wǒ ké yǐ jiè zhè liǎng běn shū ma？",
+            "meaning": "May I borrow these two books?"
+          },
+          {
+            "chinese": "可以，请给我借书证。",
+            "pinyin": "ké yǐ， qǐng gěi wǒ jiè shū zhèng。",
+            "meaning": "Yes, please give me your library card."
+          },
+          {
+            "chinese": "借",
+            "pinyin": "jiè",
+            "meaning": "borrow"
+          },
+          {
+            "chinese": "借书证",
+            "pinyin": "jiè shū zhèng",
+            "meaning": "library card"
+          },
+          {
+            "chinese": "请给我",
+            "pinyin": "qǐng gěi wǒ",
+            "meaning": "please give me"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "借",
+            "meaning": "In 借 · borrow",
+            "pinyin": "jiè"
+          },
+          {
+            "chinese": "请",
+            "meaning": "In 请给我 · please give me",
+            "pinyin": "qǐng"
+          }
+        ],
+        "task": "把两本换成一本，完成借阅确认",
+        "needs": [
+          64,
+          65,
+          67,
+          83
+        ]
+      },
+      {
+        "title": "Checking a due date · 问还书日期",
+        "video": "ms014",
+        "words": [
+          {
+            "chinese": "请问，什么时候还书？",
+            "pinyin": "qǐng wèn， shén me shí hòu huán shū？",
+            "meaning": "When should I return the book?"
+          },
+          {
+            "chinese": "六月五日。",
+            "pinyin": "liù yuè wǔ rì。",
+            "meaning": "June fifth."
+          },
+          {
+            "chinese": "还书",
+            "pinyin": "huán shū",
+            "meaning": "return a book"
+          },
+          {
+            "chinese": "到期",
+            "pinyin": "dào qī",
+            "meaning": "be due"
+          },
+          {
+            "chinese": "请",
+            "meaning": "please",
+            "pinyin": "qǐng"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "还",
+            "meaning": "In 还书 · return a book",
+            "pinyin": "huán"
+          },
+          {
+            "chinese": "到",
+            "meaning": "In 到期 · be due",
+            "pinyin": "dào"
+          }
+        ],
+        "task": "对照新小票复述正确日期",
+        "needs": [
+          74,
+          76,
+          83
+        ]
+      },
+      {
+        "title": "Using a return box · 归还错放的书",
+        "video": "ms015",
+        "words": [
+          {
+            "chinese": "请把书放进还书箱。",
+            "pinyin": "qǐng bǎ shū fàng jìn huán shū xiāng。",
+            "meaning": "Please put the book in the return box."
+          },
+          {
+            "chinese": "好，在这儿吗？",
+            "pinyin": "hǎo， zài zhè ér ma？",
+            "meaning": "Sure. Here?"
+          },
+          {
+            "chinese": "还书箱",
+            "pinyin": "huán shū xiāng",
+            "meaning": "book return box"
+          },
+          {
+            "chinese": "柜台",
+            "pinyin": "guì tái",
+            "meaning": "desk"
+          },
+          {
+            "chinese": "请",
+            "meaning": "please",
+            "pinyin": "qǐng"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "还",
+            "meaning": "In 还书箱 · book return box",
+            "pinyin": "huán"
+          },
+          {
+            "chinese": "柜",
+            "meaning": "In 柜台 · desk",
+            "pinyin": "guì"
+          }
+        ],
+        "task": "改按柜台提示归还并确认位置",
+        "needs": [
+          71,
+          83,
+          104,
+          111
+        ]
+      }
+    ],
+    "summary": "Library sections · Finding a book by title · At the lending desk · Checking a due date · Using a return box"
+  },
+  {
+    "title": "Study rooms and library renewals · 自习室与续借",
+    "topic": "Study or exchange",
+    "after": 21,
+    "sections": [
+      {
+        "title": "Booking a study room · 预约自习室",
+        "video": "ms016",
+        "words": [
+          {
+            "chinese": "可以预约两点的自习室吗？",
+            "pinyin": "ké yǐ yù yuē liǎng diǎn de zì xí shì ma？",
+            "meaning": "Can I reserve the study room for two?"
+          },
+          {
+            "chinese": "可以。要用多久？",
+            "pinyin": "ké yǐ。 yào yòng duō jiǔ？",
+            "meaning": "Yes. How long do you need it?"
+          },
+          {
+            "chinese": "预约",
+            "pinyin": "yù yuē",
+            "meaning": "book ahead"
+          },
+          {
+            "chinese": "自习室",
+            "pinyin": "zì xí shì",
+            "meaning": "study room"
+          },
+          {
+            "chinese": "空位",
+            "pinyin": "kòng wèi",
+            "meaning": "vacancy"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "预",
+            "meaning": "In 预约 · book ahead",
+            "pinyin": "yù"
+          },
+          {
+            "chinese": "自",
+            "meaning": "In 自习室 · study room",
+            "pinyin": "zì"
+          }
+        ],
+        "task": "按新课表选择房间、起始时间和时长",
+        "needs": [
+          75,
+          77,
+          82,
+          83
+        ]
+      },
+      {
+        "title": "Joining a waiting list · 借不到书时排队",
+        "video": "ms017",
+        "words": [
+          {
+            "chinese": "这本书已经借出了。",
+            "pinyin": "zhè běn shū yǐ jīng jiè chū le。",
+            "meaning": "This book is already on loan."
+          },
+          {
+            "chinese": "如果今天借不到，我可以预约吗？",
+            "pinyin": "rú guǒ jīn tiān jiè bú dào， wǒ ké yǐ yù yuē ma？",
+            "meaning": "If I cannot borrow it today, can I reserve it?"
+          },
+          {
+            "chinese": "借出",
+            "pinyin": "jiè chū",
+            "meaning": "lend out"
+          },
+          {
+            "chinese": "预约",
+            "pinyin": "yù yuē",
+            "meaning": "reserve"
+          },
+          {
+            "chinese": "排队",
+            "pinyin": "pái duì",
+            "meaning": "queue"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "借",
+            "meaning": "In 借出 · lend out",
+            "pinyin": "jiè"
+          },
+          {
+            "chinese": "预",
+            "meaning": "In 预约 · reserve",
+            "pinyin": "yù"
+          }
+        ],
+        "task": "没有现书时选一个替代方案",
+        "needs": [
+          82,
+          93,
+          105,
+          123
+        ]
+      },
+      {
+        "title": "Renewing a book · 图书馆续借",
+        "video": "ms018",
+        "words": [
+          {
+            "chinese": "可以续借吗？",
+            "pinyin": "ké yǐ xù jiè ma？",
+            "meaning": "Can I renew it?"
+          },
+          {
+            "chinese": "只有没人预约才可以。",
+            "pinyin": "zhí yǒu méi rén yù yuē cái ké yǐ。",
+            "meaning": "Only if nobody has reserved it."
+          },
+          {
+            "chinese": "续借",
+            "pinyin": "xù jiè",
+            "meaning": "renew"
+          },
+          {
+            "chinese": "到期",
+            "pinyin": "dào qī",
+            "meaning": "be due"
+          },
+          {
+            "chinese": "预约",
+            "pinyin": "yù yuē",
+            "meaning": "reserve"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "续",
+            "meaning": "In 续借 · renew",
+            "pinyin": "xù"
+          },
+          {
+            "chinese": "到",
+            "meaning": "In 到期 · be due",
+            "pinyin": "dào"
+          }
+        ],
+        "task": "对照两本书的预约状态决定续借还是归还",
+        "needs": [
+          74,
+          83,
+          93,
+          124
+        ]
+      },
+      {
+        "title": "The quiet zone · 安静区提醒",
+        "video": "ms019",
+        "words": [
+          {
+            "chinese": "不好意思，能不能小声一点？",
+            "pinyin": "bù hǎo yì sī， néng bù néng xiǎo shēng yì diǎn？",
+            "meaning": "Sorry, could you lower your voice?"
+          },
+          {
+            "chinese": "抱歉，我出去说。",
+            "pinyin": "bào qiàn， wǒ chū qù shuō。",
+            "meaning": "Sorry, I will step outside to talk."
+          },
+          {
+            "chinese": "安静区",
+            "pinyin": "ān jìng qū",
+            "meaning": "quiet zone"
+          },
+          {
+            "chinese": "音量",
+            "pinyin": "yīn liàng",
+            "meaning": "volume"
+          },
+          {
+            "chinese": "我",
+            "meaning": "I or me",
+            "pinyin": "wǒ"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "安",
+            "meaning": "In 安静区 · quiet zone",
+            "pinyin": "ān"
+          },
+          {
+            "chinese": "音",
+            "meaning": "In 音量 · volume",
+            "pinyin": "yīn"
+          }
+        ],
+        "task": "换成视频外放，礼貌提出调整建议",
+        "needs": [
+          83,
+          96,
+          138
+        ]
+      },
+      {
+        "title": "A double booking · 自习室预约冲突",
+        "video": "ms020",
+        "words": [
+          {
+            "chinese": "你的意思是两组都订了三点？",
+            "pinyin": "nǐ de yì si shì liǎng zǔ dōu dìng le sān diǎn？",
+            "meaning": "Do you mean both groups booked three o’clock?"
+          },
+          {
+            "chinese": "对，我们能不能换一间？",
+            "pinyin": "duì， wǒ men néng bù néng huàn yī jiān？",
+            "meaning": "Yes. Could we switch rooms?"
+          },
+          {
+            "chinese": "系统记录",
+            "pinyin": "xì tǒng jì lù",
+            "meaning": "system record"
+          },
+          {
+            "chinese": "时段",
+            "pinyin": "shí duàn",
+            "meaning": "time slot"
+          },
+          {
+            "chinese": "换房",
+            "pinyin": "huàn fáng",
+            "meaning": "change rooms"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "系",
+            "meaning": "In 系统记录 · system record",
+            "pinyin": "xì"
+          },
+          {
+            "chinese": "时",
+            "meaning": "In 时段 · time slot",
+            "pinyin": "shí"
+          }
+        ],
+        "task": "核对两份记录，商定替代房间并复述",
+        "needs": [
+          123,
+          138,
+          159,
+          198
+        ]
+      }
+    ],
+    "summary": "Booking a study room · Joining a waiting list · Renewing a book · The quiet zone · A double booking"
+  },
+  {
+    "title": "Ordering food at the campus canteen · 食堂点餐",
+    "topic": "Daily life",
+    "after": 19,
+    "sections": [
+      {
+        "title": "Choosing a drink · 茶摊选饮料",
+        "video": "ms021",
+        "words": [
+          {
+            "chinese": "你喝茶还是喝水？",
+            "pinyin": "nǐ hē chá hái shì hē shuǐ？",
+            "meaning": "Would you like tea or water?"
+          },
+          {
+            "chinese": "我喝茶。",
+            "pinyin": "wǒ hē chá。",
+            "meaning": "I will have tea."
+          },
+          {
+            "chinese": "茶",
+            "pinyin": "chá",
+            "meaning": "tea"
+          },
+          {
+            "chinese": "水",
+            "pinyin": "shuǐ",
+            "meaning": "water"
+          },
+          {
+            "chinese": "喝",
+            "pinyin": "hē",
+            "meaning": "drink"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "茶",
+            "meaning": "In 茶 · tea",
+            "pinyin": "chá"
+          },
+          {
+            "chinese": "水",
+            "meaning": "In 水 · water",
+            "pinyin": "shuǐ"
+          }
+        ],
+        "task": "换饮品和顺序后选出自己的饮品",
+        "needs": [
+          54,
+          58,
+          79
+        ]
+      },
+      {
+        "title": "Ordering noodles · 校园食堂点餐",
+        "video": "ms022",
+        "words": [
+          {
+            "chinese": "请给我一碗面。",
+            "pinyin": "qǐng gěi wǒ yī wǎn miàn。",
+            "meaning": "A bowl of noodles, please."
+          },
+          {
+            "chinese": "对，一碗面，谢谢。",
+            "pinyin": "duì， yī wǎn miàn， xiè xiè。",
+            "meaning": "Yes, one bowl of noodles, thanks."
+          },
+          {
+            "chinese": "饭",
+            "pinyin": "fàn",
+            "meaning": "rice"
+          },
+          {
+            "chinese": "面",
+            "pinyin": "miàn",
+            "meaning": "noodles"
+          },
+          {
+            "chinese": "份",
+            "pinyin": "fèn",
+            "meaning": "portion"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "饭",
+            "meaning": "In 饭 · rice",
+            "pinyin": "fàn"
+          },
+          {
+            "chinese": "面",
+            "meaning": "In 面 · noodles",
+            "pinyin": "miàn"
+          }
+        ],
+        "task": "换成两份饭，核对品项和数量",
+        "needs": [
+          65,
+          66,
+          81,
+          83
+        ]
+      },
+      {
+        "title": "Sugar and ice · 饮料店调整甜度",
+        "video": "ms023",
+        "words": [
+          {
+            "chinese": "加冰吗？",
+            "pinyin": "jiā bīng ma？",
+            "meaning": "Would you like ice?"
+          },
+          {
+            "chinese": "不要冰，糖少一点。",
+            "pinyin": "bú yào bīng， táng shǎo yì diǎn。",
+            "meaning": "No ice and less sugar, please."
+          },
+          {
+            "chinese": "冰",
+            "pinyin": "bīng",
+            "meaning": "ice"
+          },
+          {
+            "chinese": "糖",
+            "pinyin": "táng",
+            "meaning": "sugar"
+          },
+          {
+            "chinese": "少糖",
+            "pinyin": "shǎo táng",
+            "meaning": "less sugar"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "冰",
+            "meaning": "In 冰 · ice",
+            "pinyin": "bīng"
+          },
+          {
+            "chinese": "糖",
+            "meaning": "In 糖 · sugar",
+            "pinyin": "táng"
+          }
+        ],
+        "task": "听店员复述，纠正一处错误规格",
+        "needs": [
+          66,
+          79,
+          81,
+          96
+        ]
+      },
+      {
+        "title": "Paying at a stall · 小吃摊买单",
+        "video": "ms024",
+        "words": [
+          {
+            "chinese": "请问，一共多少钱？",
+            "pinyin": "qǐng wèn， yī gòng duō shǎo qián？",
+            "meaning": "How much altogether?"
+          },
+          {
+            "chinese": "十二块。",
+            "pinyin": "shí èr kuài。",
+            "meaning": "Twelve yuan."
+          },
+          {
+            "chinese": "一共",
+            "pinyin": "yī gòng",
+            "meaning": "in total"
+          },
+          {
+            "chinese": "块",
+            "pinyin": "kuài",
+            "meaning": "unit of money"
+          },
+          {
+            "chinese": "零钱",
+            "pinyin": "líng qián",
+            "meaning": "small change"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "一",
+            "meaning": "In 一共 · in total",
+            "pinyin": "yī"
+          },
+          {
+            "chinese": "块",
+            "meaning": "In 块 · unit of money",
+            "pinyin": "kuài"
+          }
+        ],
+        "task": "换一张价签，听懂新总价并确认",
+        "needs": [
+          62,
+          68,
+          83
+        ]
+      }
+    ],
+    "summary": "Choosing a drink · Ordering noodles · Sugar and ice · Paying at a stall"
+  },
+  {
+    "title": "Dining out and fixing a wrong order · 餐厅用餐与核单",
+    "topic": "Daily life",
+    "after": 21,
+    "sections": [
+      {
+        "title": "Reserving a table · 餐馆订座",
+        "video": "ms025",
+        "words": [
+          {
+            "chinese": "请问，晚上七点有位吗？",
+            "pinyin": "qǐng wèn， wǎn shàng qī diǎn yǒu wèi ma？",
+            "meaning": "Do you have a table at seven tonight?"
+          },
+          {
+            "chinese": "几位？",
+            "pinyin": "jǐ wèi？",
+            "meaning": "For how many people?"
+          },
+          {
+            "chinese": "订位",
+            "pinyin": "dìng wèi",
+            "meaning": "reserve a table"
+          },
+          {
+            "chinese": "位",
+            "pinyin": "wèi",
+            "meaning": "guest"
+          },
+          {
+            "chinese": "晚上",
+            "pinyin": "wǎn shàng",
+            "meaning": "evening"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "订",
+            "meaning": "In 订位 · reserve a table",
+            "pinyin": "dìng"
+          },
+          {
+            "chinese": "位",
+            "meaning": "In 位 · guest",
+            "pinyin": "wèi"
+          }
+        ],
+        "task": "原时间没位时改到新时段并确认人数",
+        "needs": [
+          68,
+          75,
+          76,
+          82
+        ]
+      },
+      {
+        "title": "Eat here or take away · 外带和堂食",
+        "video": "ms026",
+        "words": [
+          {
+            "chinese": "在这里吃还是带走？",
+            "pinyin": "zài zhè lǐ chī hái shì dài zǒu？",
+            "meaning": "For here or to go?"
+          },
+          {
+            "chinese": "请帮我打包。",
+            "pinyin": "qǐng bāng wǒ dǎ bāo。",
+            "meaning": "Please pack it for me."
+          },
+          {
+            "chinese": "打包",
+            "pinyin": "dǎ bāo",
+            "meaning": "pack up"
+          },
+          {
+            "chinese": "带走",
+            "pinyin": "dài zǒu",
+            "meaning": "take away"
+          },
+          {
+            "chinese": "这里吃",
+            "pinyin": "zhè lǐ chī",
+            "meaning": "eat here"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "打",
+            "meaning": "In 打包 · pack up",
+            "pinyin": "dǎ"
+          },
+          {
+            "chinese": "带",
+            "meaning": "In 带走 · take away",
+            "pinyin": "dài"
+          }
+        ],
+        "task": "替两人区分哪份带走、哪份堂食",
+        "needs": [
+          79,
+          81,
+          83
+        ]
+      },
+      {
+        "title": "When rice sells out · 点餐遇到售罄",
+        "video": "ms027",
+        "words": [
+          {
+            "chinese": "米饭已经卖完了。",
+            "pinyin": "mǐ fàn yǐ jīng mài wán le。",
+            "meaning": "We are out of rice."
+          },
+          {
+            "chinese": "那我要一碗汤面。",
+            "pinyin": "nà wǒ yào yī wǎn tāng miàn。",
+            "meaning": "Then I will have noodle soup."
+          },
+          {
+            "chinese": "卖完",
+            "pinyin": "mài wán",
+            "meaning": "sold out"
+          },
+          {
+            "chinese": "米饭",
+            "pinyin": "mǐ fàn",
+            "meaning": "rice"
+          },
+          {
+            "chinese": "汤面",
+            "pinyin": "tāng miàn",
+            "meaning": "noodle soup"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "卖",
+            "meaning": "In 卖完 · sold out",
+            "pinyin": "mài"
+          },
+          {
+            "chinese": "米",
+            "meaning": "In 米饭 · rice",
+            "pinyin": "mǐ"
+          }
+        ],
+        "task": "改点仍有的食物，重新确认数量",
+        "needs": [
+          66,
+          79,
+          81,
+          93
+        ]
+      },
+      {
+        "title": "Checking an order number · 取餐核对号码",
+        "video": "ms028",
+        "words": [
+          {
+            "chinese": "我没听清，是十二号吗？",
+            "pinyin": "wǒ méi tīng qīng， shì shí èr hào ma？",
+            "meaning": "I missed that. Was it number twelve?"
+          },
+          {
+            "chinese": "是二十一号。",
+            "pinyin": "shì èr shí yī hào。",
+            "meaning": "Number twenty-one."
+          },
+          {
+            "chinese": "叫号",
+            "pinyin": "jiào hào",
+            "meaning": "call a number"
+          },
+          {
+            "chinese": "取餐",
+            "pinyin": "qǔ cān",
+            "meaning": "collect food"
+          },
+          {
+            "chinese": "号码牌",
+            "pinyin": "hào mǎ pái",
+            "meaning": "number ticket"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "叫",
+            "meaning": "In 叫号 · call a number",
+            "pinyin": "jiào"
+          },
+          {
+            "chinese": "取",
+            "meaning": "In 取餐 · collect food",
+            "pinyin": "qǔ"
+          }
+        ],
+        "task": "听新一轮叫号，确认后再取餐",
+        "needs": [
+          62,
+          93,
+          102
+        ]
+      },
+      {
+        "title": "A missing dish · 餐馆漏上一道菜",
+        "video": "ms029",
+        "words": [
+          {
+            "chinese": "汤还没上，能帮我查一下吗？",
+            "pinyin": "tāng hái méi shàng， néng bāng wǒ chá yī xià ma？",
+            "meaning": "Our soup has not arrived. Could you check?"
+          },
+          {
+            "chinese": "我去核对。",
+            "pinyin": "wǒ qù hé duì。",
+            "meaning": "I will check."
+          },
+          {
+            "chinese": "漏单",
+            "pinyin": "lòu dān",
+            "meaning": "miss an order"
+          },
+          {
+            "chinese": "上菜",
+            "pinyin": "shàng cài",
+            "meaning": "serve a dish"
+          },
+          {
+            "chinese": "核对",
+            "pinyin": "hé duì",
+            "meaning": "check"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "漏",
+            "meaning": "In 漏单 · miss an order",
+            "pinyin": "lòu"
+          },
+          {
+            "chinese": "上",
+            "meaning": "In 上菜 · serve a dish",
+            "pinyin": "shàng"
+          }
+        ],
+        "task": "用订单说明缺少哪一样并确认处理方式",
+        "needs": [
+          83,
+          93,
+          108,
+          138
+        ]
+      },
+      {
+        "title": "Sharing a menu · 为同伴协调菜单",
+        "video": "ms030",
+        "words": [
+          {
+            "chinese": "除了这道菜，其他都行。",
+            "pinyin": "chú le zhè dào cài， qí tā dōu xíng。",
+            "meaning": "Anything except this dish works."
+          },
+          {
+            "chinese": "不如分开点吧。",
+            "pinyin": "bù rú fēn kāi diǎn ba。",
+            "meaning": "Why not order separately?"
+          },
+          {
+            "chinese": "合点",
+            "pinyin": "hé diǎn",
+            "meaning": "order together"
+          },
+          {
+            "chinese": "口味",
+            "pinyin": "kǒu wèi",
+            "meaning": "taste"
+          },
+          {
+            "chinese": "分开装",
+            "pinyin": "fēn kāi zhuāng",
+            "meaning": "pack separately"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "合",
+            "meaning": "In 合点 · order together",
+            "pinyin": "hé"
+          },
+          {
+            "chinese": "口",
+            "meaning": "In 口味 · taste",
+            "pinyin": "kǒu"
+          }
+        ],
+        "task": "在预算和口味限制下达成共同订单",
+        "needs": [
+          98,
+          127,
+          132,
+          198
+        ]
+      }
+    ],
+    "summary": "Reserving a table · Eat here or take away · When rice sells out · Checking an order number · A missing dish · Sharing a menu"
+  },
+  {
+    "title": "Directions and public transport · 问路与搭车",
+    "topic": "Travel",
+    "after": 21,
+    "sections": [
+      {
+        "title": "Finding the train entrance · 轻轨站问方向",
+        "video": "ms031",
+        "words": [
+          {
+            "chinese": "请问，入口在哪儿？",
+            "pinyin": "qǐng wèn， rù kǒu zài nǎ ér？",
+            "meaning": "Excuse me, where is the entrance?"
+          },
+          {
+            "chinese": "往右走。",
+            "pinyin": "wǎng yòu zǒu。",
+            "meaning": "Go right."
+          },
+          {
+            "chinese": "轻轨",
+            "pinyin": "qīng guǐ",
+            "meaning": "light rail"
+          },
+          {
+            "chinese": "入口",
+            "pinyin": "rù kǒu",
+            "meaning": "entrance"
+          },
+          {
+            "chinese": "出口",
+            "pinyin": "chū kǒu",
+            "meaning": "exit"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "轻",
+            "meaning": "In 轻轨 · light rail",
+            "pinyin": "qīng"
+          },
+          {
+            "chinese": "入",
+            "meaning": "In 入口 · entrance",
+            "pinyin": "rù"
+          }
+        ],
+        "task": "换一张站内图，复述入口方向",
+        "needs": [
+          71,
+          73,
+          83
+        ]
+      },
+      {
+        "title": "Buying a one-way ticket · 车站买单程票",
+        "video": "ms032",
+        "words": [
+          {
+            "chinese": "我要两张到中央车站的票。",
+            "pinyin": "wǒ yào liǎng zhāng dào zhōng yāng chē zhàn de piào。",
+            "meaning": "Two tickets to Central Station, please."
+          },
+          {
+            "chinese": "好的。",
+            "pinyin": "hǎo de。",
+            "meaning": "Sure."
+          },
+          {
+            "chinese": "单程票",
+            "pinyin": "dān chéng piào",
+            "meaning": "one-way ticket"
+          },
+          {
+            "chinese": "终点站",
+            "pinyin": "zhōng diǎn zhàn",
+            "meaning": "terminus"
+          },
+          {
+            "chinese": "我",
+            "meaning": "I or me",
+            "pinyin": "wǒ"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "单",
+            "meaning": "In 单程票 · one-way ticket",
+            "pinyin": "dān"
+          },
+          {
+            "chinese": "终",
+            "meaning": "In 终点站 · terminus",
+            "pinyin": "zhōng"
+          }
+        ],
+        "task": "更改人数与目的地，复述新票面",
+        "needs": [
+          65,
+          68,
+          73,
+          81
+        ]
+      },
+      {
+        "title": "Changing buses · 公交换乘",
+        "video": "ms033",
+        "words": [
+          {
+            "chinese": "先坐三路，再换五路。",
+            "pinyin": "xiān zuò sān lù， zài huàn wǔ lù。",
+            "meaning": "Take route three, then change to five."
+          },
+          {
+            "chinese": "在哪儿换？",
+            "pinyin": "zài nǎ ér huàn？",
+            "meaning": "Where do I change?"
+          },
+          {
+            "chinese": "上车",
+            "pinyin": "shàng chē",
+            "meaning": "board"
+          },
+          {
+            "chinese": "换乘",
+            "pinyin": "huàn chéng",
+            "meaning": "transfer"
+          },
+          {
+            "chinese": "下车",
+            "pinyin": "xià chē",
+            "meaning": "get off"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "上",
+            "meaning": "In 上车 · board",
+            "pinyin": "shàng"
+          },
+          {
+            "chinese": "换",
+            "meaning": "In 换乘 · transfer",
+            "pinyin": "huàn"
+          }
+        ],
+        "task": "为新路线说出车次和换乘点",
+        "needs": [
+          73,
+          85,
+          86
+        ]
+      },
+      {
+        "title": "Confirming a pickup · 确认网约车",
+        "video": "ms034",
+        "words": [
+          {
+            "chinese": "请问，您在哪儿？",
+            "pinyin": "qǐng wèn， nín zài nǎ ér？",
+            "meaning": "Where are you?"
+          },
+          {
+            "chinese": "我在东门，车牌尾号是二三。",
+            "pinyin": "wǒ zài dōng mén， chē pái wěi hào shì èr sān。",
+            "meaning": "East gate. The plate ends in two three."
+          },
+          {
+            "chinese": "车牌",
+            "pinyin": "chē pái",
+            "meaning": "license plate"
+          },
+          {
+            "chinese": "上车点",
+            "pinyin": "shàng chē diǎn",
+            "meaning": "pickup point"
+          },
+          {
+            "chinese": "路口",
+            "pinyin": "lù kǒu",
+            "meaning": "junction"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "车",
+            "meaning": "In 车牌 · license plate",
+            "pinyin": "chē"
+          },
+          {
+            "chinese": "上",
+            "meaning": "In 上车点 · pickup point",
+            "pinyin": "shàng"
+          }
+        ],
+        "task": "根据地点和尾号匹配车辆",
+        "needs": [
+          62,
+          70,
+          71,
+          83
+        ]
+      }
+    ],
+    "summary": "Finding the train entrance · Buying a one-way ticket · Changing buses · Confirming a pickup"
+  },
+  {
+    "title": "Airport changes and hotel check-in · 机场与酒店",
+    "topic": "Travel",
+    "after": 44,
+    "sections": [
+      {
+        "title": "A gate change · 机场找登机口",
+        "video": "ms035",
+        "words": [
+          {
+            "chinese": "还是六号登机口吗？",
+            "pinyin": "hái shì liù hào dēng jī kǒu ma？",
+            "meaning": "Is it still gate six?"
+          },
+          {
+            "chinese": "改到九号了。",
+            "pinyin": "gǎi dào jiǔ hào le。",
+            "meaning": "It has changed to gate nine."
+          },
+          {
+            "chinese": "登机口",
+            "pinyin": "dēng jī kǒu",
+            "meaning": "boarding gate"
+          },
+          {
+            "chinese": "广播",
+            "pinyin": "guǎng bō",
+            "meaning": "announcement"
+          },
+          {
+            "chinese": "变更",
+            "pinyin": "biàn gēng",
+            "meaning": "change"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "登",
+            "meaning": "In 登机口 · boarding gate",
+            "pinyin": "dēng"
+          },
+          {
+            "chinese": "广",
+            "meaning": "In 广播 · announcement",
+            "pinyin": "guǎng"
+          }
+        ],
+        "task": "只记录最终登机口和登机时间",
+        "needs": [
+          62,
+          71,
+          75,
+          169
+        ]
+      },
+      {
+        "title": "Checking into a hotel · 酒店前台入住",
+        "video": "ms036",
+        "words": [
+          {
+            "chinese": "您预订过房间吗？",
+            "pinyin": "nín yù dìng guò fáng jiān ma？",
+            "meaning": "Have you booked a room?"
+          },
+          {
+            "chinese": "订过，我叫小林，住两晚。",
+            "pinyin": "dìng guò， wǒ jiào xiǎo lín， zhù liǎng wǎn。",
+            "meaning": "Yes, under Xiaolin, for two nights."
+          },
+          {
+            "chinese": "预订",
+            "pinyin": "yù dìng",
+            "meaning": "reserve"
+          },
+          {
+            "chinese": "房间",
+            "pinyin": "fáng jiān",
+            "meaning": "room"
+          },
+          {
+            "chinese": "晚",
+            "pinyin": "wǎn",
+            "meaning": "night"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "预",
+            "meaning": "In 预订 · reserve",
+            "pinyin": "yù"
+          },
+          {
+            "chinese": "房",
+            "meaning": "In 房间 · room",
+            "pinyin": "fáng"
+          }
+        ],
+        "task": "核对姓名与晚数，选对房卡",
+        "needs": [
+          53,
+          65,
+          77,
+          90
+        ]
+      },
+      {
+        "title": "Storing luggage · 寄存行李",
+        "video": "ms037",
+        "words": [
+          {
+            "chinese": "我可以寄存行李吗？",
+            "pinyin": "wǒ ké yǐ jì cún xíng lǐ ma？",
+            "meaning": "May I leave my luggage here?"
+          },
+          {
+            "chinese": "可以，下午五点来取。",
+            "pinyin": "ké yǐ， xià wǔ wǔ diǎn lái qǔ。",
+            "meaning": "Yes, collect it at five this afternoon."
+          },
+          {
+            "chinese": "寄存",
+            "pinyin": "jì cún",
+            "meaning": "store temporarily"
+          },
+          {
+            "chinese": "行李",
+            "pinyin": "xíng lǐ",
+            "meaning": "luggage"
+          },
+          {
+            "chinese": "取件",
+            "pinyin": "qǔ jiàn",
+            "meaning": "collect an item"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "寄",
+            "meaning": "In 寄存 · store temporarily",
+            "pinyin": "jì"
+          },
+          {
+            "chinese": "行",
+            "meaning": "In 行李 · luggage",
+            "pinyin": "xíng"
+          }
+        ],
+        "task": "确认寄存件数和取件时间",
+        "needs": [
+          68,
+          75,
+          82,
+          83
+        ]
+      },
+      {
+        "title": "Comparing ticket prices · 景点买票",
+        "video": "ms038",
+        "words": [
+          {
+            "chinese": "学生票比全票便宜多少？",
+            "pinyin": "xué shēng piào bǐ quán piào pián yi duō shǎo？",
+            "meaning": "How much cheaper is a student ticket?"
+          },
+          {
+            "chinese": "便宜十块。",
+            "pinyin": "pián yi shí kuài。",
+            "meaning": "Ten yuan less."
+          },
+          {
+            "chinese": "学生票",
+            "pinyin": "xué shēng piào",
+            "meaning": "student ticket"
+          },
+          {
+            "chinese": "全票",
+            "pinyin": "quán piào",
+            "meaning": "full ticket"
+          },
+          {
+            "chinese": "证件",
+            "pinyin": "zhèng jiàn",
+            "meaning": "identification"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "学",
+            "meaning": "In 学生票 · student ticket",
+            "pinyin": "xué"
+          },
+          {
+            "chinese": "全",
+            "meaning": "In 全票 · full ticket",
+            "pinyin": "quán"
+          }
+        ],
+        "task": "按身份选票并核对价差",
+        "needs": [
+          62,
+          68,
+          97,
+          99
+        ]
+      },
+      {
+        "title": "Rebooking a delayed train · 火车晚点改签",
+        "video": "ms039",
+        "words": [
+          {
+            "chinese": "如果七点才到，能改签吗？",
+            "pinyin": "rú guǒ qī diǎn cái dào， néng gǎi qiān ma？",
+            "meaning": "If I only arrive at seven, can I change my ticket?"
+          },
+          {
+            "chinese": "可以改到八点。",
+            "pinyin": "ké yǐ gǎi dào bā diǎn。",
+            "meaning": "We can move it to eight."
+          },
+          {
+            "chinese": "晚点",
+            "pinyin": "wǎn diǎn",
+            "meaning": "delayed"
+          },
+          {
+            "chinese": "改签",
+            "pinyin": "gǎi qiān",
+            "meaning": "rebook"
+          },
+          {
+            "chinese": "下一班",
+            "pinyin": "xià yī bān",
+            "meaning": "next departure"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "晚",
+            "meaning": "In 晚点 · delayed",
+            "pinyin": "wǎn"
+          },
+          {
+            "chinese": "改",
+            "meaning": "In 改签 · rebook",
+            "pinyin": "gǎi"
+          }
+        ],
+        "task": "从两班车里挑一班能赶上的并复述",
+        "needs": [
+          75,
+          95,
+          123,
+          138
+        ]
+      },
+      {
+        "title": "Lost luggage · 旅行中找回行李",
+        "video": "ms040",
+        "words": [
+          {
+            "chinese": "你找哪一个？",
+            "pinyin": "nǐ zhǎo nǎ yí gè？",
+            "meaning": "Which one are you looking for?"
+          },
+          {
+            "chinese": "昨天托运的那个蓝箱子。",
+            "pinyin": "zuó tiān tuō yùn de nà ge lán xiāng zi。",
+            "meaning": "The blue suitcase I checked in yesterday."
+          },
+          {
+            "chinese": "行李箱",
+            "pinyin": "xíng lǐ xiāng",
+            "meaning": "suitcase"
+          },
+          {
+            "chinese": "标签",
+            "pinyin": "biāo qiān",
+            "meaning": "label"
+          },
+          {
+            "chinese": "失物处",
+            "pinyin": "shī wù chù",
+            "meaning": "lost and found"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "行",
+            "meaning": "In 行李箱 · suitcase",
+            "pinyin": "xíng"
+          },
+          {
+            "chinese": "标",
+            "meaning": "In 标签 · label",
+            "pinyin": "biāo"
+          }
+        ],
+        "task": "用两条特征排除相似行李，说明取回地点",
+        "needs": [
+          47,
+          67,
+          104,
+          117
+        ]
+      }
+    ],
+    "summary": "A gate change · Checking into a hotel · Storing luggage · Comparing ticket prices · Rebooking a delayed train · Lost luggage"
+  },
+  {
+    "title": "Shopping and comparing prices · 购物与价格",
+    "topic": "Travel",
+    "after": 21,
+    "sections": [
+      {
+        "title": "Buying stationery · 文具店买用品",
+        "video": "ms041",
+        "words": [
+          {
+            "chinese": "我要两支笔，一个本子。",
+            "pinyin": "wǒ yào liǎng zhī bǐ， yí gè běn zi。",
+            "meaning": "Two pens and one notebook, please."
+          },
+          {
+            "chinese": "一共六块。",
+            "pinyin": "yī gòng liù kuài。",
+            "meaning": "Six yuan altogether."
+          },
+          {
+            "chinese": "笔",
+            "pinyin": "bǐ",
+            "meaning": "pen"
+          },
+          {
+            "chinese": "本子",
+            "pinyin": "běn zi",
+            "meaning": "notebook"
+          },
+          {
+            "chinese": "支",
+            "pinyin": "zhī",
+            "meaning": "measure for pens"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "笔",
+            "meaning": "In 笔 · pen",
+            "pinyin": "bǐ"
+          },
+          {
+            "chinese": "本",
+            "meaning": "In 本子 · notebook",
+            "pinyin": "běn"
+          }
+        ],
+        "task": "替换数量和物品，核对量词及总价",
+        "needs": [
+          64,
+          65,
+          68,
+          81
+        ]
+      },
+      {
+        "title": "Choosing fruit · 夜市挑水果",
+        "video": "ms042",
+        "words": [
+          {
+            "chinese": "哪种更甜？",
+            "pinyin": "nǎ zhǒng gèng tián？",
+            "meaning": "Which kind is sweeter?"
+          },
+          {
+            "chinese": "这种比那种甜。",
+            "pinyin": "zhè zhǒng bǐ nà zhǒng tián。",
+            "meaning": "This one is sweeter than that one."
+          },
+          {
+            "chinese": "斤",
+            "pinyin": "jīn",
+            "meaning": "jin"
+          },
+          {
+            "chinese": "甜",
+            "pinyin": "tián",
+            "meaning": "sweet"
+          },
+          {
+            "chinese": "酸",
+            "pinyin": "suān",
+            "meaning": "sour"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "斤",
+            "meaning": "In 斤 · jin",
+            "pinyin": "jīn"
+          },
+          {
+            "chinese": "甜",
+            "meaning": "In 甜 · sweet",
+            "pinyin": "tián"
+          }
+        ],
+        "task": "依据新偏好选择并问价格",
+        "needs": [
+          68,
+          79,
+          96,
+          97
+        ]
+      },
+      {
+        "title": "Trying a larger size · 试衣间换尺码",
+        "video": "ms043",
+        "words": [
+          {
+            "chinese": "这件有点儿小，能换大一点的吗？",
+            "pinyin": "zhè jiàn yóu diǎn ér xiǎo， néng huàn dà yī diǎn de ma？",
+            "meaning": "This is a little small. Could I try a bigger one?"
+          },
+          {
+            "chinese": "可以。",
+            "pinyin": "ké yǐ。",
+            "meaning": "Sure."
+          },
+          {
+            "chinese": "尺码",
+            "pinyin": "chí mǎ",
+            "meaning": "size"
+          },
+          {
+            "chinese": "件",
+            "pinyin": "jiàn",
+            "meaning": "clothing measure"
+          },
+          {
+            "chinese": "试穿",
+            "pinyin": "shì chuān",
+            "meaning": "try on"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "尺",
+            "meaning": "In 尺码 · size",
+            "pinyin": "chí"
+          },
+          {
+            "chinese": "件",
+            "meaning": "In 件 · clothing measure",
+            "pinyin": "jiàn"
+          }
+        ],
+        "task": "换成太大或太长，提出准确要求",
+        "needs": [
+          67,
+          83,
+          96,
+          97
+        ]
+      },
+      {
+        "title": "Reading a discount sign · 超市读促销牌",
+        "video": "ms044",
+        "words": [
+          {
+            "chinese": "买一件也打折吗？",
+            "pinyin": "mǎi yī jiàn yě dǎ zhé ma？",
+            "meaning": "Does one item qualify for a discount?"
+          },
+          {
+            "chinese": "只有买两件才打折。",
+            "pinyin": "zhí yǒu mǎi liǎng jiàn cái dǎ zhé。",
+            "meaning": "Only if you buy two."
+          },
+          {
+            "chinese": "折扣",
+            "pinyin": "zhé kòu",
+            "meaning": "discount"
+          },
+          {
+            "chinese": "满",
+            "pinyin": "mǎn",
+            "meaning": "reach a minimum"
+          },
+          {
+            "chinese": "仅限",
+            "pinyin": "jǐn xiàn",
+            "meaning": "limited to"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "折",
+            "meaning": "In 折扣 · discount",
+            "pinyin": "zhé"
+          },
+          {
+            "chinese": "满",
+            "meaning": "In 满 · reach a minimum",
+            "pinyin": "mǎn"
+          }
+        ],
+        "task": "判断两张小票是否符合优惠条件",
+        "needs": [
+          62,
+          68,
+          124,
+          183
+        ]
+      },
+      {
+        "title": "Delivery or pickup · 网上下单选配送",
+        "video": "ms045",
+        "words": [
+          {
+            "chinese": "自取还是配送？",
+            "pinyin": "zì qǔ hái shì pèi sòng？",
+            "meaning": "Pickup or delivery?"
+          },
+          {
+            "chinese": "我想自取，什么时候能拿？",
+            "pinyin": "wǒ xiǎng zì qǔ， shén me shí hòu néng ná？",
+            "meaning": "Pickup, please. When will it be ready?"
+          },
+          {
+            "chinese": "自取",
+            "pinyin": "zì qǔ",
+            "meaning": "self pickup"
+          },
+          {
+            "chinese": "配送",
+            "pinyin": "pèi sòng",
+            "meaning": "delivery"
+          },
+          {
+            "chinese": "预计",
+            "pinyin": "yù jì",
+            "meaning": "estimate"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "自",
+            "meaning": "In 自取 · self pickup",
+            "pinyin": "zì"
+          },
+          {
+            "chinese": "配",
+            "meaning": "In 配送 · delivery",
+            "pinyin": "pèi"
+          }
+        ],
+        "task": "根据新日期改选收货方式",
+        "needs": [
+          74,
+          77,
+          79,
+          93
+        ]
+      }
+    ],
+    "summary": "Buying stationery · Choosing fruit · Trying a larger size · Reading a discount sign · Delivery or pickup"
+  },
+  {
+    "title": "Everyday services and refunds · 生活服务与退换",
+    "topic": "Daily life",
+    "after": 29,
+    "sections": [
+      {
+        "title": "Using a parcel locker · 快递柜取件",
+        "video": "ms046",
+        "words": [
+          {
+            "chinese": "先输入号码，再按确认。",
+            "pinyin": "xiān shū rù hào mǎ， zài àn què rèn。",
+            "meaning": "Enter your number, then press confirm."
+          },
+          {
+            "chinese": "我找到柜门了。",
+            "pinyin": "wǒ zhǎo dào guì mén le。",
+            "meaning": "I found the locker door."
+          },
+          {
+            "chinese": "柜门",
+            "pinyin": "guì mén",
+            "meaning": "locker door"
+          },
+          {
+            "chinese": "取件码",
+            "pinyin": "qǔ jiàn mǎ",
+            "meaning": "collection code"
+          },
+          {
+            "chinese": "按钮",
+            "pinyin": "àn niǔ",
+            "meaning": "button"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "柜",
+            "meaning": "In 柜门 · locker door",
+            "pinyin": "guì"
+          },
+          {
+            "chinese": "取",
+            "meaning": "In 取件码 · collection code",
+            "pinyin": "qǔ"
+          }
+        ],
+        "task": "把取件步骤排序，按另一组示例号码确认位置",
+        "needs": [
+          62,
+          71,
+          86,
+          102
+        ]
+      },
+      {
+        "title": "Exchanging a damaged cup · 退换破损商品",
+        "video": "ms047",
+        "words": [
+          {
+            "chinese": "杯子被压坏了，可以换一个吗？",
+            "pinyin": "bēi zi bèi yā huài le， ké yǐ huàn yí gè ma？",
+            "meaning": "The cup was crushed. May I exchange it?"
+          },
+          {
+            "chinese": "可以。",
+            "pinyin": "ké yǐ。",
+            "meaning": "Certainly."
+          },
+          {
+            "chinese": "裂纹",
+            "pinyin": "liè wén",
+            "meaning": "crack"
+          },
+          {
+            "chinese": "换货",
+            "pinyin": "huàn huò",
+            "meaning": "exchange goods"
+          },
+          {
+            "chinese": "小票",
+            "pinyin": "xiǎo piào",
+            "meaning": "receipt"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "裂",
+            "meaning": "In 裂纹 · crack",
+            "pinyin": "liè"
+          },
+          {
+            "chinese": "换",
+            "meaning": "In 换货 · exchange goods",
+            "pinyin": "huàn"
+          }
+        ],
+        "task": "根据新照片说明问题和期望处理方式",
+        "needs": [
+          88,
+          101,
+          113,
+          138
+        ]
+      },
+      {
+        "title": "Getting a haircut · 理发店说明长度",
+        "video": "ms048",
+        "words": [
+          {
+            "chinese": "请把两边剪短一点。",
+            "pinyin": "qǐng bǎ liǎng biān jiǎn duǎn yì diǎn。",
+            "meaning": "Please trim the sides a little."
+          },
+          {
+            "chinese": "刘海呢？",
+            "pinyin": "liú hǎi ne？",
+            "meaning": "What about the fringe?"
+          },
+          {
+            "chinese": "刘海",
+            "pinyin": "liú hǎi",
+            "meaning": "fringe"
+          },
+          {
+            "chinese": "两边",
+            "pinyin": "liǎng biān",
+            "meaning": "both sides"
+          },
+          {
+            "chinese": "修短",
+            "pinyin": "xiū duǎn",
+            "meaning": "trim"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "刘",
+            "meaning": "In 刘海 · fringe",
+            "pinyin": "liú"
+          },
+          {
+            "chinese": "两",
+            "meaning": "In 两边 · both sides",
+            "pinyin": "liǎng"
+          }
+        ],
+        "task": "换参考图，说出一处要改和一处保留",
+        "needs": [
+          70,
+          83,
+          96,
+          111
+        ]
+      },
+      {
+        "title": "Collecting dry cleaning · 洗衣店取衣",
+        "video": "ms049",
+        "words": [
+          {
+            "chinese": "我的外套洗好了吗？",
+            "pinyin": "wǒ de wài tào xǐ hǎo le ma？",
+            "meaning": "Is my coat ready?"
+          },
+          {
+            "chinese": "还没，明天来取。",
+            "pinyin": "hái méi， míng tiān lái qǔ。",
+            "meaning": "Not yet. Come tomorrow."
+          },
+          {
+            "chinese": "取衣单",
+            "pinyin": "qǔ yī dān",
+            "meaning": "collection slip"
+          },
+          {
+            "chinese": "外套",
+            "pinyin": "wài tào",
+            "meaning": "coat"
+          },
+          {
+            "chinese": "干洗",
+            "pinyin": "gān xǐ",
+            "meaning": "dry cleaning"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "取",
+            "meaning": "In 取衣单 · collection slip",
+            "pinyin": "qǔ"
+          },
+          {
+            "chinese": "外",
+            "meaning": "In 外套 · coat",
+            "pinyin": "wài"
+          }
+        ],
+        "task": "核对另一张单据的物品和取衣日",
+        "needs": [
+          62,
+          74,
+          93,
+          102
+        ]
+      },
+      {
+        "title": "A repair quote · 维修店核对报价",
+        "video": "ms050",
+        "words": [
+          {
+            "chinese": "换件快但贵，不如先修。",
+            "pinyin": "huàn jiàn kuài dàn guì， bù rú xiān xiū。",
+            "meaning": "Replacement is quick but expensive. Try a repair first."
+          },
+          {
+            "chinese": "那要等多久？",
+            "pinyin": "nà yào děng duō jiǔ？",
+            "meaning": "How long would I wait?"
+          },
+          {
+            "chinese": "修理",
+            "pinyin": "xiū lǐ",
+            "meaning": "repair"
+          },
+          {
+            "chinese": "换件",
+            "pinyin": "huàn jiàn",
+            "meaning": "replace a part"
+          },
+          {
+            "chinese": "工时",
+            "pinyin": "gōng shí",
+            "meaning": "labour time"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "修",
+            "meaning": "In 修理 · repair",
+            "pinyin": "xiū"
+          },
+          {
+            "chinese": "换",
+            "meaning": "In 换件 · replace a part",
+            "pinyin": "huàn"
+          }
+        ],
+        "task": "按新的预算选择并说明取舍",
+        "needs": [
+          68,
+          77,
+          127,
+          190
+        ]
+      }
+    ],
+    "summary": "Using a parcel locker · Exchanging a damaged cup · Getting a haircut · Collecting dry cleaning · A repair quote"
+  },
+  {
+    "title": "Visiting friends and family · 做客和邀约",
+    "topic": "Personal interest",
+    "after": 14,
+    "sections": [
+      {
+        "title": "Meeting a family · 认识朋友的家人",
+        "video": "ms051",
+        "words": [
+          {
+            "chinese": "这是你姐姐吗？",
+            "pinyin": "zhè shì nǐ jiě jiě ma？",
+            "meaning": "Is this your older sister?"
+          },
+          {
+            "chinese": "是，这是我姐姐。",
+            "pinyin": "shì， zhè shì wǒ jiě jiě。",
+            "meaning": "Yes, this is my older sister."
+          },
+          {
+            "chinese": "爸爸",
+            "pinyin": "bà bà",
+            "meaning": "father"
+          },
+          {
+            "chinese": "妈妈",
+            "pinyin": "mā mā",
+            "meaning": "mother"
+          },
+          {
+            "chinese": "姐姐",
+            "pinyin": "jiě jiě",
+            "meaning": "older sister"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "爸",
+            "meaning": "In 爸爸 · father",
+            "pinyin": "bà"
+          },
+          {
+            "chinese": "妈",
+            "meaning": "In 妈妈 · mother",
+            "pinyin": "mā"
+          }
+        ],
+        "task": "换照片后介绍两个人物关系",
+        "needs": [
+          52,
+          55,
+          58
+        ]
+      },
+      {
+        "title": "Visiting a friend · 朋友家做客",
+        "video": "ms052",
+        "words": [
+          {
+            "chinese": "喝茶还是喝水？",
+            "pinyin": "hē chá hái shì hē shuǐ？",
+            "meaning": "Tea or water?"
+          },
+          {
+            "chinese": "水，谢谢。茶就不用了。",
+            "pinyin": "shuǐ， xiè xiè。 chá jiù bú yòng le。",
+            "meaning": "Water, thanks. No tea for me."
+          },
+          {
+            "chinese": "喝茶",
+            "pinyin": "hē chá",
+            "meaning": "drink tea"
+          },
+          {
+            "chinese": "水",
+            "pinyin": "shuǐ",
+            "meaning": "water"
+          },
+          {
+            "chinese": "请坐",
+            "pinyin": "qǐng zuò",
+            "meaning": "please sit"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "喝",
+            "meaning": "In 喝茶 · drink tea",
+            "pinyin": "hē"
+          },
+          {
+            "chinese": "水",
+            "meaning": "In 水 · water",
+            "pinyin": "shuǐ"
+          }
+        ],
+        "task": "接受一项招待并礼貌谢绝另一项",
+        "needs": [
+          3,
+          79,
+          81
+        ]
+      },
+      {
+        "title": "A film invitation · 约朋友看电影",
+        "video": "ms053",
+        "words": [
+          {
+            "chinese": "周六一起看电影怎么样？",
+            "pinyin": "zhōu liù yī qǐ kàn diàn yǐng zěn me yàng？",
+            "meaning": "How about seeing a film on Saturday?"
+          },
+          {
+            "chinese": "好，几点？",
+            "pinyin": "hǎo， jǐ diǎn？",
+            "meaning": "Sounds good. What time?"
+          },
+          {
+            "chinese": "电影",
+            "pinyin": "diàn yǐng",
+            "meaning": "film"
+          },
+          {
+            "chinese": "场次",
+            "pinyin": "chǎng cì",
+            "meaning": "showtime"
+          },
+          {
+            "chinese": "周末",
+            "pinyin": "zhōu mò",
+            "meaning": "weekend"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "电",
+            "meaning": "In 电影 · film",
+            "pinyin": "diàn"
+          },
+          {
+            "chinese": "场",
+            "meaning": "In 场次 · showtime",
+            "pinyin": "chǎng"
+          }
+        ],
+        "task": "协商日期、时间并做最后确认",
+        "needs": [
+          75,
+          76,
+          84
+        ]
+      },
+      {
+        "title": "Planning a birthday · 生日聚会分工",
+        "video": "ms054",
+        "words": [
+          {
+            "chinese": "我请小文买蛋糕，你帮我布置好吗？",
+            "pinyin": "wǒ qǐng xiǎo wén mǎi dàn gāo， nǐ bāng wǒ bù zhì hǎo ma？",
+            "meaning": "I will ask Xiaowen to buy a cake. Can you help decorate?"
+          },
+          {
+            "chinese": "好。",
+            "pinyin": "hǎo。",
+            "meaning": "Sure."
+          },
+          {
+            "chinese": "蛋糕",
+            "pinyin": "dàn gāo",
+            "meaning": "cake"
+          },
+          {
+            "chinese": "布置",
+            "pinyin": "bù zhì",
+            "meaning": "decorate"
+          },
+          {
+            "chinese": "邀请",
+            "pinyin": "yāo qǐng",
+            "meaning": "invite"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "蛋",
+            "meaning": "In 蛋糕 · cake",
+            "pinyin": "dàn"
+          },
+          {
+            "chinese": "布",
+            "meaning": "In 布置 · decorate",
+            "pinyin": "bù"
+          }
+        ],
+        "task": "缺席一人后重新分配两项任务",
+        "needs": [
+          65,
+          76,
+          114,
+          115
+        ]
+      }
+    ],
+    "summary": "Meeting a family · Visiting a friend · A film invitation · Planning a birthday"
+  },
+  {
+    "title": "Roommates and shared spaces · 室友生活",
+    "topic": "Daily life",
+    "after": 31,
+    "sections": [
+      {
+        "title": "A shared kitchen · 共用厨房收拾物品",
+        "video": "ms055",
+        "words": [
+          {
+            "chinese": "请把碗放进柜子，别把门开着。",
+            "pinyin": "qǐng bǎ wǎn fàng jìn guì zi， bié bǎ mén kāi zhe。",
+            "meaning": "Please put the bowls away and close the door."
+          },
+          {
+            "chinese": "好。",
+            "pinyin": "hǎo。",
+            "meaning": "Okay."
+          },
+          {
+            "chinese": "冰箱",
+            "pinyin": "bīng xiāng",
+            "meaning": "fridge"
+          },
+          {
+            "chinese": "碗",
+            "pinyin": "wǎn",
+            "meaning": "bowl"
+          },
+          {
+            "chinese": "橱柜",
+            "pinyin": "chú guì",
+            "meaning": "cupboard"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "冰",
+            "meaning": "In 冰箱 · fridge",
+            "pinyin": "bīng"
+          },
+          {
+            "chinese": "碗",
+            "meaning": "In 碗 · bowl",
+            "pinyin": "wǎn"
+          }
+        ],
+        "task": "按新厨房图说明两件物品的去向",
+        "needs": [
+          70,
+          91,
+          111,
+          112
+        ]
+      },
+      {
+        "title": "Sharing the chores · 合租安排打扫",
+        "video": "ms056",
+        "words": [
+          {
+            "chinese": "我周一扫地，你周二拖地。",
+            "pinyin": "wǒ zhōu yī sǎo dì， nǐ zhōu èr tuō dì。",
+            "meaning": "I sweep Monday. You mop Tuesday."
+          },
+          {
+            "chinese": "周二我没空。",
+            "pinyin": "zhōu èr wǒ méi kòng。",
+            "meaning": "I am busy on Tuesday."
+          },
+          {
+            "chinese": "轮流",
+            "pinyin": "lún liú",
+            "meaning": "take turns"
+          },
+          {
+            "chinese": "值日",
+            "pinyin": "zhí rì",
+            "meaning": "on duty"
+          },
+          {
+            "chinese": "扫地",
+            "pinyin": "sǎo dì",
+            "meaning": "sweep"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "轮",
+            "meaning": "In 轮流 · take turns",
+            "pinyin": "lún"
+          },
+          {
+            "chinese": "值",
+            "meaning": "In 值日 · on duty",
+            "pinyin": "zhí"
+          }
+        ],
+        "task": "互换值日时间并说明先后步骤",
+        "needs": [
+          74,
+          78,
+          86,
+          129
+        ]
+      },
+      {
+        "title": "A noisy neighbour · 邻居沟通噪声",
+        "video": "ms057",
+        "words": [
+          {
+            "chinese": "已经十一点了。",
+            "pinyin": "yǐ jīng shí yì diǎn le。",
+            "meaning": "It is eleven already."
+          },
+          {
+            "chinese": "抱歉，我把音乐关小一点。",
+            "pinyin": "bào qiàn， wǒ bǎ yīn yuè guān xiǎo yì diǎn。",
+            "meaning": "Sorry, I will turn the music down."
+          },
+          {
+            "chinese": "安静",
+            "pinyin": "ān jìng",
+            "meaning": "quiet"
+          },
+          {
+            "chinese": "音乐",
+            "pinyin": "yīn yuè",
+            "meaning": "music"
+          },
+          {
+            "chinese": "音量",
+            "pinyin": "yīn liàng",
+            "meaning": "volume"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "安",
+            "meaning": "In 安静 · quiet",
+            "pinyin": "ān"
+          },
+          {
+            "chinese": "音",
+            "meaning": "In 音乐 · music",
+            "pinyin": "yīn"
+          }
+        ],
+        "task": "辨认委婉提醒，说出具体的解决办法",
+        "needs": [
+          75,
+          96,
+          138,
+          158
+        ]
+      },
+      {
+        "title": "Apologising for being late · 迟到后道歉",
+        "video": "ms058",
+        "words": [
+          {
+            "chinese": "对不起，路上堵车，我现在才到。",
+            "pinyin": "duì bù qǐ， lù shàng dǔ chē， wǒ xiàn zài cái dào。",
+            "meaning": "Sorry, the traffic delayed me."
+          },
+          {
+            "chinese": "没关系。",
+            "pinyin": "méi guān xì。",
+            "meaning": "That is all right."
+          },
+          {
+            "chinese": "等候",
+            "pinyin": "děng hòu",
+            "meaning": "wait"
+          },
+          {
+            "chinese": "堵车",
+            "pinyin": "dǔ chē",
+            "meaning": "traffic jam"
+          },
+          {
+            "chinese": "改约",
+            "pinyin": "gǎi yuē",
+            "meaning": "reschedule"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "等",
+            "meaning": "In 等候 · wait",
+            "pinyin": "děng"
+          },
+          {
+            "chinese": "堵",
+            "meaning": "In 堵车 · traffic jam",
+            "pinyin": "dǔ"
+          }
+        ],
+        "task": "换一个原因，说明迟到并提出补救",
+        "needs": [
+          95,
+          121,
+          130,
+          138
+        ]
+      },
+      {
+        "title": "Clearing up a mix-up · 朋友间澄清误会",
+        "video": "ms059",
+        "words": [
+          {
+            "chinese": "你说的明天是周五吗？",
+            "pinyin": "nǐ shuō de míng tiān shì zhōu wǔ ma？",
+            "meaning": "Do you mean Friday by tomorrow?"
+          },
+          {
+            "chinese": "我指的是周六。",
+            "pinyin": "wǒ zhǐ de shì zhōu liù。",
+            "meaning": "I mean Saturday."
+          },
+          {
+            "chinese": "转告",
+            "pinyin": "zhuǎn gào",
+            "meaning": "pass along"
+          },
+          {
+            "chinese": "误会",
+            "pinyin": "wù huì",
+            "meaning": "misunderstanding"
+          },
+          {
+            "chinese": "约定",
+            "pinyin": "yuē dìng",
+            "meaning": "arrangement"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "转",
+            "meaning": "In 转告 · pass along",
+            "pinyin": "zhuǎn"
+          },
+          {
+            "chinese": "误",
+            "meaning": "In 误会 · misunderstanding",
+            "pinyin": "wù"
+          }
+        ],
+        "task": "改用具体日期重述双方约定",
+        "needs": [
+          139,
+          155,
+          159
+        ]
+      },
+      {
+        "title": "A graduation photo caption · 为毕业照配文",
+        "video": "ms060",
+        "words": [
+          {
+            "chinese": "这句祝福合适吗？",
+            "pinyin": "zhè jù zhù fú hé shì ma？",
+            "meaning": "Is this wish appropriate?"
+          },
+          {
+            "chinese": "换成“一路顺风”更自然。",
+            "pinyin": "huàn chéng “ yī lù shùn fēng ” gèng zì rán。",
+            "meaning": "Wishing them a good trip sounds more natural."
+          },
+          {
+            "chinese": "合照",
+            "pinyin": "hé zhào",
+            "meaning": "group photo"
+          },
+          {
+            "chinese": "祝福",
+            "pinyin": "zhù fú",
+            "meaning": "good wishes"
+          },
+          {
+            "chinese": "一路顺风",
+            "pinyin": "yī lù shùn fēng",
+            "meaning": "have a good trip"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "合",
+            "meaning": "In 合照 · group photo",
+            "pinyin": "hé"
+          },
+          {
+            "chinese": "祝",
+            "meaning": "In 祝福 · good wishes",
+            "pinyin": "zhù"
+          }
+        ],
+        "task": "为朋友和老师分别写一条贴合照片的寄语",
+        "needs": [
+          150,
+          152,
+          181,
+          192
+        ]
+      }
+    ],
+    "summary": "A shared kitchen · Sharing the chores · A noisy neighbour · Apologising for being late · Clearing up a mix-up · A graduation photo caption"
+  },
+  {
+    "title": "First week at work and taking messages · 入职与留言",
+    "topic": "Work and career",
+    "after": 21,
+    "sections": [
+      {
+        "title": "An intern checks in · 实习第一天报到",
+        "video": "ms061",
+        "words": [
+          {
+            "chinese": "我是新来的实习生，请问人事部在哪儿？",
+            "pinyin": "wǒ shì xīn lái de shí xí shēng， qǐng wèn rén shì bù zài nǎ ér？",
+            "meaning": "I am the new intern. Where is human resources?"
+          },
+          {
+            "chinese": "在楼上。",
+            "pinyin": "zài lóu shàng。",
+            "meaning": "Upstairs."
+          },
+          {
+            "chinese": "实习生",
+            "pinyin": "shí xí shēng",
+            "meaning": "intern"
+          },
+          {
+            "chinese": "前台",
+            "pinyin": "qián tái",
+            "meaning": "front desk"
+          },
+          {
+            "chinese": "部门",
+            "pinyin": "bù mén",
+            "meaning": "department"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "实",
+            "meaning": "In 实习生 · intern",
+            "pinyin": "shí"
+          },
+          {
+            "chinese": "前",
+            "meaning": "In 前台 · front desk",
+            "pinyin": "qián"
+          }
+        ],
+        "task": "更换部门，完成介绍和问路",
+        "needs": [
+          52,
+          53,
+          71,
+          83
+        ]
+      },
+      {
+        "title": "Taking a phone message · 接听办公室电话",
+        "video": "ms062",
+        "words": [
+          {
+            "chinese": "请告诉小林，三点给我回电话。",
+            "pinyin": "qǐng gào sù xiǎo lín， sān diǎn gěi wǒ huí diàn huà。",
+            "meaning": "Please tell Xiaolin to call me back at three."
+          },
+          {
+            "chinese": "请再说一遍。",
+            "pinyin": "qǐng zài shuō yī biàn。",
+            "meaning": "Please repeat that."
+          },
+          {
+            "chinese": "留言",
+            "pinyin": "liú yán",
+            "meaning": "leave a message"
+          },
+          {
+            "chinese": "回电",
+            "pinyin": "huí diàn",
+            "meaning": "call back"
+          },
+          {
+            "chinese": "分机",
+            "pinyin": "fēn jī",
+            "meaning": "extension"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "留",
+            "meaning": "In 留言 · leave a message",
+            "pinyin": "liú"
+          },
+          {
+            "chinese": "回",
+            "meaning": "In 回电 · call back",
+            "pinyin": "huí"
+          }
+        ],
+        "task": "听第二条留言，记录对象、时间和动作",
+        "needs": [
+          17,
+          53,
+          75,
+          115
+        ]
+      },
+      {
+        "title": "Meeting a supervisor · 预约导师面谈",
+        "video": "ms063",
+        "words": [
+          {
+            "chinese": "老师，周三方便吗？",
+            "pinyin": "lǎo shī， zhōu sān fāng biàn ma？",
+            "meaning": "Would Wednesday work for you, Professor?"
+          },
+          {
+            "chinese": "下午两点可以。",
+            "pinyin": "xià wǔ liǎng diǎn ké yǐ。",
+            "meaning": "Two in the afternoon works."
+          },
+          {
+            "chinese": "导师",
+            "pinyin": "dǎo shī",
+            "meaning": "supervisor"
+          },
+          {
+            "chinese": "面谈",
+            "pinyin": "miàn tán",
+            "meaning": "meet in person"
+          },
+          {
+            "chinese": "时间表",
+            "pinyin": "shí jiān biǎo",
+            "meaning": "schedule"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "导",
+            "meaning": "In 导师 · supervisor",
+            "pinyin": "dǎo"
+          },
+          {
+            "chinese": "面",
+            "meaning": "In 面谈 · meet in person",
+            "pinyin": "miàn"
+          }
+        ],
+        "task": "从两个时间中选一个并礼貌确认",
+        "needs": [
+          75,
+          76,
+          83,
+          138
+        ]
+      },
+      {
+        "title": "A shift swap · 申请调整排班",
+        "video": "ms064",
+        "words": [
+          {
+            "chinese": "如果周五换班，你能上早班吗？",
+            "pinyin": "rú guǒ zhōu wǔ huàn bān， nǐ néng shàng zǎo bān ma？",
+            "meaning": "If we swap on Friday, can you work the early shift?"
+          },
+          {
+            "chinese": "我能上晚班。",
+            "pinyin": "wǒ néng shàng wǎn bān。",
+            "meaning": "I can work the late shift."
+          },
+          {
+            "chinese": "早班",
+            "pinyin": "zǎo bān",
+            "meaning": "early shift"
+          },
+          {
+            "chinese": "晚班",
+            "pinyin": "wǎn bān",
+            "meaning": "late shift"
+          },
+          {
+            "chinese": "换班",
+            "pinyin": "huàn bān",
+            "meaning": "swap shifts"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "早",
+            "meaning": "In 早班 · early shift",
+            "pinyin": "zǎo"
+          },
+          {
+            "chinese": "晚",
+            "meaning": "In 晚班 · late shift",
+            "pinyin": "wǎn"
+          }
+        ],
+        "task": "核实对方限制，提出可行的替代日期",
+        "needs": [
+          78,
+          123,
+          138,
+          159
+        ]
+      },
+      {
+        "title": "Handing over work · 交接未完成任务",
+        "video": "ms065",
+        "words": [
+          {
+            "chinese": "资料已经整理好了，名单还没核对。",
+            "pinyin": "zī liào yǐ jīng zhěng lǐ hǎo le， míng dān hái méi hé duì。",
+            "meaning": "The files are sorted but the list still needs checking."
+          },
+          {
+            "chinese": "什么时候要？",
+            "pinyin": "shén me shí hòu yào？",
+            "meaning": "When do you need it?"
+          },
+          {
+            "chinese": "交接",
+            "pinyin": "jiāo jiē",
+            "meaning": "handover"
+          },
+          {
+            "chinese": "清单",
+            "pinyin": "qīng dān",
+            "meaning": "checklist"
+          },
+          {
+            "chinese": "截止",
+            "pinyin": "jié zhǐ",
+            "meaning": "deadline"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "交",
+            "meaning": "In 交接 · handover",
+            "pinyin": "jiāo"
+          },
+          {
+            "chinese": "清",
+            "meaning": "In 清单 · checklist",
+            "pinyin": "qīng"
+          }
+        ],
+        "task": "分清已做、待做和截止时间",
+        "needs": [
+          93,
+          101,
+          102,
+          172
+        ]
+      }
+    ],
+    "summary": "An intern checks in · Taking a phone message · Meeting a supervisor · A shift swap · Handing over work"
+  },
+  {
+    "title": "Internship interviews and project delivery · 求职面试与交付",
+    "topic": "Work and career",
+    "after": 47,
+    "sections": [
+      {
+        "title": "An internship interview · 模拟实习面试",
+        "video": "ms069",
+        "words": [
+          {
+            "chinese": "你解决过什么难题？",
+            "pinyin": "nǐ jiě jué guò shén me nán tí？",
+            "meaning": "What problem have you solved?"
+          },
+          {
+            "chinese": "有一次交付时间突然提前了。",
+            "pinyin": "yǒu yī cì jiāo fù shí jiān tū rán tí qián le。",
+            "meaning": "Once the delivery date was suddenly brought forward."
+          },
+          {
+            "chinese": "经历",
+            "pinyin": "jīng lì",
+            "meaning": "experience"
+          },
+          {
+            "chinese": "困难",
+            "pinyin": "kùn nán",
+            "meaning": "difficulty"
+          },
+          {
+            "chinese": "处理",
+            "pinyin": "chú lǐ",
+            "meaning": "handle"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "经",
+            "meaning": "In 经历 · experience",
+            "pinyin": "jīng"
+          },
+          {
+            "chinese": "困",
+            "meaning": "In 困难 · difficulty",
+            "pinyin": "kùn"
+          }
+        ],
+        "task": "说明行动和结果，并回答一次具体追问",
+        "needs": [
+          90,
+          165,
+          171,
+          180
+        ]
+      },
+      {
+        "title": "Reporting project progress · 汇报项目进展",
+        "video": "ms066",
+        "words": [
+          {
+            "chinese": "完成了多少？",
+            "pinyin": "wán chéng le duō shǎo？",
+            "meaning": "How much is done?"
+          },
+          {
+            "chinese": "从三十份增加到四十份。",
+            "pinyin": "cóng sān shí fèn zēng jiā dào sì shí fèn。",
+            "meaning": "We went from thirty copies to forty."
+          },
+          {
+            "chinese": "进度",
+            "pinyin": "jìn dù",
+            "meaning": "progress"
+          },
+          {
+            "chinese": "目标",
+            "pinyin": "mù biāo",
+            "meaning": "goal"
+          },
+          {
+            "chinese": "延迟",
+            "pinyin": "yán chí",
+            "meaning": "delay"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "进",
+            "meaning": "In 进度 · progress",
+            "pinyin": "jìn"
+          },
+          {
+            "chinese": "目",
+            "meaning": "In 目标 · goal",
+            "pinyin": "mù"
+          }
+        ],
+        "task": "换一组数据，口头说明变化和下一步",
+        "needs": [
+          93,
+          174,
+          176,
+          180
+        ]
+      },
+      {
+        "title": "Clarifying a client request · 客户要求改动",
+        "video": "ms067",
+        "words": [
+          {
+            "chinese": "您的意思是只改封面吗？",
+            "pinyin": "nín de yì si shì zhǐ gǎi fēng miàn ma？",
+            "meaning": "Do you mean just change the cover?"
+          },
+          {
+            "chinese": "对，正文保留。",
+            "pinyin": "duì， zhèng wén bǎo liú。",
+            "meaning": "Yes, keep the main text."
+          },
+          {
+            "chinese": "版本",
+            "pinyin": "bǎn běn",
+            "meaning": "version"
+          },
+          {
+            "chinese": "范围",
+            "pinyin": "fàn wéi",
+            "meaning": "scope"
+          },
+          {
+            "chinese": "交付",
+            "pinyin": "jiāo fù",
+            "meaning": "deliver"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "版",
+            "meaning": "In 版本 · version",
+            "pinyin": "bǎn"
+          },
+          {
+            "chinese": "范",
+            "meaning": "In 范围 · scope",
+            "pinyin": "fàn"
+          }
+        ],
+        "task": "面对新增要求，复述范围并确认交付条件",
+        "needs": [
+          117,
+          123,
+          159,
+          183
+        ]
+      },
+      {
+        "title": "Reviewing an error · 团队复盘失误",
+        "video": "ms068",
+        "words": [
+          {
+            "chinese": "是系统慢导致的吗？",
+            "pinyin": "shì xì tǒng màn dǎo zhì de ma？",
+            "meaning": "Was a slow system the cause?"
+          },
+          {
+            "chinese": "目前只能确认提交晚了。",
+            "pinyin": "mù qián zhǐ néng què rèn tí jiāo wǎn le。",
+            "meaning": "We can only confirm a late submission."
+          },
+          {
+            "chinese": "复盘",
+            "pinyin": "fù pán",
+            "meaning": "review"
+          },
+          {
+            "chinese": "原因",
+            "pinyin": "yuán yīn",
+            "meaning": "cause"
+          },
+          {
+            "chinese": "记录",
+            "pinyin": "jì lù",
+            "meaning": "record"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "复",
+            "meaning": "In 复盘 · review",
+            "pinyin": "fù"
+          },
+          {
+            "chinese": "原",
+            "meaning": "In 原因 · cause",
+            "pinyin": "yuán"
+          }
+        ],
+        "task": "分离已知事实和推测，提出核实方法",
+        "needs": [
+          121,
+          139,
+          177,
+          184
+        ]
+      },
+      {
+        "title": "Negotiating a deadline · 项目方案协商",
+        "video": "ms070",
+        "words": [
+          {
+            "chinese": "能否先交核心部分？",
+            "pinyin": "néng fǒu xiān jiāo hé xīn bù fèn？",
+            "meaning": "Could we deliver the core part first?"
+          },
+          {
+            "chinese": "可以，但要确认第二次交付时间。",
+            "pinyin": "ké yǐ， dàn yào què rèn dì èr cì jiāo fù shí jiān。",
+            "meaning": "Yes, but confirm the second date."
+          },
+          {
+            "chinese": "成本",
+            "pinyin": "chéng běn",
+            "meaning": "cost"
+          },
+          {
+            "chinese": "交付",
+            "pinyin": "jiāo fù",
+            "meaning": "delivery"
+          },
+          {
+            "chinese": "折中",
+            "pinyin": "zhé zhōng",
+            "meaning": "compromise"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "成",
+            "meaning": "In 成本 · cost",
+            "pinyin": "chéng"
+          },
+          {
+            "chinese": "交",
+            "meaning": "In 交付 · delivery",
+            "pinyin": "jiāo"
+          }
+        ],
+        "task": "根据新限制谈成分阶段交付方案",
+        "needs": [
+          175,
+          189,
+          190,
+          198
+        ]
+      }
+    ],
+    "summary": "An internship interview · Reporting project progress · Clarifying a client request · Reviewing an error · Negotiating a deadline"
+  },
+  {
+    "title": "Sports, volunteering and cultural visits · 志愿活动与文化",
+    "topic": "Personal interest",
+    "after": 46,
+    "sections": [
+      {
+        "title": "Sports commentary · 运动会现场解说",
+        "video": "ms071",
+        "words": [
+          {
+            "chinese": "谁领先？",
+            "pinyin": "shuí lǐng xiān？",
+            "meaning": "Who is ahead?"
+          },
+          {
+            "chinese": "二号选手越来越快，已经超过一号了。",
+            "pinyin": "èr hào xuǎn shǒu yuè lái yuè kuài， yǐ jīng chāo guò yī hào le。",
+            "meaning": "Runner two is speeding up and has passed runner one."
+          },
+          {
+            "chinese": "赛道",
+            "pinyin": "sài dào",
+            "meaning": "track"
+          },
+          {
+            "chinese": "成绩",
+            "pinyin": "chéng jì",
+            "meaning": "result"
+          },
+          {
+            "chinese": "领先",
+            "pinyin": "lǐng xiān",
+            "meaning": "lead"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "赛",
+            "meaning": "In 赛道 · track",
+            "pinyin": "sài"
+          },
+          {
+            "chinese": "成",
+            "meaning": "In 成绩 · result",
+            "pinyin": "chéng"
+          }
+        ],
+        "task": "按终点数据改写口头解说，分清名次和时差",
+        "needs": [
+          95,
+          97,
+          131,
+          174
+        ]
+      },
+      {
+        "title": "A volunteer briefing · 志愿活动集合通知",
+        "video": "ms072",
+        "words": [
+          {
+            "chinese": "集合地点变了吗？",
+            "pinyin": "jí hé dì diǎn biàn le ma？",
+            "meaning": "Has the meeting point changed?"
+          },
+          {
+            "chinese": "对，改到北门，时间不变。",
+            "pinyin": "duì， gǎi dào běi mén， shí jiān bú biàn。",
+            "meaning": "Yes, to the north gate. Same time."
+          },
+          {
+            "chinese": "集合",
+            "pinyin": "jí hé",
+            "meaning": "assemble"
+          },
+          {
+            "chinese": "地点",
+            "pinyin": "dì diǎn",
+            "meaning": "location"
+          },
+          {
+            "chinese": "延期",
+            "pinyin": "yán qī",
+            "meaning": "postpone"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "集",
+            "meaning": "In 集合 · assemble",
+            "pinyin": "jí"
+          },
+          {
+            "chinese": "地",
+            "meaning": "In 地点 · location",
+            "pinyin": "dì"
+          }
+        ],
+        "task": "整合两条通知，给新成员写清最终安排",
+        "needs": [
+          130,
+          162,
+          169,
+          181
+        ]
+      },
+      {
+        "title": "At a museum · 参观博物馆",
+        "video": "ms073",
+        "words": [
+          {
+            "chinese": "这是谁的看法？",
+            "pinyin": "zhè shì shéi de kàn fǎ？",
+            "meaning": "Whose opinion is this?"
+          },
+          {
+            "chinese": "是讲解员的解释，展牌没写。",
+            "pinyin": "shì jiǎng jiě yuán de jiě shì， zhǎn pái méi xiě。",
+            "meaning": "The guide’s. It is not on the label."
+          },
+          {
+            "chinese": "展品",
+            "pinyin": "zhǎn pǐn",
+            "meaning": "exhibit"
+          },
+          {
+            "chinese": "说明牌",
+            "pinyin": "shuō míng pái",
+            "meaning": "label"
+          },
+          {
+            "chinese": "讲解员",
+            "pinyin": "jiǎng jiě yuán",
+            "meaning": "guide"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "展",
+            "meaning": "In 展品 · exhibit",
+            "pinyin": "zhǎn"
+          },
+          {
+            "chinese": "说",
+            "meaning": "In 说明牌 · label",
+            "pinyin": "shuō"
+          }
+        ],
+        "task": "为新展品写导览词，区分记录和推测",
+        "needs": [
+          139,
+          167,
+          171,
+          187
+        ]
+      },
+      {
+        "title": "Talking about festivals · 节日文化交流",
+        "video": "ms074",
+        "words": [
+          {
+            "chinese": "你们也这样过节吗？",
+            "pinyin": "nǐ men yě zhè yàng guò jié ma？",
+            "meaning": "Do you celebrate that way too?"
+          },
+          {
+            "chinese": "我们家有点不一样。",
+            "pinyin": "wǒ men jiā yóu diǎn bù yí yàng。",
+            "meaning": "My family does things a little differently."
+          },
+          {
+            "chinese": "习俗",
+            "pinyin": "xí sú",
+            "meaning": "custom"
+          },
+          {
+            "chinese": "团圆",
+            "pinyin": "tuán yuán",
+            "meaning": "reunion"
+          },
+          {
+            "chinese": "做客",
+            "pinyin": "zuò kè",
+            "meaning": "visit as a guest"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "习",
+            "meaning": "In 习俗 · custom",
+            "pinyin": "xí"
+          },
+          {
+            "chinese": "团",
+            "meaning": "In 团圆 · reunion",
+            "pinyin": "tuán"
+          }
+        ],
+        "task": "介绍自家习惯并比较差异，避免替所有人概括",
+        "needs": [
+          98,
+          150,
+          153,
+          181
+        ]
+      },
+      {
+        "title": "A reading group · 读书会讨论寓言",
+        "video": "ms075",
+        "words": [
+          {
+            "chinese": "这个例子也算刻舟求剑吗？",
+            "pinyin": "zhè ge lì zi yě suàn kè zhōu qiú jiàn ma？",
+            "meaning": "Is this another example of rigid thinking?"
+          },
+          {
+            "chinese": "不一定，条件没变。",
+            "pinyin": "bù yí dìng， tiáo jiàn méi biàn。",
+            "meaning": "Not necessarily. The conditions have not changed."
+          },
+          {
+            "chinese": "寓意",
+            "pinyin": "yù yì",
+            "meaning": "moral"
+          },
+          {
+            "chinese": "故事",
+            "pinyin": "gù shì",
+            "meaning": "story"
+          },
+          {
+            "chinese": "反例",
+            "pinyin": "fǎn lì",
+            "meaning": "counterexample"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "寓",
+            "meaning": "In 寓意 · moral",
+            "pinyin": "yù"
+          },
+          {
+            "chinese": "故",
+            "meaning": "In 故事 · story",
+            "pinyin": "gù"
+          }
+        ],
+        "task": "用新情境解释成语并回应一个反例",
+        "needs": [
+          151,
+          165,
+          189,
+          193
+        ]
+      }
+    ],
+    "summary": "Sports commentary · A volunteer briefing · At a museum · Talking about festivals · A reading group"
+  },
+  {
+    "title": "Interviews, news and public discussion · 采访与新闻",
+    "topic": "Personal interest",
+    "after": 49,
+    "sections": [
+      {
+        "title": "A podcast interview · 校园播客采访",
+        "video": "ms076",
+        "words": [
+          {
+            "chinese": "您刚才说的是去年吗？",
+            "pinyin": "nín gāng cái shuō de shì qù nián ma？",
+            "meaning": "Did you say last year?"
+          },
+          {
+            "chinese": "是前年。",
+            "pinyin": "shì qián nián。",
+            "meaning": "The year before last."
+          },
+          {
+            "chinese": "采访",
+            "pinyin": "cái fǎng",
+            "meaning": "interview"
+          },
+          {
+            "chinese": "引述",
+            "pinyin": "yǐn shù",
+            "meaning": "quote"
+          },
+          {
+            "chinese": "录音",
+            "pinyin": "lù yīn",
+            "meaning": "recording"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "采",
+            "meaning": "In 采访 · interview",
+            "pinyin": "cái"
+          },
+          {
+            "chinese": "引",
+            "meaning": "In 引述 · quote",
+            "pinyin": "yǐn"
+          }
+        ],
+        "task": "依据笔记写导语，准确转述嘉宾的更正",
+        "needs": [
+          157,
+          159,
+          170,
+          187
+        ]
+      },
+      {
+        "title": "Checking a news claim · 新闻编辑核稿",
+        "video": "ms077",
+        "words": [
+          {
+            "chinese": "可以说人数翻倍了吗？",
+            "pinyin": "kě yǐ shuō rén shù fān bèi le ma？",
+            "meaning": "Can we say attendance doubled?"
+          },
+          {
+            "chinese": "图里只有一个月的数据。",
+            "pinyin": "tú lǐ zhí yǒu yí gè yuè de shù jù。",
+            "meaning": "The chart shows only one month."
+          },
+          {
+            "chinese": "标题",
+            "pinyin": "biāo tí",
+            "meaning": "headline"
+          },
+          {
+            "chinese": "证据",
+            "pinyin": "zhèng jù",
+            "meaning": "evidence"
+          },
+          {
+            "chinese": "来源",
+            "pinyin": "lái yuán",
+            "meaning": "source"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "标",
+            "meaning": "In 标题 · headline",
+            "pinyin": "biāo"
+          },
+          {
+            "chinese": "证",
+            "meaning": "In 证据 · evidence",
+            "pinyin": "zhèng"
+          }
+        ],
+        "task": "标出无依据的说法，重写标题和导语",
+        "needs": [
+          174,
+          185,
+          187,
+          194
+        ]
+      },
+      {
+        "title": "A community hearing · 社区公共空间听证",
+        "video": "ms078",
+        "words": [
+          {
+            "chinese": "能不能延长开放时间？",
+            "pinyin": "néng bù néng yán cháng kāi fàng shí jiān？",
+            "meaning": "Could we extend the opening hours?"
+          },
+          {
+            "chinese": "可以讨论，但要留出清洁时间。",
+            "pinyin": "ké yǐ tǎo lùn， dàn yào liú chū qīng jié shí jiān。",
+            "meaning": "We can discuss it, but leave time to clean."
+          },
+          {
+            "chinese": "居民",
+            "pinyin": "jū mín",
+            "meaning": "resident"
+          },
+          {
+            "chinese": "开放时间",
+            "pinyin": "kāi fàng shí jiān",
+            "meaning": "opening hours"
+          },
+          {
+            "chinese": "场地",
+            "pinyin": "chǎng dì",
+            "meaning": "venue"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "居",
+            "meaning": "In 居民 · resident",
+            "pinyin": "jū"
+          },
+          {
+            "chinese": "开",
+            "meaning": "In 开放时间 · opening hours",
+            "pinyin": "kāi"
+          }
+        ],
+        "task": "整合三方要求，提出含例外条款的折中建议",
+        "needs": [
+          175,
+          183,
+          195,
+          198
+        ]
+      }
+    ],
+    "summary": "A podcast interview · Checking a news claim · A community hearing"
+  },
+  {
+    "title": "Thesis writing and project defence · 论文与答辩",
+    "topic": "Study or exchange",
+    "after": 51,
+    "sections": [
+      {
+        "title": "A thesis workshop · 毕业论文写作工作坊",
+        "video": "ms079",
+        "words": [
+          {
+            "chinese": "这句是谁的观点？",
+            "pinyin": "zhè jù shì shéi de guān diǎn？",
+            "meaning": "Whose view is this?"
+          },
+          {
+            "chinese": "我会补上出处，改写结论。",
+            "pinyin": "wǒ huì bǔ shàng chū chǔ， gǎi xiě jié lùn。",
+            "meaning": "I will add the source and rewrite the conclusion."
+          },
+          {
+            "chinese": "提纲",
+            "pinyin": "tí gāng",
+            "meaning": "outline"
+          },
+          {
+            "chinese": "引文",
+            "pinyin": "yǐn wén",
+            "meaning": "quotation"
+          },
+          {
+            "chinese": "论点",
+            "pinyin": "lùn diǎn",
+            "meaning": "argument"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "提",
+            "meaning": "In 提纲 · outline",
+            "pinyin": "tí"
+          },
+          {
+            "chinese": "引",
+            "meaning": "In 引文 · quotation",
+            "pinyin": "yǐn"
+          }
+        ],
+        "task": "把一段长句拆开，交付带依据的修订稿",
+        "needs": [
+          186,
+          187,
+          196,
+          197
+        ]
+      },
+      {
+        "title": "A project defence · 毕业项目答辩",
+        "video": "ms080",
+        "words": [
+          {
+            "chinese": "新材料会改变结论吗？",
+            "pinyin": "xīn cái liào huì gǎi biàn jié lùn ma？",
+            "meaning": "Would new evidence change your conclusion?"
+          },
+          {
+            "chinese": "会，我需要缩小原来的适用范围。",
+            "pinyin": "huì， wǒ xū yào suō xiǎo yuán lái de shì yòng fàn wéi。",
+            "meaning": "Yes. I would narrow the scope of my claim."
+          },
+          {
+            "chinese": "评委",
+            "pinyin": "píng wěi",
+            "meaning": "panel member"
+          },
+          {
+            "chinese": "证据",
+            "pinyin": "zhèng jù",
+            "meaning": "evidence"
+          },
+          {
+            "chinese": "局限",
+            "pinyin": "jú xiàn",
+            "meaning": "limitation"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "评",
+            "meaning": "In 评委 · panel member",
+            "pinyin": "píng"
+          },
+          {
+            "chinese": "证",
+            "meaning": "In 证据 · evidence",
+            "pinyin": "zhèng"
+          }
+        ],
+        "task": "用新证据修订主张，回答追问并提交书面摘要",
+        "needs": [
+          185,
+          195,
+          199,
+          200
+        ]
+      }
+    ],
+    "summary": "A thesis workshop · A project defence"
+  },
+  {
+    "title": "Classroom talk and student projects · 课堂中文",
+    "topic": "Study or exchange",
+    "after": 7,
+    "sections": [
+      {
+        "title": "Distinguishing names · 校园广播找人",
+        "video": "ms081",
+        "words": [
+          {
+            "chinese": "找小林还是小凌？",
+            "pinyin": "zhǎo xiǎo lín hái shì xiǎo líng？",
+            "meaning": "Looking for Xiaolin or Xiaoling?"
+          },
+          {
+            "chinese": "小林，树林的林。",
+            "pinyin": "xiǎo lín， shù lín de lín。",
+            "meaning": "Xiaolin, as in forest."
+          },
+          {
+            "chinese": "林",
+            "pinyin": "lín",
+            "meaning": "forest"
+          },
+          {
+            "chinese": "灵",
+            "pinyin": "líng",
+            "meaning": "quick-witted"
+          },
+          {
+            "chinese": "安",
+            "pinyin": "ān",
+            "meaning": "peace"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "林",
+            "meaning": "In 林 · forest",
+            "pinyin": "lín"
+          },
+          {
+            "chinese": "灵",
+            "meaning": "In 灵 · quick-witted",
+            "pinyin": "líng"
+          }
+        ],
+        "task": "听新录音，辨清前后鼻音并选对名牌",
+        "needs": [
+          15,
+          32,
+          33,
+          34
+        ]
+      },
+      {
+        "title": "Choosing the right character · 校园识字寻宝",
+        "video": "ms082",
+        "words": [
+          {
+            "chinese": "这里写的是晴天的晴吗？",
+            "pinyin": "zhè lǐ xiě de shì qíng tiān de qíng ma？",
+            "meaning": "Is this the character for sunny?"
+          },
+          {
+            "chinese": "是，左边是日。",
+            "pinyin": "shì， zuǒ biān shì rì。",
+            "meaning": "Yes, the sun is on the left."
+          },
+          {
+            "chinese": "清",
+            "pinyin": "qīng",
+            "meaning": "clear"
+          },
+          {
+            "chinese": "晴",
+            "pinyin": "qíng",
+            "meaning": "sunny"
+          },
+          {
+            "chinese": "情",
+            "pinyin": "qíng",
+            "meaning": "feeling"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "清",
+            "meaning": "In 清 · clear",
+            "pinyin": "qīng"
+          },
+          {
+            "chinese": "晴",
+            "meaning": "In 晴 · sunny",
+            "pinyin": "qíng"
+          }
+        ],
+        "task": "按部件和语境把三个字贴回正确标牌",
+        "needs": [
+          44,
+          45,
+          46,
+          47
+        ]
+      },
+      {
+        "title": "Finding a window seat · 寻找空座位",
+        "video": "ms083",
+        "words": [
+          {
+            "chinese": "窗边还有座位吗？",
+            "pinyin": "chuāng biān hái yǒu zuò wèi ma？",
+            "meaning": "Are there seats by the window?"
+          },
+          {
+            "chinese": "有，靠窗有两个空位。",
+            "pinyin": "yǒu， kào chuāng yǒu liǎng gè kòng wèi。",
+            "meaning": "Yes, there are two free seats there."
+          },
+          {
+            "chinese": "座位",
+            "pinyin": "zuò wèi",
+            "meaning": "seat"
+          },
+          {
+            "chinese": "靠窗",
+            "pinyin": "kào chuāng",
+            "meaning": "by the window"
+          },
+          {
+            "chinese": "空位",
+            "pinyin": "kòng wèi",
+            "meaning": "empty seat"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "座",
+            "meaning": "In 座位 · seat",
+            "pinyin": "zuò"
+          },
+          {
+            "chinese": "靠",
+            "meaning": "In 靠窗 · by the window",
+            "pinyin": "kào"
+          }
+        ],
+        "task": "先报告有几个空位，再指明其中一个的位置",
+        "needs": [
+          68,
+          71,
+          72
+        ]
+      },
+      {
+        "title": "A study log · 学习日志分享",
+        "video": "ms084",
+        "words": [
+          {
+            "chinese": "这一课你学过吗？",
+            "pinyin": "zhè yī kè nǐ xué guò ma？",
+            "meaning": "Have you studied this lesson before?"
+          },
+          {
+            "chinese": "学过，我正在复习，明天再练。",
+            "pinyin": "xué guò， wǒ zhèng zài fù xí， míng tiān zài liàn。",
+            "meaning": "Yes, I am reviewing it and will practise again tomorrow."
+          },
+          {
+            "chinese": "预习",
+            "pinyin": "yù xí",
+            "meaning": "prepare"
+          },
+          {
+            "chinese": "复习",
+            "pinyin": "fù xí",
+            "meaning": "review"
+          },
+          {
+            "chinese": "计划",
+            "pinyin": "jì huà",
+            "meaning": "plan"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "预",
+            "meaning": "In 预习 · prepare",
+            "pinyin": "yù"
+          },
+          {
+            "chinese": "复",
+            "meaning": "In 复习 · review",
+            "pinyin": "fù"
+          }
+        ],
+        "task": "换一张记录表，讲清经历、现状和计划",
+        "needs": [
+          87,
+          90,
+          93,
+          100
+        ]
+      },
+      {
+        "title": "Giving feedback at a talent show · 才艺展示点评",
+        "video": "ms085",
+        "words": [
+          {
+            "chinese": "她唱歌唱得怎么样？",
+            "pinyin": "tā chàng gē chàng dé zěn me yàng？",
+            "meaning": "How is her singing?"
+          },
+          {
+            "chinese": "唱得很清楚。",
+            "pinyin": "chàng dé hěn qīng chǔ。",
+            "meaning": "She sings very clearly."
+          },
+          {
+            "chinese": "唱歌",
+            "pinyin": "chàng gē",
+            "meaning": "sing"
+          },
+          {
+            "chinese": "画画",
+            "pinyin": "huà huà",
+            "meaning": "draw"
+          },
+          {
+            "chinese": "表演",
+            "pinyin": "biǎo yǎn",
+            "meaning": "perform"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "唱",
+            "meaning": "In 唱歌 · sing",
+            "pinyin": "chàng"
+          },
+          {
+            "chinese": "画",
+            "meaning": "In 画画 · draw",
+            "pinyin": "huà"
+          }
+        ],
+        "task": "更换表演项目，用两种语序给出具体反馈",
+        "needs": [
+          57,
+          106,
+          107
+        ]
+      }
+    ],
+    "summary": "Distinguishing names · Choosing the right character · Finding a window seat · A study log · Giving feedback at a talent show"
+  },
+  {
+    "title": "From clubs to the careers fair · 社团与职业展",
+    "topic": "Study or exchange",
+    "after": 32,
+    "sections": [
+      {
+        "title": "Returning equipment · 实验室物品归位",
+        "video": "ms086",
+        "words": [
+          {
+            "chinese": "相机放哪儿了？",
+            "pinyin": "xiàng jī fàng nǎ ér le？",
+            "meaning": "Where is the camera?"
+          },
+          {
+            "chinese": "我把相机放进抽屉了。",
+            "pinyin": "wǒ bǎ xiàng jī fàng jìn chōu tì le。",
+            "meaning": "I put it in the drawer."
+          },
+          {
+            "chinese": "器材",
+            "pinyin": "qì cái",
+            "meaning": "equipment"
+          },
+          {
+            "chinese": "抽屉",
+            "pinyin": "chōu tì",
+            "meaning": "drawer"
+          },
+          {
+            "chinese": "登记表",
+            "pinyin": "dēng jì biǎo",
+            "meaning": "register"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "器",
+            "meaning": "In 器材 · equipment",
+            "pinyin": "qì"
+          },
+          {
+            "chinese": "抽",
+            "meaning": "In 抽屉 · drawer",
+            "pinyin": "chōu"
+          }
+        ],
+        "task": "用另一种句式交代谁归还了什么以及放在哪里",
+        "needs": [
+          111,
+          113,
+          120
+        ]
+      },
+      {
+        "title": "A rainy sports day · 校园长跑遇雨",
+        "video": "ms087",
+        "words": [
+          {
+            "chinese": "即使下雨也跑吗？",
+            "pinyin": "jí shǐ xià yǔ yě pǎo ma？",
+            "meaning": "Will you run even in the rain?"
+          },
+          {
+            "chinese": "对。尽管下了雨，大家还是跑完了。",
+            "pinyin": "duì。 jín guǎn xià le yǔ， dà jiā hái shì pǎo wán le。",
+            "meaning": "Yes. Despite the rain everyone finished."
+          },
+          {
+            "chinese": "长跑",
+            "pinyin": "cháng pǎo",
+            "meaning": "distance run"
+          },
+          {
+            "chinese": "改期",
+            "pinyin": "gǎi qī",
+            "meaning": "change a date"
+          },
+          {
+            "chinese": "场地",
+            "pinyin": "chǎng dì",
+            "meaning": "venue"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "长",
+            "meaning": "In 长跑 · distance run",
+            "pinyin": "cháng"
+          },
+          {
+            "chinese": "改",
+            "meaning": "In 改期 · change a date",
+            "pinyin": "gǎi"
+          }
+        ],
+        "task": "分别录一条赛前假设和赛后事实，避免混淆",
+        "needs": [
+          123,
+          125,
+          169
+        ]
+      },
+      {
+        "title": "Recruiting new members · 社团宣传日",
+        "video": "ms088",
+        "words": [
+          {
+            "chinese": "这个很难吗？",
+            "pinyin": "zhè ge hěn nán ma？",
+            "meaning": "Is this difficult?"
+          },
+          {
+            "chinese": "不难，连第一次来的同学都做完了。",
+            "pinyin": "bù nán， lián dì yī cì lái de tóng xué dōu zuò wán le。",
+            "meaning": "No. Even first-time visitors finished it."
+          },
+          {
+            "chinese": "招新",
+            "pinyin": "zhāo xīn",
+            "meaning": "recruit"
+          },
+          {
+            "chinese": "体验",
+            "pinyin": "tǐ yàn",
+            "meaning": "try out"
+          },
+          {
+            "chinese": "零基础",
+            "pinyin": "líng jī chǔ",
+            "meaning": "beginner"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "招",
+            "meaning": "In 招新 · recruit",
+            "pinyin": "zhāo"
+          },
+          {
+            "chinese": "体",
+            "meaning": "In 体验 · try out",
+            "pinyin": "tǐ"
+          }
+        ],
+        "task": "用“连……都”突出一项真实亮点，避免夸张",
+        "needs": [
+          99,
+          101,
+          135
+        ]
+      },
+      {
+        "title": "At a campus bank · 校园服务台接待",
+        "video": "ms089",
+        "words": [
+          {
+            "chinese": "银行开门了吗？",
+            "pinyin": "yín háng kāi mén le ma？",
+            "meaning": "Is the bank open?"
+          },
+          {
+            "chinese": "开了，可以去开卡。",
+            "pinyin": "kāi le， ké yǐ qù kāi kǎ。",
+            "meaning": "Yes, you can get a card now."
+          },
+          {
+            "chinese": "开卡",
+            "pinyin": "kāi kǎ",
+            "meaning": "open a card"
+          },
+          {
+            "chinese": "开门",
+            "pinyin": "kāi mén",
+            "meaning": "open for business"
+          },
+          {
+            "chinese": "银行",
+            "pinyin": "yín háng",
+            "meaning": "bank"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "开",
+            "meaning": "In 开卡 · open a card",
+            "pinyin": "kāi"
+          },
+          {
+            "chinese": "银",
+            "meaning": "In 银行 · bank",
+            "pinyin": "yín"
+          }
+        ],
+        "task": "给“行”选读音，解释两处“开”分别指什么",
+        "needs": [
+          54,
+          142,
+          143
+        ]
+      },
+      {
+        "title": "A careers exhibition · 职业体验展",
+        "video": "ms090",
+        "words": [
+          {
+            "chinese": "志愿者是人吗？",
+            "pinyin": "zhì yuàn zhě shì rén ma？",
+            "meaning": "Is a volunteer a person?"
+          },
+          {
+            "chinese": "对，数字化才是项目主题。",
+            "pinyin": "duì， shù zì huà cái shì xiàng mù zhǔ tí。",
+            "meaning": "Yes. Digitisation is the project topic."
+          },
+          {
+            "chinese": "读者",
+            "pinyin": "dú zhě",
+            "meaning": "reader"
+          },
+          {
+            "chinese": "作者",
+            "pinyin": "zuò zhě",
+            "meaning": "writer"
+          },
+          {
+            "chinese": "志愿者",
+            "pinyin": "zhì yuàn zhě",
+            "meaning": "volunteer"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "读",
+            "meaning": "In 读者 · reader",
+            "pinyin": "dú"
+          },
+          {
+            "chinese": "作",
+            "meaning": "In 作者 · writer",
+            "pinyin": "zuò"
+          }
+        ],
+        "task": "按词尾把新展签分成人员、过程或性质",
+        "needs": [
+          141,
+          146,
+          173
+        ]
+      }
+    ],
+    "summary": "Returning equipment · A rainy sports day · Recruiting new members · At a campus bank · A careers exhibition"
+  },
+  {
+    "title": "Reading signs and planning an outing · 出游与读标志",
+    "topic": "Travel",
+    "after": 44,
+    "sections": [
+      {
+        "title": "Separated on a trip · 旅游日记交换",
+        "video": "ms091",
+        "words": [
+          {
+            "chinese": "你看到我上车了吗？",
+            "pinyin": "nǐ kàn dào wǒ shàng chē le ma？",
+            "meaning": "Did you see me board?"
+          },
+          {
+            "chinese": "没有，我当时在车里。",
+            "pinyin": "méi yǒu， wǒ dāng shí zài chē lǐ。",
+            "meaning": "No, I was inside at the time."
+          },
+          {
+            "chinese": "游客",
+            "pinyin": "yóu kè",
+            "meaning": "tourist"
+          },
+          {
+            "chinese": "导游",
+            "pinyin": "dǎo yóu",
+            "meaning": "tour guide"
+          },
+          {
+            "chinese": "走散",
+            "pinyin": "zǒu sàn",
+            "meaning": "get separated"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "游",
+            "meaning": "In 游客 · tourist",
+            "pinyin": "yóu"
+          },
+          {
+            "chinese": "导",
+            "meaning": "In 导游 · tour guide",
+            "pinyin": "dǎo"
+          }
+        ],
+        "task": "先用游客视角，再用导游视角复述，保留未知之处",
+        "needs": [
+          139,
+          165,
+          166
+        ]
+      },
+      {
+        "title": "At a service centre · 市民中心读通知",
+        "video": "ms092",
+        "words": [
+          {
+            "chinese": "“凭预约单办理”是什么意思？",
+            "pinyin": "“ píng yù yuē dān bàn lǐ ” shì shén me yì si？",
+            "meaning": "What does presenting the booking slip mean?"
+          },
+          {
+            "chinese": "来办的时候要带预约单。",
+            "pinyin": "lái bàn de shí hòu yào dài yù yuē dān。",
+            "meaning": "Bring the slip when you apply."
+          },
+          {
+            "chinese": "受理",
+            "pinyin": "shòu lǐ",
+            "meaning": "accept a case"
+          },
+          {
+            "chinese": "凭证",
+            "pinyin": "píng zhèng",
+            "meaning": "proof"
+          },
+          {
+            "chinese": "办理",
+            "pinyin": "bàn lǐ",
+            "meaning": "process"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "受",
+            "meaning": "In 受理 · accept a case",
+            "pinyin": "shòu"
+          },
+          {
+            "chinese": "凭",
+            "meaning": "In 凭证 · proof",
+            "pinyin": "píng"
+          }
+        ],
+        "task": "将另一句书面要求转成清楚的口头说明",
+        "needs": [
+          150,
+          182,
+          183
+        ]
+      },
+      {
+        "title": "Recognising sarcasm · 朋友聚会迟到",
+        "video": "ms093",
+        "words": [
+          {
+            "chinese": "你可真早啊！",
+            "pinyin": "nǐ kě zhēn zǎo a！",
+            "meaning": "You are so early!"
+          },
+          {
+            "chinese": "抱歉，让你久等了。",
+            "pinyin": "bào qiàn， ràng nǐ jiǔ děng le。",
+            "meaning": "Sorry to keep you waiting."
+          },
+          {
+            "chinese": "准时",
+            "pinyin": "zhǔn shí",
+            "meaning": "on time"
+          },
+          {
+            "chinese": "玩笑",
+            "pinyin": "wán xiào",
+            "meaning": "joke"
+          },
+          {
+            "chinese": "迟到",
+            "pinyin": "chí dào",
+            "meaning": "late"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "准",
+            "meaning": "In 准时 · on time",
+            "pinyin": "zhǔn"
+          },
+          {
+            "chinese": "玩",
+            "meaning": "In 玩笑 · joke",
+            "pinyin": "wán"
+          }
+        ],
+        "task": "判断是夸奖还是玩笑，并选择合适回应",
+        "needs": [
+          95,
+          158,
+          191
+        ]
+      },
+      {
+        "title": "Booking a sports court · 社区运动场订场",
+        "video": "ms094",
+        "words": [
+          {
+            "chinese": "只有会员才能订吗？",
+            "pinyin": "zhí yǒu huì yuán cái néng dìng ma？",
+            "meaning": "Can only members book?"
+          },
+          {
+            "chinese": "对，每次最多两小时。",
+            "pinyin": "duì， měi cì zuì duō liǎng xiǎo shí。",
+            "meaning": "Yes, for up to two hours each time."
+          },
+          {
+            "chinese": "球场",
+            "pinyin": "qiú chǎng",
+            "meaning": "court"
+          },
+          {
+            "chinese": "场地",
+            "pinyin": "chǎng dì",
+            "meaning": "venue"
+          },
+          {
+            "chinese": "预约",
+            "pinyin": "yù yuē",
+            "meaning": "booking"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "球",
+            "meaning": "In 球场 · court",
+            "pinyin": "qiú"
+          },
+          {
+            "chinese": "场",
+            "meaning": "In 场地 · venue",
+            "pinyin": "chǎng"
+          }
+        ],
+        "task": "按会员资格与时间限制挑选可订场次",
+        "needs": [
+          75,
+          77,
+          124
+        ]
+      },
+      {
+        "title": "Finding a friend in a market · 市集走散后会合",
+        "video": "ms095",
+        "words": [
+          {
+            "chinese": "你说的左边是从门口看吗？",
+            "pinyin": "nǐ shuō de zuǒ biān shì cóng mén kǒu kàn ma？",
+            "meaning": "Do you mean left as seen from the entrance?"
+          },
+          {
+            "chinese": "对，进门左转。",
+            "pinyin": "duì， jìn mén zuó zhuǎn。",
+            "meaning": "Yes, turn left as you enter."
+          },
+          {
+            "chinese": "摊位",
+            "pinyin": "tān wèi",
+            "meaning": "stall"
+          },
+          {
+            "chinese": "路口",
+            "pinyin": "lù kǒu",
+            "meaning": "junction"
+          },
+          {
+            "chinese": "招牌",
+            "pinyin": "zhāo pái",
+            "meaning": "sign"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "摊",
+            "meaning": "In 摊位 · stall",
+            "pinyin": "tān"
+          },
+          {
+            "chinese": "路",
+            "meaning": "In 路口 · junction",
+            "pinyin": "lù"
+          }
+        ],
+        "task": "澄清参照方向，给出双方一致的会合点",
+        "needs": [
+          70,
+          71,
+          73,
+          159
+        ]
+      },
+      {
+        "title": "Changing cinema seats · 电影院换座位",
+        "video": "ms096",
+        "words": [
+          {
+            "chinese": "这排离银幕更近，可以换到后面吗？",
+            "pinyin": "zhè pái lí yín mù gèng jìn， ké yǐ huàn dào hòu miàn ma？",
+            "meaning": "This row is closer to the screen. Can we move back?"
+          },
+          {
+            "chinese": "可以。",
+            "pinyin": "ké yǐ。",
+            "meaning": "Sure."
+          },
+          {
+            "chinese": "排",
+            "pinyin": "pái",
+            "meaning": "row"
+          },
+          {
+            "chinese": "座",
+            "pinyin": "zuò",
+            "meaning": "seat"
+          },
+          {
+            "chinese": "靠近",
+            "pinyin": "kào jìn",
+            "meaning": "near"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "排",
+            "meaning": "In 排 · row",
+            "pinyin": "pái"
+          },
+          {
+            "chinese": "座",
+            "meaning": "In 座 · seat",
+            "pinyin": "zuò"
+          }
+        ],
+        "task": "按新的同行人数选连座，复述排号和座号",
+        "needs": [
+          62,
+          70,
+          83,
+          97
+        ]
+      },
+      {
+        "title": "Park opening hours · 公园看活动告示",
+        "video": "ms097",
+        "words": [
+          {
+            "chinese": "除了周一都开吗？",
+            "pinyin": "chú le zhōu yī dōu kāi ma？",
+            "meaning": "Open every day except Monday?"
+          },
+          {
+            "chinese": "对，下午五点停止入场。",
+            "pinyin": "duì， xià wǔ wǔ diǎn tíng zhǐ rù chǎng。",
+            "meaning": "Yes. Last entry at five."
+          },
+          {
+            "chinese": "周末",
+            "pinyin": "zhōu mò",
+            "meaning": "weekend"
+          },
+          {
+            "chinese": "开放",
+            "pinyin": "kāi fàng",
+            "meaning": "open"
+          },
+          {
+            "chinese": "闭园",
+            "pinyin": "bì yuán",
+            "meaning": "park closes"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "周",
+            "meaning": "In 周末 · weekend",
+            "pinyin": "zhōu"
+          },
+          {
+            "chinese": "开",
+            "meaning": "In 开放 · open",
+            "pinyin": "kāi"
+          }
+        ],
+        "task": "判断给定日期和时间能否入场，指出文字依据",
+        "needs": [
+          130,
+          132,
+          162
+        ]
+      }
+    ],
+    "summary": "Separated on a trip · At a service centre · Recognising sarcasm · Booking a sports court · Finding a friend in a market · Changing cinema seats · Park opening hours"
+  },
+  {
+    "title": "Film, media and community stories · 影视与社区故事",
+    "topic": "Personal interest",
+    "after": 49,
+    "sections": [
+      {
+        "title": "Swapping used books · 旧物交换会",
+        "video": "ms098",
+        "words": [
+          {
+            "chinese": "这两本书差不多，不如直接交换吧。",
+            "pinyin": "zhè liǎng běn shū chà bu duō， bù rú zhí jiē jiāo huàn ba。",
+            "meaning": "These books are similar. Why not swap?"
+          },
+          {
+            "chinese": "好。",
+            "pinyin": "hǎo。",
+            "meaning": "Good idea."
+          },
+          {
+            "chinese": "交换",
+            "pinyin": "jiāo huàn",
+            "meaning": "exchange"
+          },
+          {
+            "chinese": "闲置",
+            "pinyin": "xián zhì",
+            "meaning": "unused"
+          },
+          {
+            "chinese": "补差价",
+            "pinyin": "bǔ chà jià",
+            "meaning": "pay the difference"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "交",
+            "meaning": "In 交换 · exchange",
+            "pinyin": "jiāo"
+          },
+          {
+            "chinese": "闲",
+            "meaning": "In 闲置 · unused",
+            "pinyin": "xián"
+          }
+        ],
+        "task": "改为价值不同的物品，谈妥双方接受的条件",
+        "needs": [
+          98,
+          127,
+          190
+        ]
+      },
+      {
+        "title": "Voice-over rehearsal · 社区短片配音",
+        "video": "ms099",
+        "words": [
+          {
+            "chinese": "这句要重读哪个字？",
+            "pinyin": "zhè jù yào chóng dú nǎ ge zì？",
+            "meaning": "Which word should I stress?"
+          },
+          {
+            "chinese": "重读“终于”，才听得出期待。",
+            "pinyin": "chóng dú “ zhōng yú ”， cái tīng dé chū qī dài。",
+            "meaning": "Stress finally to convey anticipation."
+          },
+          {
+            "chinese": "旁白",
+            "pinyin": "páng bái",
+            "meaning": "voice-over"
+          },
+          {
+            "chinese": "停顿",
+            "pinyin": "tíng dùn",
+            "meaning": "pause"
+          },
+          {
+            "chinese": "情绪",
+            "pinyin": "qíng xù",
+            "meaning": "emotion"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "旁",
+            "meaning": "In 旁白 · voice-over",
+            "pinyin": "páng"
+          },
+          {
+            "chinese": "停",
+            "meaning": "In 停顿 · pause",
+            "pinyin": "tíng"
+          }
+        ],
+        "task": "改换情绪后标注停顿与重音，并读出两种版本",
+        "needs": [
+          39,
+          156,
+          157,
+          192
+        ]
+      },
+      {
+        "title": "A local history exhibition · 城市故事展讲解",
+        "video": "ms100",
+        "words": [
+          {
+            "chinese": "这件事有记录吗？",
+            "pinyin": "zhè jiàn shì yǒu jì lù ma？",
+            "meaning": "Is there a record of this event?"
+          },
+          {
+            "chinese": "这是受访者的回忆，照片没有注明。",
+            "pinyin": "zhè shì shòu fǎng zhě de huí yì， zhào piān méi yǒu zhù míng。",
+            "meaning": "It is a memory from an interview. The photo has no date."
+          },
+          {
+            "chinese": "老照片",
+            "pinyin": "lǎo zhào piān",
+            "meaning": "old photograph"
+          },
+          {
+            "chinese": "口述史",
+            "pinyin": "kǒu shù shǐ",
+            "meaning": "oral history"
+          },
+          {
+            "chinese": "展签",
+            "pinyin": "zhǎn qiān",
+            "meaning": "exhibition label"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "老",
+            "meaning": "In 老照片 · old photograph",
+            "pinyin": "lǎo"
+          },
+          {
+            "chinese": "口",
+            "meaning": "In 口述史 · oral history",
+            "pinyin": "kǒu"
+          }
+        ],
+        "task": "分别写展签和儿童导览稿，清楚交代信息来源",
+        "needs": [
+          166,
+          181,
+          187,
+          199
+        ]
+      }
+    ],
+    "summary": "Swapping used books · Voice-over rehearsal · A local history exhibition"
+  },
+  {
+    "title": "First date · invitations and boundaries · 约会与礼貌回应",
+    "topic": "Personal interest",
+    "after": 19,
+    "sections": [
+      {
+        "title": "First date at a café · 第一次约会",
+        "video": "ms101",
+        "words": [
+          {
+            "chinese": "周六想一起喝咖啡吗？",
+            "pinyin": "zhōu liù xiǎng yì qǐ hē kā fēi ma？",
+            "meaning": "Would you like coffee together on Saturday?"
+          },
+          {
+            "chinese": "好啊，下午三点怎么样？",
+            "pinyin": "hǎo a， xià wǔ sān diǎn zěn me yàng？",
+            "meaning": "Sure. How about three in the afternoon?"
+          },
+          {
+            "chinese": "周六",
+            "pinyin": "zhōu liù",
+            "meaning": "Saturday"
+          },
+          {
+            "chinese": "咖啡",
+            "pinyin": "kā fēi",
+            "meaning": "coffee"
+          },
+          {
+            "chinese": "一起",
+            "pinyin": "yì qǐ",
+            "meaning": "together"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "周",
+            "meaning": "In 周六 · Saturday",
+            "pinyin": "zhōu"
+          },
+          {
+            "chinese": "咖",
+            "meaning": "In 咖啡 · coffee",
+            "pinyin": "kā"
+          }
+        ],
+        "task": "First date at a café",
+        "needs": [
+          79
+        ]
+      },
+      {
+        "title": "Offering a different time · 约会改期",
+        "video": "ms102",
+        "words": [
+          {
+            "chinese": "我周六没空，可以改到周日吗？",
+            "pinyin": "wǒ zhōu liù méi kòng， ké yǐ gǎi dào zhōu rì ma？",
+            "meaning": "I am busy Saturday. Could we meet Sunday?"
+          },
+          {
+            "chinese": "周日下午我有空。",
+            "pinyin": "zhōu rì xià wǔ wǒ yǒu kòng。",
+            "meaning": "I am free Sunday afternoon."
+          },
+          {
+            "chinese": "周日",
+            "pinyin": "zhōu rì",
+            "meaning": "Sunday"
+          },
+          {
+            "chinese": "没空",
+            "pinyin": "méi kòng",
+            "meaning": "busy"
+          },
+          {
+            "chinese": "改期",
+            "pinyin": "gǎi qī",
+            "meaning": "reschedule"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "周",
+            "meaning": "In 周日 · Sunday",
+            "pinyin": "zhōu"
+          },
+          {
+            "chinese": "没",
+            "meaning": "In 没空 · busy",
+            "pinyin": "méi"
+          }
+        ],
+        "task": "Offering a different time",
+        "needs": [
+          83
+        ]
+      },
+      {
+        "title": "Responding to a refusal · 婉拒邀请",
+        "video": "ms103",
+        "words": [
+          {
+            "chinese": "谢谢你的邀请，但我不想约会。",
+            "pinyin": "xiè xiè nǐ de yāo qǐng， dàn wǒ bù xiǎng yuē huì。",
+            "meaning": "Thank you, but I do not want to date."
+          },
+          {
+            "chinese": "我明白了，谢谢你告诉我。",
+            "pinyin": "wǒ míng bái le， xiè xiè nǐ gào sù wǒ。",
+            "meaning": "I understand. Thank you for telling me."
+          },
+          {
+            "chinese": "邀请",
+            "pinyin": "yāo qǐng",
+            "meaning": "invite"
+          },
+          {
+            "chinese": "拒绝",
+            "pinyin": "jù jué",
+            "meaning": "decline"
+          },
+          {
+            "chinese": "明白",
+            "pinyin": "míng bái",
+            "meaning": "understand"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "邀",
+            "meaning": "In 邀请 · invite",
+            "pinyin": "yāo"
+          },
+          {
+            "chinese": "拒",
+            "meaning": "In 拒绝 · decline",
+            "pinyin": "jù"
+          }
+        ],
+        "task": "Responding to a refusal",
+        "needs": [
+          138
+        ]
+      }
+    ],
+    "summary": "First date at a café · Offering a different time · Responding to a refusal"
+  },
+  {
+    "title": "Restaurant service · taking orders · 餐厅服务员接单",
+    "topic": "Work and career",
+    "after": 16,
+    "sections": [
+      {
+        "title": "Taking an order · 餐厅接单",
+        "video": "ms104",
+        "words": [
+          {
+            "chinese": "请问，您想点什么？",
+            "pinyin": "qǐng wèn， nín xiǎng diǎn shén me？",
+            "meaning": "What would you like to order?"
+          },
+          {
+            "chinese": "一份炒饭，谢谢。",
+            "pinyin": "yī fèn chǎo fàn， xiè xiè。",
+            "meaning": "One fried rice, please."
+          },
+          {
+            "chinese": "点菜",
+            "pinyin": "diǎn cài",
+            "meaning": "order food"
+          },
+          {
+            "chinese": "炒饭",
+            "pinyin": "chǎo fàn",
+            "meaning": "fried rice"
+          },
+          {
+            "chinese": "份",
+            "pinyin": "fèn",
+            "meaning": "portion"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "点",
+            "meaning": "In 点菜 · order food",
+            "pinyin": "diǎn"
+          },
+          {
+            "chinese": "炒",
+            "meaning": "In 炒饭 · fried rice",
+            "pinyin": "chǎo"
+          }
+        ],
+        "task": "Taking an order",
+        "needs": [
+          65
+        ]
+      },
+      {
+        "title": "Reading back an order · 店员复述订单",
+        "video": "ms105",
+        "words": [
+          {
+            "chinese": "两杯热茶，一杯冰水，对吗？",
+            "pinyin": "liǎng bēi rè chá， yī bēi bīng shuǐ， duì ma？",
+            "meaning": "Two hot teas and one iced water, right?"
+          },
+          {
+            "chinese": "对，不要加糖。",
+            "pinyin": "duì， bú yào jiā táng。",
+            "meaning": "Yes. No sugar, please."
+          },
+          {
+            "chinese": "热茶",
+            "pinyin": "rè chá",
+            "meaning": "hot tea"
+          },
+          {
+            "chinese": "冰水",
+            "pinyin": "bīng shuǐ",
+            "meaning": "iced water"
+          },
+          {
+            "chinese": "糖",
+            "pinyin": "táng",
+            "meaning": "sugar"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "热",
+            "meaning": "In 热茶 · hot tea",
+            "pinyin": "rè"
+          },
+          {
+            "chinese": "冰",
+            "meaning": "In 冰水 · iced water",
+            "pinyin": "bīng"
+          }
+        ],
+        "task": "Reading back an order",
+        "needs": [
+          79
+        ]
+      },
+      {
+        "title": "Changing an order · 店员处理改单",
+        "video": "ms106",
+        "words": [
+          {
+            "chinese": "可以把咖啡换成茶吗？",
+            "pinyin": "ké yǐ bǎ kā fēi huàn chéng chá ma？",
+            "meaning": "May I change the coffee to tea?"
+          },
+          {
+            "chinese": "可以，我帮您改。",
+            "pinyin": "ké yǐ， wǒ bāng nín gǎi。",
+            "meaning": "Yes, I will change it for you."
+          },
+          {
+            "chinese": "咖啡",
+            "pinyin": "kā fēi",
+            "meaning": "coffee"
+          },
+          {
+            "chinese": "换成",
+            "pinyin": "huàn chéng",
+            "meaning": "change to"
+          },
+          {
+            "chinese": "茶",
+            "pinyin": "chá",
+            "meaning": "tea"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "咖",
+            "meaning": "In 咖啡 · coffee",
+            "pinyin": "kā"
+          },
+          {
+            "chinese": "换",
+            "meaning": "In 换成 · change to",
+            "pinyin": "huàn"
+          }
+        ],
+        "task": "Changing an order",
+        "needs": [
+          111
+        ]
+      }
+    ],
+    "summary": "Taking an order · Reading back an order · Changing an order"
+  },
+  {
+    "title": "At the clinic · bookings and follow-up · 诊所挂号与复诊",
+    "topic": "Daily life",
+    "after": 22,
+    "sections": [
+      {
+        "title": "Booking a clinic visit · 诊所挂号",
+        "video": "ms107",
+        "words": [
+          {
+            "chinese": "请问，今天能挂号吗？",
+            "pinyin": "qǐng wèn， jīn tiān néng guà hào ma？",
+            "meaning": "Can I register for a visit today?"
+          },
+          {
+            "chinese": "可以，请先填表。",
+            "pinyin": "ké yǐ， qǐng xiān tián biǎo。",
+            "meaning": "Yes, fill out the form first."
+          },
+          {
+            "chinese": "今天",
+            "pinyin": "jīn tiān",
+            "meaning": "today"
+          },
+          {
+            "chinese": "挂号",
+            "pinyin": "guà hào",
+            "meaning": "register"
+          },
+          {
+            "chinese": "填表",
+            "pinyin": "tián biǎo",
+            "meaning": "fill out a form"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "今",
+            "meaning": "In 今天 · today",
+            "pinyin": "jīn"
+          },
+          {
+            "chinese": "挂",
+            "meaning": "In 挂号 · register",
+            "pinyin": "guà"
+          }
+        ],
+        "task": "Booking a clinic visit",
+        "needs": [
+          86
+        ]
+      },
+      {
+        "title": "Explaining when it started · 就诊说明时间",
+        "video": "ms108",
+        "words": [
+          {
+            "chinese": "你从什么时候开始不舒服？",
+            "pinyin": "nǐ cóng shén me shí hòu kāi shǐ bù shū fú？",
+            "meaning": "When did you start feeling unwell?"
+          },
+          {
+            "chinese": "从昨天晚上开始。",
+            "pinyin": "cóng zuó tiān wǎn shàng kāi shǐ。",
+            "meaning": "Since last night."
+          },
+          {
+            "chinese": "昨天",
+            "pinyin": "zuó tiān",
+            "meaning": "yesterday"
+          },
+          {
+            "chinese": "晚上",
+            "pinyin": "wǎn shàng",
+            "meaning": "evening"
+          },
+          {
+            "chinese": "开始",
+            "pinyin": "kāi shǐ",
+            "meaning": "begin"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "昨",
+            "meaning": "In 昨天 · yesterday",
+            "pinyin": "zuó"
+          },
+          {
+            "chinese": "晚",
+            "meaning": "In 晚上 · evening",
+            "pinyin": "wǎn"
+          }
+        ],
+        "task": "Explaining when it started",
+        "needs": [
+          75
+        ]
+      },
+      {
+        "title": "Confirming a follow-up · 复诊安排",
+        "video": "ms109",
+        "words": [
+          {
+            "chinese": "下次什么时候来？",
+            "pinyin": "xià cì shén me shí hòu lái？",
+            "meaning": "When should I return?"
+          },
+          {
+            "chinese": "下周三上午九点。",
+            "pinyin": "xià zhōu sān shàng wǔ jiǔ diǎn。",
+            "meaning": "Next Wednesday at nine in the morning."
+          },
+          {
+            "chinese": "下次",
+            "pinyin": "xià cì",
+            "meaning": "next time"
+          },
+          {
+            "chinese": "上午",
+            "pinyin": "shàng wǔ",
+            "meaning": "morning"
+          },
+          {
+            "chinese": "九点",
+            "pinyin": "jiǔ diǎn",
+            "meaning": "nine o’clock"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "下",
+            "meaning": "In 下次 · next time",
+            "pinyin": "xià"
+          },
+          {
+            "chinese": "上",
+            "meaning": "In 上午 · morning",
+            "pinyin": "shàng"
+          }
+        ],
+        "task": "Confirming a follow-up",
+        "needs": [
+          75
+        ]
+      }
+    ],
+    "summary": "Booking a clinic visit · Explaining when it started · Confirming a follow-up"
+  },
+  {
+    "title": "Renting an apartment and repairs · 租房与报修",
+    "topic": "Daily life",
+    "after": 18,
+    "sections": [
+      {
+        "title": "Arranging a viewing · 租房看房",
+        "video": "ms110",
+        "words": [
+          {
+            "chinese": "请问，今天可以看房吗？",
+            "pinyin": "qǐng wèn， jīn tiān ké yǐ kàn fáng ma？",
+            "meaning": "May I view the apartment today?"
+          },
+          {
+            "chinese": "下午五点可以。",
+            "pinyin": "xià wǔ wǔ diǎn ké yǐ。",
+            "meaning": "Five in the afternoon works."
+          },
+          {
+            "chinese": "看房",
+            "pinyin": "kàn fáng",
+            "meaning": "view an apartment"
+          },
+          {
+            "chinese": "下午",
+            "pinyin": "xià wǔ",
+            "meaning": "afternoon"
+          },
+          {
+            "chinese": "今天",
+            "pinyin": "jīn tiān",
+            "meaning": "today"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "看",
+            "meaning": "In 看房 · view an apartment",
+            "pinyin": "kàn"
+          },
+          {
+            "chinese": "下",
+            "meaning": "In 下午 · afternoon",
+            "pinyin": "xià"
+          }
+        ],
+        "task": "Arranging a viewing",
+        "needs": [
+          75
+        ]
+      },
+      {
+        "title": "Clarifying the rent · 租金和水电",
+        "video": "ms111",
+        "words": [
+          {
+            "chinese": "房租包括水电费吗？",
+            "pinyin": "fáng zū bāo kuò shuǐ diàn fèi ma？",
+            "meaning": "Are utilities included in the rent?"
+          },
+          {
+            "chinese": "不包括，水电费另算。",
+            "pinyin": "bù bāo kuò， shuǐ diàn fèi lìng suàn。",
+            "meaning": "No, they are charged separately."
+          },
+          {
+            "chinese": "房租",
+            "pinyin": "fáng zū",
+            "meaning": "rent"
+          },
+          {
+            "chinese": "包括",
+            "pinyin": "bāo kuò",
+            "meaning": "include"
+          },
+          {
+            "chinese": "水电费",
+            "pinyin": "shuǐ diàn fèi",
+            "meaning": "utilities"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "房",
+            "meaning": "In 房租 · rent",
+            "pinyin": "fáng"
+          },
+          {
+            "chinese": "包",
+            "meaning": "In 包括 · include",
+            "pinyin": "bāo"
+          }
+        ],
+        "task": "Clarifying the rent",
+        "needs": [
+          80
+        ]
+      },
+      {
+        "title": "Reporting a leak · 报修漏水",
+        "video": "ms112",
+        "words": [
+          {
+            "chinese": "厨房的水管漏水了。",
+            "pinyin": "chú fáng de shuǐ guǎn lòu shuǐ le。",
+            "meaning": "The kitchen pipe is leaking."
+          },
+          {
+            "chinese": "我明天安排人来修。",
+            "pinyin": "wǒ míng tiān ān pái rén lái xiū。",
+            "meaning": "I will send somebody tomorrow."
+          },
+          {
+            "chinese": "厨房",
+            "pinyin": "chú fáng",
+            "meaning": "kitchen"
+          },
+          {
+            "chinese": "水管",
+            "pinyin": "shuǐ guǎn",
+            "meaning": "pipe"
+          },
+          {
+            "chinese": "漏水",
+            "pinyin": "lòu shuǐ",
+            "meaning": "leak"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "厨",
+            "meaning": "In 厨房 · kitchen",
+            "pinyin": "chú"
+          },
+          {
+            "chinese": "水",
+            "meaning": "In 水管 · pipe",
+            "pinyin": "shuǐ"
+          }
+        ],
+        "task": "Reporting a leak",
+        "needs": [
+          89
+        ]
+      }
+    ],
+    "summary": "Arranging a viewing · Clarifying the rent · Reporting a leak"
+  },
+  {
+    "title": "Travel disruptions and getting help · 出行求助",
+    "topic": "Travel",
+    "after": 29,
+    "sections": [
+      {
+        "title": "Getting help in a station · 紧急求助",
+        "video": "ms116",
+        "words": [
+          {
+            "chinese": "我找不到同伴了，能帮帮我吗？",
+            "pinyin": "wǒ zhǎo bú dào tóng bàn le， néng bāng bāng wǒ ma？",
+            "meaning": "I cannot find my companion. Can you help?"
+          },
+          {
+            "chinese": "我们一起去服务台吧。",
+            "pinyin": "wǒ men yì qǐ qù fú wù tái ba。",
+            "meaning": "Let us go to the information desk."
+          },
+          {
+            "chinese": "同伴",
+            "pinyin": "tóng bàn",
+            "meaning": "companion"
+          },
+          {
+            "chinese": "求助",
+            "pinyin": "qiú zhù",
+            "meaning": "ask for help"
+          },
+          {
+            "chinese": "服务台",
+            "pinyin": "fú wù tái",
+            "meaning": "information desk"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "同",
+            "meaning": "In 同伴 · companion",
+            "pinyin": "tóng"
+          },
+          {
+            "chinese": "求",
+            "meaning": "In 求助 · ask for help",
+            "pinyin": "qiú"
+          }
+        ],
+        "task": "Getting help in a station",
+        "needs": [
+          105
+        ]
+      },
+      {
+        "title": "Replacing a ticket · 补办车票",
+        "video": "ms117",
+        "words": [
+          {
+            "chinese": "我的车票丢了，怎么办？",
+            "pinyin": "wǒ de chē piào diū le， zěn me bàn？",
+            "meaning": "I lost my ticket. What should I do?"
+          },
+          {
+            "chinese": "请去三号窗口。",
+            "pinyin": "qǐng qù sān hào chuāng kǒu。",
+            "meaning": "Go to counter three."
+          },
+          {
+            "chinese": "车票",
+            "pinyin": "chē piào",
+            "meaning": "ticket"
+          },
+          {
+            "chinese": "丢",
+            "pinyin": "diū",
+            "meaning": "lose"
+          },
+          {
+            "chinese": "窗口",
+            "pinyin": "chuāng kǒu",
+            "meaning": "counter"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "车",
+            "meaning": "In 车票 · ticket",
+            "pinyin": "chē"
+          },
+          {
+            "chinese": "丢",
+            "meaning": "In 丢 · lose",
+            "pinyin": "diū"
+          }
+        ],
+        "task": "Replacing a ticket",
+        "needs": [
+          89
+        ]
+      },
+      {
+        "title": "Asking for a charger · 手机没电",
+        "video": "ms118",
+        "words": [
+          {
+            "chinese": "手机没电了，哪里能充电？",
+            "pinyin": "shǒu jī méi diàn le， ná lǐ néng chōng diàn？",
+            "meaning": "My phone is out of power. Where can I charge it?"
+          },
+          {
+            "chinese": "出口旁边有插座。",
+            "pinyin": "chū kǒu páng biān yǒu chā zuò。",
+            "meaning": "There is a socket beside the exit."
+          },
+          {
+            "chinese": "手机",
+            "pinyin": "shǒu jī",
+            "meaning": "mobile phone"
+          },
+          {
+            "chinese": "充电",
+            "pinyin": "chōng diàn",
+            "meaning": "charge"
+          },
+          {
+            "chinese": "插座",
+            "pinyin": "chā zuò",
+            "meaning": "socket"
+          }
+        ],
+        "trace": [
+          {
+            "chinese": "手",
+            "meaning": "In 手机 · mobile phone",
+            "pinyin": "shǒu"
+          },
+          {
+            "chinese": "充",
+            "meaning": "In 充电 · charge",
+            "pinyin": "chōng"
+          }
+        ],
+        "task": "Asking for a charger",
+        "needs": [
+          71
+        ]
+      }
+    ],
+    "summary": "Getting help in a station · Replacing a ticket · Asking for a charger"
+  }
+]

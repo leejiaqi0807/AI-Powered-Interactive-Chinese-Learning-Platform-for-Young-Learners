@@ -138,7 +138,8 @@ public class LearnPathService {
         return new LessonPlayResponse(
                 lesson.title(),
                 lesson.kind(),
-                lesson.kind() == LearnLessonKind.CHECKPOINT ? RewardRules.CHECKPOINT_PASS_PERCENT : null,
+                lesson.kind() == LearnLessonKind.BONUS ? null : lesson.kind() == LearnLessonKind.CHECKPOINT
+                        ? RewardRules.CHECKPOINT_PASS_PERCENT : RewardRules.LESSON_PASS_PERCENT,
                 questions.stream().map(question -> gradable(question).view(question.getId())).toList(),
                 run.startedAt(),
                 run.signature());
@@ -229,9 +230,9 @@ public class LearnPathService {
                 .count();
         int accuracy = RewardRules.accuracyPercent(correct, counted.size());
         boolean checkpoint = lesson.getLessonKind() == LearnLessonKind.CHECKPOINT;
-        // Exactly "70% or more", like Quiz Star: a rounded 69.5% does not pass.
-        boolean passed = !checkpoint || (!counted.isEmpty()
-                && correct * 100L >= (long) RewardRules.CHECKPOINT_PASS_PERCENT * counted.size());
+        int minimum = checkpoint ? RewardRules.CHECKPOINT_PASS_PERCENT : RewardRules.LESSON_PASS_PERCENT;
+        boolean optional = lesson.getLessonKind() == LearnLessonKind.BONUS;
+        boolean passed = optional || RewardRules.passes(correct, counted.size(), minimum);
 
         LessonCompleteResponse.NextStop next = null;
         LessonCompleteResponse.DailyReview dailyReview = null;
@@ -252,14 +253,14 @@ public class LearnPathService {
             next = after.next()
                     .map(found -> new LessonCompleteResponse.NextStop(
                             found.lesson().getTitle(),
-                            before.stop(found.lesson().getId()).orElseThrow().state() == StopState.LOCKED))
+                            before.stop(found.lesson().getId()).orElseThrow().state() == StopState.LOCKED, found.lesson().getId()))
                     .orElse(null);
         }
         XpResultResponse xp = session.finish();
         return new LessonCompleteResponse(
                 lesson.getLessonKind(),
                 passed,
-                checkpoint ? RewardRules.CHECKPOINT_PASS_PERCENT : null,
+                optional ? null : minimum,
                 accuracy,
                 next,
                 dailyReview,

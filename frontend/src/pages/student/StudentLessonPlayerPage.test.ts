@@ -278,7 +278,7 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
     expect(wrapper.get('.focus-footer-end [data-testid="lesson-continue"]').classes()).toContain('btn-primary')
     await wrapper.get('[data-testid="lesson-revision"]').trigger('click')
     await flushPromises()
-    expect(router.currentRoute.value.fullPath).toBe('/student/practice/revision')
+    expect(router.currentRoute.value.fullPath).toBe('/student/practice/revision?fromStudy=13')
   })
 
   it('pauses the Say step during leave confirmation and while the lesson result is pending', async () => {
@@ -646,7 +646,11 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
     expect(wrapper.get('[data-testid="rank-up"]').text()).toContain('You reached Rank 2 · ')
     expect(push).not.toHaveBeenCalled()
     await wrapper.get('[data-testid="rank-up-keep-going"]').trigger('click')
-    expect(push).toHaveBeenCalledExactlyOnceWith({ name: 'student-practice', params: { type: 'revision' } })
+    expect(push).toHaveBeenCalledExactlyOnceWith({
+      name: 'student-practice',
+      params: { type: 'revision' },
+      query: { fromStudy: '13' },
+    })
   })
 
   it('tells other tabs about a missed question, which waits in Revision even if the lesson is left', async () => {

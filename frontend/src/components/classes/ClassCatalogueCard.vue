@@ -24,6 +24,7 @@
 </template>
 
 <script setup lang="ts">
+import { hasPrimer } from '@/config/scenarioTitles'
 import { computed } from 'vue'
 import { RouterLink, type RouteLocationRaw } from 'vue-router'
 
@@ -53,7 +54,9 @@ const meta = computed(() => {
   return [
     t('common.lessonCount', props.card.lessonCount),
     studyFacts(props.card, t),
-    unit ? t('classCatalogue.bestAfterInline', { unit }) : null,
+    unit
+      ? t(hasPrimer(props.card.title) ? 'classCatalogue.guidedAfter' : 'classCatalogue.bestAfterInline', { unit })
+      : null,
   ]
     .filter(Boolean)
     .join(' · ')

@@ -103,9 +103,12 @@
               </span>
               <IconGlyph name="chevronRight" :size="16" />
             </RouterLink>
-            <RouterLink v-else class="btn btn-primary" :to="{ name: 'student-classes-find' }">
-              {{ t('classCatalogue.tabs.find') }}
-            </RouterLink>
+            <template v-else>
+              <RouterLink class="btn btn-secondary" :to="{ name: 'student-classes-find' }">
+                {{ t('classCatalogue.tabs.find') }}
+              </RouterLink>
+              <ResumePath />
+            </template>
           </div>
         </section>
 
@@ -190,6 +193,7 @@
 </template>
 
 <script setup lang="ts">
+import { hasPrimer } from '@/config/scenarioTitles'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
@@ -218,6 +222,7 @@ import { catalogueQuery, classLessonRoute, studyFacts } from '@/utils/classes'
 import { classThemeLabel } from '@/utils/classThemes'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatShortDate } from '@/utils/format'
+import ResumePath from '@/components/classes/ResumePath.vue'
 import { parseRecordId } from '@/utils/recordId'
 import { operationId } from '@/utils/retryableSubmission'
 import '@/styles/classes.css'
@@ -265,7 +270,7 @@ const previewFacts = computed(() => {
   return [
     t('classes.free'),
     studyFacts(page.value?.summary, t),
-    unit ? t('classes.bestAfterLearn', { unit }) : null,
+    unit ? t(hasPrimer(page.value?.summary.title) ? 'classes.guidedAfter' : 'classes.bestAfterLearn', { unit }) : null,
     t('studentClasses.classPage.preview.joinToOpen'),
   ]
     .filter(Boolean)

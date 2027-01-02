@@ -1,3 +1,4 @@
+import { hasPrimer } from '@/config/scenarioTitles'
 import type { RouteLocationRaw } from 'vue-router'
 
 import { practiceSetTitle } from '@/components/plan/planFormat'
@@ -42,7 +43,9 @@ function optionalClassItem(t: Translate, optional: NonNullable<PlanSummary['opti
     when: t('studentHome.optional'),
     title: optional.title,
     meta: optional.bestAfterUnit
-      ? t('studentHome.classBestAfter', { unit: optional.bestAfterUnit })
+      ? t(hasPrimer(optional.title) ? 'studentHome.guidedAfter' : 'studentHome.classBestAfter', {
+          unit: optional.bestAfterUnit,
+        })
       : t('studentHome.classFromWeek', { week: optional.weekFrom }),
     action: {
       label: t('studentHome.viewClass'),

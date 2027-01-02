@@ -20,6 +20,8 @@ interface QuestionRunOptions<TResult> {
   /** The page's, with the `learn` bundle (for the failure messages). */
   t: (key: string) => string
   onChecked?: (question: QuestionView, verdict: AnswerCheck) => void
+  /** A guided lesson can offer one correction. The original miss is already recorded for Revision. */
+  allowCorrection?: () => boolean
   /** Continue after the last question; by default it saves the result (`complete`). */
   onLastQuestion?: () => void | Promise<void>
   keysBlocked: () => boolean
@@ -121,10 +123,28 @@ export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
     void send({ questionId: current.id, answer: given, ...(unheard && { audioFailed: true }) })
   }
 
+  const correcting = ref(false)
+  const canCorrect = computed(() =>
+    Boolean(
+      options.allowCorrection?.() &&
+      !correcting.value &&
+      check.value &&
+      !check.value.correct &&
+      answer.value !== null &&
+      !uncounted.value,
+    ),
+  )
   const complete = () => send('result')
 
   async function next(): Promise<void> {
     if (busy.value || !check.value || result.value !== null) return
+    if (canCorrect.value) {
+      // Completion accepts one answer per question. Only the rechecked answer replaces the first one.
+      answers.pop()
+      showQuestion(index.value)
+      correcting.value = true
+      return
+    }
     if (isLast.value) {
       if (options.onLastQuestion) await options.onLastQuestion()
       else await complete()
@@ -135,6 +155,7 @@ export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
 
   function showQuestion(position: number): void {
     failure.value = null
+    correcting.value = false
     index.value = position
     audioFailed.value = false
     uncounted.value = false
@@ -168,6 +189,8 @@ export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
   })
 
   return {
+    canCorrect,
+    correcting,
     index,
     answer,
     audioFailed,
@@ -182,7 +205,12 @@ export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
     actionErrorReason,
     isStale,
     hasProgress: () =>
-      index.value > 0 || check.value !== null || answer.value !== null || busy.value || unconfirmed.value !== null,
+      correcting.value ||
+      index.value > 0 ||
+      check.value !== null ||
+      answer.value !== null ||
+      busy.value ||
+      unconfirmed.value !== null,
     question,
     isLast,
     hint,

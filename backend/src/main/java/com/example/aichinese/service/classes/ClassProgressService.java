@@ -28,7 +28,7 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * Progress in class lessons. A lesson's steps are its published activities and quiz. A step is done when the
- * activity is finished or the quiz has a submitted attempt, and a lesson is completed when every step is done.
+ * activity is finished or the quiz has a passing attempt, and a lesson is completed when every step is done.
  * Classes give no XP.
  */
 @Service
@@ -54,7 +54,7 @@ public class ClassProgressService {
     /** Activity navigation already knows which activities are done. Only the quiz can still block a replay. */
     boolean hasUnfinishedQuiz(StudentProfile student, Lesson lesson) {
         return quizAttemptRepository.findLessonQuizzes(student.getId(), List.of(lesson.getId())).stream()
-                .anyMatch(quiz -> !quiz.submitted());
+                .anyMatch(quiz -> !quiz.passed());
     }
 
     /** Live activities and the lesson quiz. A video can start a lesson but never counts as a step. */
@@ -72,7 +72,7 @@ public class ClassProgressService {
         }
 
         public int stepsDone() {
-            return activitiesDone() + (hasQuizResults() ? 1 : 0);
+            return activitiesDone() + (quiz != null && quiz.passed() ? 1 : 0);
         }
 
         public boolean hasQuizResults() {
@@ -86,7 +86,7 @@ public class ClassProgressService {
         /** An activity finished, a live quiz started, or the video begun (which is not a step). */
         public boolean started() {
             return (lessonVideo != null && lessonVideo.completed() != null)
-                    || (quiz != null && quiz.open()) || stepsDone() > 0;
+                    || (quiz != null && (quiz.open() || quiz.submitted())) || stepsDone() > 0;
         }
 
         public RecordedLessonVideo video() {

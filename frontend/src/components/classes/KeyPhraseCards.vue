@@ -7,7 +7,7 @@
       </span>
       <span class="key-phrase-meaning">{{ phrase.meaning }}</span>
       <button
-        v-if="canListen && phrase.chinese.trim()"
+        v-if="(canListen || hasExample(phrase.chinese)) && phrase.chinese.trim()"
         type="button"
         class="btn btn-ghost btn-sm key-phrase-listen"
         :aria-label="t('classes.listenTo', { text: phrase.chinese })"
@@ -20,6 +20,7 @@
 </template>
 
 <script setup lang="ts">
+import { hasExample } from '@/utils/speech'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useMandarinReadAloud } from '@/composables/useMandarinSpeech'
