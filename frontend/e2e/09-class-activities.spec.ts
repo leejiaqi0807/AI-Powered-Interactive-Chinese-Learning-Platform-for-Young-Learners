@@ -1,5 +1,5 @@
 import { E2E_ACCOUNTS } from './accounts'
-import { drawClassStroke, pairClassItems } from './studentSupport'
+import { expectTraceCharacter, traceClassCharacter, pairClassItems } from './studentSupport'
 import { expect, signIn, test } from './support'
 
 test('tracing a word and correcting mismatched answers completes the lesson and survives a reload', async ({
@@ -10,13 +10,13 @@ test('tracing a word and correcting mismatched answers completes the lesson and 
   await activities.locator('a[href*="/activities/tracing/"]').click()
   const next = page.getByTestId('activity-finish')
   for (const character of ['名', '字']) {
-    await expect(page.locator('.class-tracing-glyph')).toHaveText(character)
+    await expectTraceCharacter(page, character)
     await expect(next).toHaveAttribute('aria-disabled', 'true')
-    await drawClassStroke(page)
+    await traceClassCharacter(page)
     if (character === '名') {
       await page.getByRole('button', { name: 'Clear', exact: true }).click()
       await expect(next).toHaveAttribute('aria-disabled', 'true')
-      await drawClassStroke(page)
+      await traceClassCharacter(page)
     }
     await next.click()
   }

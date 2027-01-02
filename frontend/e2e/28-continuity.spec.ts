@@ -6,7 +6,13 @@ import type { ActivityOutcome, ActivityPlay, ClassActivityType, MatchHint } from
 import type { LearnPath } from '../src/types/learn'
 import type { LearnerConversation, SupportRequestCreated } from '../src/types/ops'
 import { E2E_ACCOUNTS } from './accounts'
-import { classNamed, finishClassCards, joinFirstLesson, skipLessonQuestions, submitClassQuiz } from './studentSupport'
+import {
+  classNamed,
+  finishClassCards,
+  joinFirstLesson,
+  completeLessonQuestions,
+  submitClassQuiz,
+} from './studentSupport'
 import {
   API_BASE_URL,
   adminUnitUrl,
@@ -97,7 +103,7 @@ async function openLesson(page: Page, request: APIRequestContext, name: string, 
       )
       expect(result.done).toBe(true)
     },
-    submitQuizElsewhere: () => submitClassQuiz(request, headers, quiz.id),
+    submitQuizElsewhere: () => submitClassQuiz(request, headers, quiz.id, 'perfect'),
     async reviewCards() {
       await page.goto(`${lessonPath}/activities/flashcards/${activityId('FLASHCARDS')}`)
       await finishClassCards(page, { showMeanings: false })
@@ -146,8 +152,8 @@ test('the last step finishes the lesson, also when it is its first activity', as
   await expect(page.locator('.class-page-header')).toContainText('Completed · 4 of 4 steps')
 })
 
-/** Finishes every lesson of HSK 1 that is on the path, each question skipped. */
-async function skipLessonsOfLevelOne(request: APIRequestContext, headers: Record<string, string>): Promise<void> {
+/** Finishes every lesson of HSK 1 that is on the path, with correct answers. */
+async function finishLessonsOfLevelOne(request: APIRequestContext, headers: Record<string, string>): Promise<void> {
   const path = await resultOf<LearnPath>(request.get(API_BASE_URL + '/students/learn/path', { headers }))
   const level = requireFixture(
     path.levels.find((item) => item.hskLevel === 1),
@@ -155,7 +161,7 @@ async function skipLessonsOfLevelOne(request: APIRequestContext, headers: Record
   )
   for (const unit of level.units) {
     for (const stop of unit.lessons.filter((item) => item.kind !== 'BONUS')) {
-      await skipLessonQuestions(request, headers, stop.id)
+      await completeLessonQuestions(request, headers, stop.id)
     }
   }
 }
@@ -171,7 +177,7 @@ test('taking the last unit of a level off the path keeps the checkpoint before t
 
   try {
     await resultOf(request.post(`${lastUnit}/unpublish`, { headers: admin }))
-    await skipLessonsOfLevelOne(request, headers)
+    await finishLessonsOfLevelOne(request, headers)
     await page.goto('/student/learn')
     const checkpoint = page.getByTestId('checkpoint').filter({ hasText: 'HSK 1 checkpoint' })
     await expect(checkpoint).toContainText('8 questions')
@@ -240,7 +246,7 @@ test('a checkpoint that gains questions while it is taken starts again with all 
   const admin = await apiAuthHeaders(request, E2E_ACCOUNTS.admin)
   const lastUnit = await adminUnitUrl(request, admin, 4)
   const headers = await apiAuthHeaders(request, await registerStudent(page, 'New Questions', 'new-questions'))
-  await skipLessonsOfLevelOne(request, headers)
+  await finishLessonsOfLevelOne(request, headers)
 
   let needsPublish = true
   try {

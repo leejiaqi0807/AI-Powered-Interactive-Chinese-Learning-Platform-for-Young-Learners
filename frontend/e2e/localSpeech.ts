@@ -14,6 +14,17 @@ export async function useLocalSpeech(
   const spoken: string[] = []
   await page.exposeFunction('captureUtterance', (text: string) => spoken.push(text))
   await page.addInitScript((mode) => {
+    // Exercise the device speech fallback, including failed and cancelled utterances,
+    // even when the same phrase also has a bundled MP3.
+    const { prototype } = (
+      globalThis as unknown as {
+        HTMLMediaElement: { prototype: { canPlayType: (type: string) => string } }
+      }
+    ).HTMLMediaElement
+    const canPlay = prototype.canPlayType
+    prototype.canPlayType = function (type: string) {
+      return type === 'audio/mpeg' ? '' : canPlay.call(this, type)
+    }
     let first = true
     for (const name of ['SpeechRecognition', 'webkitSpeechRecognition'])
       Object.defineProperty(globalThis, name, { configurable: true, value: undefined })

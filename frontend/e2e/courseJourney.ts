@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { fixtureSql, readFixture, studentId } from './localDatabase'
 import { useLocalSpeech } from './localSpeech'
-import { drawClassStroke, finishClassCards, pairClassItems } from './studentSupport'
+import { traceClassCharacter, finishClassCards, pairClassItems } from './studentSupport'
 import { expect, registerStudent, requireFixture } from './support'
 
 interface QuestionKey {
@@ -173,7 +173,7 @@ export async function finishCourse(page: Page, title: string, lessonCount: numbe
     for (let c = 0; c < strokes; c++) {
       const finish = page.getByTestId('activity-finish')
       await expect(finish).toHaveAttribute('aria-disabled', 'true')
-      await drawClassStroke(page)
+      await traceClassCharacter(page)
       await finish.click()
     }
     await expect(page.getByTestId('activity-done')).toBeVisible()
@@ -189,6 +189,13 @@ export async function finishCourse(page: Page, title: string, lessonCount: numbe
       for (const hits of [3, 4]) {
         await quiz(page, questions, hits)
         expect(badgeCount()).toBe(hits === 3 ? 0 : 1)
+        expect(
+          Number(
+            fixtureSql(
+              `SELECT COUNT(*) FROM lesson_progress WHERE student_id=${student} AND lesson_id=${lesson} AND completed`,
+            ),
+          ),
+        ).toBe(hits === 3 ? 0 : 1)
         await page.getByTestId('quiz-start').click()
       }
     }

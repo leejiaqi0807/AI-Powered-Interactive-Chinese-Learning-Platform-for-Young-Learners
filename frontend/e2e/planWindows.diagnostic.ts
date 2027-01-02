@@ -9,7 +9,7 @@ import type { Page } from '@playwright/test'
 import type { LevelCheckStep } from '../src/types/learn'
 import type { LearningPlan, RetakeResult } from '../src/types/plan'
 import { E2E_DATABASE, fixtureSql, studentId } from './localDatabase'
-import { buildSetupDraft, completeAdvancedCheck, reachLevelPicker, skipUntil } from './studentSupport'
+import { buildSetupDraft, completeAdvancedCheck, reachLevelPicker, answerLesson, skipUntil } from './studentSupport'
 import {
   CONFLICT,
   expect,
@@ -108,7 +108,7 @@ async function finishFirstLesson(page: Page, owner: number, unit: number) {
   await expect(open).toHaveText('Start Unit ' + unit)
   await open.click()
   const say = page.getByTestId('say-done')
-  await skipUntil(page, say)
+  await answerLesson(page)
   await say.click()
   await page.getByTestId('lesson-continue').click()
   await expect(page.getByTestId('next-goal')).toBeVisible()

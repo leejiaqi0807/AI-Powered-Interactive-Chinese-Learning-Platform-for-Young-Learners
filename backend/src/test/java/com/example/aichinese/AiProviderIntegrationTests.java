@@ -616,7 +616,7 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
                     {"status":"READABLE","score":88,"headline":"One small adjustment",\
                     "feedback":"The 女 component is wide.","tip":"Make 女 narrower to leave room for 子."}""";
         }
-        if (body.contains("Help plan the Mandarin learning path")) {
+        if (body.contains("Help plan a MandarinSpark learning path")) {
             return """
                     {"goalTitle":"Travel","summary":"You want to order food on your trip.","workOn":["food words"],\
                     "steps":[],"outcomes":["Order food"],"unrealistic":false}""";

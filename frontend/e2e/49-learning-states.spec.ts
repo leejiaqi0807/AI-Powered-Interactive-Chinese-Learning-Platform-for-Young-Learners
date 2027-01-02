@@ -253,9 +253,15 @@ test('completed skills open practice until a newly published skill without a pra
     await admin.locator(pathTab).click()
     await changeUnits(admin, [11], true)
     const partial = await progress(page)
-    expect(partial).toMatchObject({ weakest: 'SENTENCES', nextPractice: null })
-    expect(partial.skills.find((item) => item.skill === 'SENTENCES')).toMatchObject({ percent: 0, total: 3 })
-    await expect(foot).toContainText('Lowest completion rate: Sentences.')
+    expect(partial).toMatchObject({ weakest: 'LISTENING', nextPractice: null })
+    // Each of the three lessons exercises all four skills. The completed flashcard set still counts.
+    expect(partial.skills.map((row) => [row.total, row.percent])).toEqual([
+      [4, 25],
+      [3, 0],
+      [3, 0],
+      [3, 0],
+    ])
+    await expect(foot).toContainText('Lowest completion rate: Listening.')
     await foot.getByRole('link', { name: 'Open learning path' }).click()
     await expect(page).toHaveURL('/student/learn')
     await expect(page.getByText('You are here · Unit 11', { exact: true })).toBeVisible()
@@ -263,7 +269,12 @@ test('completed skills open practice until a newly published skill without a pra
     await page.getByTestId('home-continue').click()
     await finishLesson(page)
     const after = await progress(page)
-    expect(after.skills.find((item) => item.skill === 'SENTENCES')).toMatchObject({ percent: 33, weeklyChange: 33 })
+    expect(after.skills.map((row) => [row.total, row.percent, row.weeklyChange])).toEqual([
+      [4, 50, 50],
+      [3, 33, 33],
+      [3, 33, 33],
+      [3, 33, 33],
+    ])
     expect(fixtureSql(`SELECT total_points FROM student_profiles WHERE id=${id}`).trim()).toBe('25')
   } finally {
     await admin.goto('/admin/content/practice')

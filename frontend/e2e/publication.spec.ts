@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test'
 import type { QuizResult } from '../src/types/classes'
 import { E2E_ACCOUNTS } from './accounts'
 import { fixtureSql } from './localDatabase'
-import { drawClassStroke } from './studentSupport'
+import { expectTraceCharacter, traceClassCharacter } from './studentSupport'
 import {
   CONFLICT,
   CONNECTION_RESET,
@@ -309,8 +309,8 @@ test('a new class stays private until publication, then its first learner finish
     await page.getByTestId('activity-finish').click()
     await page.locator('a[href*="/activities/tracing/"]').click()
     await expect(page.locator('h1')).toHaveText('Trace ' + meaning)
-    await expect(page.locator('.class-tracing-glyph')).toHaveText(hanzi)
-    await drawClassStroke(page)
+    await expectTraceCharacter(page, hanzi)
+    await traceClassCharacter(page)
     await page.getByTestId('activity-finish').click()
     await page.locator('a[href*="/activities/matching/"]').click()
     await expect(page.locator('h1')).toHaveText('Match ' + meaning)

@@ -1,9 +1,10 @@
 import type { Locator, Page } from '@playwright/test'
 
-import type { LevelCheckQuestionDetail, LevelCheckStep } from '../src/types/learn'
+import type { LessonResult, LevelCheckQuestionDetail, LevelCheckStep } from '../src/types/learn'
 import { E2E_ACCOUNTS } from './accounts'
+import { pointsAndLessons, studentId } from './localDatabase'
 import { useLocalSpeech } from './localSpeech'
-import { buildSetupDraft, completeAdvancedCheck, reachLevelPicker, skipUntil } from './studentSupport'
+import { buildSetupDraft, completeAdvancedCheck, reachLevelPicker, answerLesson, skipUntil } from './studentSupport'
 import {
   API_BASE_URL,
   apiAuthHeaders,
@@ -264,6 +265,7 @@ test('a new learner signs up, builds her plan towards a goal date and starts her
   await expect(placement.getByRole('heading', { level: 4 })).toHaveText([
     'You’ll start with',
     'For your trip, you’ll learn to',
+    'Your scenario practice',
   ])
   await expect(placement.getByRole('button')).toHaveCount(0)
   const goal = page.getByRole('region', { name: 'Your goal' })
@@ -574,7 +576,7 @@ test('a new learner can still leave setup when the choices fail to load', async 
 test('skipping midway leaves the standard path available and a later plan keeps completed lessons', async ({
   page,
 }) => {
-  await registerStudent(page, 'Eva Tan', 'defer-midway')
+  const learner = await registerStudent(page, 'Eva Tan', 'defer-midway')
   const next = await reachLevelPicker(page)
   await page.locator('[data-value="NOT_SURE"]').click()
   await next.click()
@@ -597,11 +599,24 @@ test('skipping midway leaves the standard path available and a later plan keeps 
   await home.getByRole('link', { name: 'Start Unit 1' }).click()
   await expect(page.getByRole('heading', { name: 'The four tones · 声调', level: 1 })).toBeAttached()
   const say = page.getByTestId('say-done')
+  const owner = studentId(learner.email)
   await skipUntil(page, say)
+  const failed = page.waitForResponse('**/students/learn/lessons/1/complete?*')
+  await say.click()
+  expect(await resultOf<LessonResult>(failed)).toMatchObject({
+    passed: false,
+    passPercent: 70,
+    accuracy: 0,
+    nextLesson: null,
+    xp: { xpEarned: 0, bonusXp: 0 },
+  })
+  expect(pointsAndLessons(owner)).toBe('0\t0')
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await answerLesson(page, true)
   await say.click()
   await expect(page.getByTestId('lesson-continue')).toBeVisible()
-  await page.locator('a[href="/student/practice/revision"]').click()
-  await expect(page).toHaveURL('/student/practice/revision')
+  await page.getByTestId('lesson-revision').click()
+  await expect(page).toHaveURL('/student/practice/revision?fromStudy=1')
   await expect(page.getByTestId('revision-row').first()).toBeVisible()
   await page.goto('/student/home')
   const second = 'Simple finals · a o e i u ü'

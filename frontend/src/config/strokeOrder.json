@@ -1,9 +1,7 @@
 {
   "notice": "2027-01-02. Extracted classroom characters from Hanzi Writer Data 2.0.1 (Make Me a Hanzi). Converted stroke medians to SVG line paths for MandarinSpark. Copyright 1999 Arphic Technology Co., Ltd. This modified data is free to use and redistribute under the Arphic Public License. See frontend/ARPHICPL.TXT or open the licence in the class tracing activity.",
   "paths": {
-    "一": [
-      "M121 393 L193 372 L417 402 L827 434 L920 401"
-    ],
+    "一": ["M121 393 L193 372 L417 402 L827 434 L920 401"],
     "上": [
       "M446 781 L462 775 L498 734 L493 159 L472 136",
       "M531 448 L551 462 L627 473 L698 493 L768 496",
@@ -299,10 +297,7 @@
       "M598 324 L712 237 L739 181",
       "M211 740 L249 709 L255 687 L247 322 L227 55 L280 50 L443 72 L738 90 L778 89 L849 68"
     ],
-    "十": [
-      "M109 442 L177 422 L373 456 L819 505 L869 499 L932 476",
-      "M456 811 L484 803 L522 767 L512 593 L507 -33"
-    ],
+    "十": ["M109 442 L177 422 L373 456 L819 505 L869 499 L932 476", "M456 811 L484 803 L522 767 L512 593 L507 -33"],
     "半": [
       "M288 708 L361 657 L390 610",
       "M714 795 L734 772 L741 750 L670 687 L614 648",

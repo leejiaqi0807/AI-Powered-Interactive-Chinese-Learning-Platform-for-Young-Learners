@@ -2,7 +2,7 @@ import type { LessonResult, RevisionResult } from '../src/types/learn'
 import type { LearningPlan } from '../src/types/plan'
 import { fixtureSql, studentId } from './localDatabase'
 import { useLocalSpeech } from './localSpeech'
-import { buildPlanPreview, skipUntil } from './studentSupport'
+import { answerLesson, buildPlanPreview } from './studentSupport'
 import {
   CONFLICT,
   CONNECTION_RESET,
@@ -139,7 +139,7 @@ test('an unheard skip leaves no mistake and the lesson opens Revision through a 
   expect(waiting()).toBe(1)
   const open = page.getByTestId('lesson-revision')
   await open.click()
-  await expect(page).toHaveURL('/student/practice/revision')
+  await expect(page).toHaveURL('/student/practice/revision?fromStudy=1')
   const row = page.getByTestId('revision-row')
   await expect(row).toContainText('You answered mǎ · correct: mā')
   await row.getByTestId('review-one').click()
@@ -166,8 +166,9 @@ test('an unheard skip leaves no mistake and the lesson opens Revision through a 
   expect(replies).toHaveLength(2)
   expect(replies[1]).toEqual(replies[0])
   expect(xp()).toBe(25)
+  await expect(page.locator('a[href="/student/learn/lessons/1"]')).toBeVisible()
   await page.getByTestId('review-done').click()
-  await expect(page).toHaveURL('/student/practice/revision')
+  await expect(page).toHaveURL('/student/practice/revision?fromStudy=1')
   await page.reload()
   await expect(page.locator('.practice-stage a[href="/student/practice/flashcards"]')).toBeVisible()
 
@@ -178,7 +179,7 @@ test('an unheard skip leaves no mistake and the lesson opens Revision through a 
     expect(lessons).toBeLessThan(11)
     await sidebar(page).getByRole('link', { name: 'Home' }).click()
     await start.click()
-    await skipUntil(page, say)
+    await answerLesson(page, true)
     const saved = page.waitForResponse('**/students/learn/lessons/*/complete?*')
     await say.click()
     const { xp: award } = await resultOf<LessonResult>(saved)
@@ -190,11 +191,12 @@ test('an unheard skip leaves no mistake and the lesson opens Revision through a 
       await expect(page).toHaveURL('/student/learn')
     }
   }
+  const origin = new URL(page.url()).pathname.split('/').pop()
   await open.focus()
   await open.press('Enter')
   await expect(page.getByTestId('rank-up')).toContainText('Rank 2')
   await page.getByTestId('rank-up-keep-going').click()
-  await expect(page).toHaveURL('/student/practice/revision')
+  await expect(page).toHaveURL('/student/practice/revision?fromStudy=' + origin)
   await expect(page.getByTestId('filter-learn')).toHaveText('Learn · ' + waiting())
   await sidebar(page).getByRole('link', { name: 'Progress' }).click()
   await expect(page.getByRole('region', { name: 'Your rank' })).toContainText('Rank 2')

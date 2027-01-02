@@ -397,6 +397,7 @@ test('both sentence questions move from a completed lesson into Learn revision a
   await first.click()
   const play = await resultOf<LessonPlay>(lesson)
   expect(play.title).toContain('Confirming deadlines')
+  const origin = new URL(page.url()).pathname.split('/').pop()
   expect(play.questions.filter((q) => q.answerKind === 'BUILD').map((q) => q.type)).toEqual([
     'LISTEN_BUILD',
     'TRANSLATE_BUILD',
@@ -424,7 +425,7 @@ test('both sentence questions move from a completed lesson into Learn revision a
   await page.getByTestId('lesson-revision').click()
   await expect(cells(page)).toHaveCount(2)
   await page.getByTestId('filter-learn').click()
-  await expect(page).toHaveURL(revision + '?source=LEARN')
+  await expect(page).toHaveURL(revision + '?fromStudy=' + origin + '&source=LEARN')
   const spoken = cells(page).filter({ hasText: 'Click what you hear: 谁负责确认细节' })
   const translated = cells(page).filter({ hasText: 'Translate “Please submit the report before Friday.” into Chinese' })
   await expect(spoken).toContainText('correct: 谁负责确认细节')
@@ -447,13 +448,16 @@ test('both sentence questions move from a completed lesson into Learn revision a
   await signIn(page, learner, bookmark)
   await expect(page.getByText('This item is no longer available')).toBeVisible()
   await page.getByRole('link', { name: 'Open Revision' }).click()
-  await expect(page).toHaveURL(revision + '?source=LEARN')
+  await expect(page).toHaveURL(revision + '?fromStudy=' + origin + '&source=LEARN')
   await expect(cells(page)).toHaveCount(1)
   const remaining = await startReview(page.getByTestId('start-review'))
   expect(step(remaining, 0).type).toBe('TRANSLATE_BUILD')
   await expect(page.getByTestId('question-stage')).toContainText('Build the sentence in Chinese')
   expect(await clearBatch(page, id, remaining)).toMatchObject({ cleared: 1, left: 0, changed: 0, xp: { xpEarned: 0 } })
-  await page.locator('a[href="/student/learn"]').click()
+  await page.locator('a[href="/student/learn/lessons/' + origin + '"]').click()
+  await expect(page).toHaveURL('/student/learn/lessons/' + origin)
+  await expect(page.locator('h1')).toContainText('Confirming deadlines')
+  await page.getByTestId('focus-close').click()
   await expect(page.getByTestId('next-goal')).toBeVisible()
   await sidebar(page).getByRole('link', { name: 'Home' }).click()
   await expect(page.getByTestId('home-next')).toContainText('Explaining changes')
@@ -735,7 +739,7 @@ test('four completed skills reopen on a new unit with no matching practice, thro
     await changeUnits(admin, [4], true)
     const reopened = await progress(page)
     expect(reopened).toMatchObject({ weakest: 'VOCABULARY', nextPractice: null })
-    expect(reopened.skills[0]).toMatchObject({ skill: 'VOCABULARY', total: 6, percent: 17 })
+    expect(reopened.skills.map((row) => [row.total, row.percent])).toEqual(Array.from({ length: 4 }, () => [6, 17]))
     await foot.getByRole('link', { name: 'Open learning path' }).click()
     await expect(page).toHaveURL('/student/learn')
     await expect(page.getByText('You are here · Unit 4', { exact: true })).toBeVisible()
@@ -743,7 +747,7 @@ test('four completed skills reopen on a new unit with no matching practice, thro
       .locator('.learn-level')
       .filter({ has: page.locator('.learn-level-halo') })
       .getByRole('button')
-    // Five ordinary lessons count for vocabulary. The review and checkpoint do not.
+    // Each of the five ordinary lessons counts once for every tested skill. The review and checkpoint do not.
     for (let i = 0; i < 6; i++) {
       if (i === 0) {
         await current.click()
@@ -765,12 +769,7 @@ test('four completed skills reopen on a new unit with no matching practice, thro
     const checkpoint = page.getByTestId('checkpoint-start')
     await expect(checkpoint).toBeVisible()
     const reread = await progress(page)
-    expect(reread.skills.map((r) => [r.total, r.percent])).toEqual([
-      [6, 100],
-      [1, 100],
-      [1, 100],
-      [1, 100],
-    ])
+    expect(reread.skills.map((r) => [r.total, r.percent])).toEqual(Array.from({ length: 4 }, () => [6, 100]))
     await expect(foot).toContainText('You’ve completed all available skill activities.')
     await sidebar(page).getByRole('link', { name: 'Home' }).click()
     const start = page.getByTestId('home-continue')

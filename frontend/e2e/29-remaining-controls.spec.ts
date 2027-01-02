@@ -9,7 +9,7 @@ import type { LearnerConversation, SupportQueueResponse, SupportRequestCreated }
 import type { HomeView, LearningPlan } from '../src/types/plan'
 import { E2E_ACCOUNTS } from './accounts'
 import { recoverAudio } from './localSpeech'
-import { AMIRA, classNamed, joinFirstLesson, signInAmira, skipUntil, submitClassQuiz } from './studentSupport'
+import { AMIRA, classNamed, joinFirstLesson, signInAmira, answerLesson, submitClassQuiz } from './studentSupport'
 import {
   API_BASE_URL,
   apiAuthHeaders,
@@ -289,7 +289,7 @@ test('a review that can still pay today offers another try at once', async ({ pa
   })
   await page.goto('/student/learn/lessons/1')
   const said = page.getByTestId('say-done')
-  await skipUntil(page, said)
+  await answerLesson(page)
   await said.click()
   await page.getByTestId('lesson-review-again').click()
   await expect(page.getByTestId('skip')).toBeVisible()

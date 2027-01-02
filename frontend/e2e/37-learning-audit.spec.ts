@@ -17,6 +17,7 @@ import {
   finishLesson,
   publishedUnits,
   reachLevelPicker,
+  answerLesson,
   skipUntil,
 } from './studentSupport'
 import {
@@ -172,7 +173,7 @@ test('a learner whose open checkpoint loses a topic can restart it, pass and con
   await sidebar(page).getByRole('link', { name: 'Home' }).click()
   await expect(page.getByTestId('home-next')).toContainText('Confirming deadlines')
   await start.click()
-  await skipUntil(page, say)
+  await answerLesson(page)
   await say.click()
   await expect(page.getByTestId('lesson-complete')).toContainText('+10')
   expect(pointsAndLessons(owner)).toBe('155\t10')
@@ -335,7 +336,7 @@ test('a live question edit invalidates only the pending check and the new placem
   await page.reload()
   await page.getByTestId('home-next').getByRole('link').first().click()
   const say = page.getByTestId('say-done')
-  await skipUntil(page, say)
+  await answerLesson(page)
   await say.click()
   await expect(page.getByTestId('lesson-complete')).toContainText('+10')
   expect(fixtureSql(`SELECT COUNT(*) FROM learn_lesson_completions WHERE student_id=${owner}`).trim()).toBe('1')

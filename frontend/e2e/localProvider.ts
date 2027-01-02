@@ -152,7 +152,7 @@ function modelText(body: string): string {
       tip: 'Leave space for 子.',
     })
   }
-  if (body.includes('Help plan the Mandarin learning path')) {
+  if (body.includes('Help plan a MandarinSpark learning path')) {
     // Only use the actual candidate list supplied to the model, even in the local provider.
     const choices = Array.from(body.matchAll(/- ([UC]\d+):/gu), (match) => match[1])
     return JSON.stringify({

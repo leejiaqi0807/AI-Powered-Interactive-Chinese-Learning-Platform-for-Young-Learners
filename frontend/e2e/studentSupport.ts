@@ -1,11 +1,11 @@
 import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 
 import type { PageResponse } from '../src/types/api'
-import type { ClassCard, QuizSession, StudentClass, StudentLesson } from '../src/types/classes'
+import type { ClassCard, QuizResult, QuizSession, StudentClass, StudentLesson } from '../src/types/classes'
 import type { LearningPlan } from '../src/types/plan'
 import type { LessonPlay, LessonResult, LevelCheckLevel, QuestionView } from '../src/types/learn'
 import { E2E_ACCOUNTS } from './accounts'
-import { fixtureSql } from './localDatabase'
+import { fixtureSql, readFixture } from './localDatabase'
 import { API_BASE_URL, numberIn, requireFixture, resultOf, signIn, waitForApi } from './support'
 
 /** Preview and archived lessons show the quiz button, but neither may create a new attempt. */
@@ -92,10 +92,44 @@ export async function returnToMap(page: Page, result: LessonResult) {
   await expect(page.getByTestId('next-goal')).toBeVisible()
 }
 
-/** Ordinary lessons and reviews can be completed by skipping. Checkpoints require correct answers. */
-export async function finishLesson(page: Page) {
+/** Use only the isolated fixture for the key. The UI and the server still grade each response. */
+function lessonAnswers(id: number) {
+  expect(Number.isSafeInteger(id) && id > 0).toBe(true)
+  const rows = readFixture<{ questionId: number; answer: string }>(`
+    SELECT HEX(JSON_OBJECT('questionId',q.id,'answer',q.answer))
+    FROM learn_questions q LEFT JOIN learn_units u ON q.source_unit_id=u.id
+    WHERE q.lesson_id=${id} AND (q.source_unit_id IS NULL OR u.publish_status='PUBLISHED')
+    ORDER BY q.position,q.id`)
+  expect(rows.length).toBeGreaterThan(0)
+  return rows
+}
+
+/** Leave one scored miss when the next step is to open Revision. */
+export async function answerLesson(page: Page, withMiss = false) {
+  const stage = page.getByTestId('question-stage')
+  await expect(stage).toBeVisible()
+  const id = Number(new URL(page.url()).pathname.split('/').pop())
+  const questions = lessonAnswers(id)
+  if (withMiss) expect(questions.length).toBeGreaterThanOrEqual(4)
+  for (const [index, { answer }] of questions.entries()) {
+    await expect(stage).toBeVisible()
+    if (withMiss && index === 0) {
+      await page.getByTestId('skip').click()
+    } else {
+      if (await page.getByTestId('option-0').isVisible()) {
+        await stage.locator('.learn-option-text').getByText(answer, { exact: true }).first().click()
+      } else await selectWordTiles(page, answer)
+      await page.getByTestId('check').click()
+      await expect(page.getByRole('status').filter({ hasText: 'Nice!' })).toBeVisible()
+    }
+    await page.getByTestId('continue').click()
+  }
+  await expect(page.getByTestId('say-done')).toBeVisible()
+}
+
+export async function finishLesson(page: Page, withMiss = false) {
   const say = page.getByTestId('say-done')
-  await skipUntil(page, say)
+  await answerLesson(page, withMiss)
   const saved = page.waitForResponse('**/students/learn/lessons/*/complete?*')
   await say.click()
   const result = await resultOf<LessonResult>(saved)
@@ -104,12 +138,14 @@ export async function finishLesson(page: Page) {
   return result
 }
 
-/** Finish a lesson by skipping every question. A lesson counts as done regardless of the score. */
-export async function skipLessonQuestions(request: APIRequestContext, headers: Record<string, string>, id: number) {
-  const lesson = `${API_BASE_URL}/students/learn/lessons/${id}`
+/** Complete prerequisites by submitting the correct answers for every served question. */
+export async function completeLessonQuestions(request: APIRequestContext, headers: Record<string, string>, id: number) {
+  const lesson = API_BASE_URL + '/students/learn/lessons/' + id
   const { questions } = await resultOf<LessonPlay>(request.get(lesson, { headers }))
-  const answers = questions.map((question) => ({ questionId: question.id, answer: null }))
-  await resultOf(request.post(lesson + '/complete', { headers, data: { answers } }))
+  const answers = lessonAnswers(id)
+  expect(answers.map((q) => q.questionId)).toEqual(questions.map((q) => q.id))
+  const saved = await resultOf<LessonResult>(request.post(lesson + '/complete', { headers, data: { answers } }))
+  expect(saved).toMatchObject({ passed: true, accuracy: 100 })
 }
 
 /** Search from the current catalogue page through the last one, including checks that a draft stays hidden. */
@@ -148,17 +184,42 @@ export async function joinFirstLesson(request: APIRequestContext, headers: Recor
   return { lesson, lessonId: first.id, quiz }
 }
 
-/** Draw a horizontal stroke on the class tracing pad with the mouse. */
-export async function drawClassStroke(page: Page): Promise<void> {
+/** Both the animated model and the freehand fallback identify the target character. */
+export async function expectTraceCharacter(page: Page, character: string) {
+  const model = page.locator('.class-tracing-model')
+  await expect(
+    model
+      .getByRole('img', { name: character, exact: true })
+      .or(model.locator('.class-tracing-glyph').and(page.getByText(character, { exact: true }))),
+  ).toBeVisible()
+}
+
+/** Follow the model with real pointer strokes. A freehand character needs a single stroke. */
+export async function traceClassCharacter(page: Page): Promise<void> {
   const pad = page.locator('canvas.tracing-pad-canvas')
   await pad.scrollIntoViewIfNeeded()
   const box = requireFixture(await pad.boundingBox(), 'tracing pad')
-  const y = box.y + box.height * 0.45
-  await page.mouse.move(box.x + box.width * 0.25, y)
-  await page.mouse.down()
-  await page.mouse.move(box.x + box.width * 0.75, y, { steps: 8 })
-  await page.mouse.up()
-  await expect(page.getByTestId('tracing-progress')).toContainText('1 stroke')
+  const model = page.locator('svg.stroke-model')
+  const strokes = await model
+    .locator('path:not(.stroke-current)')
+    .evaluateAll((paths) => paths.map((path) => path.getAttribute('d') ?? ''))
+  const finish = page.getByTestId('activity-finish')
+  for (const [i, line] of (strokes.length ? strokes : ['M256 440 L512 440 L768 440']).entries()) {
+    await expect(finish).toHaveAttribute('aria-disabled', 'true')
+    if (strokes.length) await expect(model.locator('.stroke-current')).toHaveAttribute('d', line)
+    const points = [...line.matchAll(/[ML](-?[\d.]+) (-?[\d.]+)/g)]
+    expect(points.length).toBeGreaterThanOrEqual(2)
+    for (const [point, match] of points.entries()) {
+      await page.mouse.move(
+        box.x + (box.width * Number(match[1])) / 1024,
+        box.y + (box.height * (900 - Number(match[2]))) / 1024,
+      )
+      if (point === 0) await page.mouse.down()
+    }
+    await page.mouse.up()
+    await expect(page.getByTestId('tracing-progress')).toContainText(i + 1 + ' stroke')
+  }
+  await expect(finish).toHaveAttribute('aria-disabled', 'false')
 }
 
 /** Walk a fresh deck. The caller checks the result, which can be a withdrawal during play. */
@@ -173,8 +234,8 @@ export async function finishClassCards(page: Page, { showMeanings = true } = {})
 
 export async function traceClassWord(page: Page, word: string) {
   for (const character of word) {
-    await expect(page.locator('.class-tracing-glyph')).toHaveText(character)
-    await drawClassStroke(page)
+    await expectTraceCharacter(page, character)
+    await traceClassCharacter(page)
     await page.getByTestId('activity-finish').click()
   }
 }
@@ -207,19 +268,37 @@ export async function submitClassQuiz(
   request: APIRequestContext,
   headers: Record<string, string>,
   quizId: number,
+  mode: 'first' | 'perfect' = 'first',
 ): Promise<number> {
   const classes = API_BASE_URL + '/students/classes'
   const attempt = await resultOf<QuizSession>(request.post(`${classes}/quizzes/${quizId}/attempts`, { headers }))
   const saved = `${classes}/quiz-attempts/${attempt.attemptId}`
+  const keys =
+    mode === 'perfect'
+      ? readFixture<{ id: number; option: number | null; answer: string | null }>(`
+    SELECT HEX(JSON_OBJECT('id',a.id,'option',o.id,'answer',a.correct_answer_text))
+    FROM quiz_questions a LEFT JOIN quiz_options o ON o.question_id=a.id AND o.correct_option
+    WHERE a.quiz_id=${quizId}`)
+      : []
   let expectedUpdatedAt = attempt.updatedAt
   for (const { id: questionId, options } of attempt.questions) {
-    const data = options[0] ? { questionId, optionId: options[0].id } : { questionId, answerText: '好' }
+    const key =
+      mode === 'perfect'
+        ? requireFixture(
+            keys.find((k) => k.id === questionId),
+            'quiz key',
+          )
+        : null
+    const data = options[0]
+      ? { questionId, optionId: key?.option ?? options[0].id }
+      : { questionId, answerText: key?.answer ?? '好' }
     const params = { expectedUpdatedAt }
     expectedUpdatedAt = (
       await resultOf<{ updatedAt: string }>(request.put(saved + '/answers', { headers, params, data }))
     ).updatedAt
   }
-  await resultOf(request.post(saved + '/submit', { headers }))
+  const submitted = await resultOf<QuizResult>(request.post(saved + '/submit', { headers }))
+  if (mode === 'perfect') expect(submitted.percent).toBe(100)
   return attempt.attemptId
 }
 

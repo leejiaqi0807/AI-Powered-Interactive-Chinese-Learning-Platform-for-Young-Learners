@@ -4,7 +4,7 @@ import type { AdminPracticeSetDetail, LessonResult, PracticeResult } from '../sr
 import { E2E_ACCOUNTS } from './accounts'
 import { fixtureSql, studentId } from './localDatabase'
 import { useLocalSpeech } from './localSpeech'
-import { buildPlanPreview, skipUntil } from './studentSupport'
+import { buildPlanPreview, answerLesson } from './studentSupport'
 import {
   CONNECTION_RESET,
   expect,
@@ -207,11 +207,11 @@ test('ten days of earned goals survive changing targets, and a missed day resets
       )
       expect(earned).toBeGreaterThanOrEqual(10)
       const complete = page.waitForResponse('**/api/v1/students/learn/lessons/' + stop + '/complete*')
-      await skipUntil(page, page.getByTestId('say-done'))
+      await answerLesson(page)
       await page.getByTestId('say-done').click()
       const saved = await resultOf<LessonResult>(complete)
-      expect(saved).toMatchObject({ passed: true, accuracy: 0, xp: { xpEarned: earned, bonusXp: day === 1 ? 0 : 5 } })
-      await expect(page.getByRole('definition')).toContainText(['+' + (earned + saved.xp.bonusXp), '0%'])
+      expect(saved).toMatchObject({ passed: true, accuracy: 100, xp: { xpEarned: earned, bonusXp: day === 1 ? 0 : 5 } })
+      await expect(page.getByRole('definition')).toContainText(['+' + (earned + saved.xp.bonusXp), '100%'])
       await page.getByTestId('lesson-continue').click()
       if (saved.xp.rankUp) await page.getByRole('button', { name: 'Keep going' }).click()
       await expect(page).toHaveURL('/student/learn')

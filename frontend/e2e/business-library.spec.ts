@@ -345,7 +345,8 @@ test('a 36-card revision queue crosses a page and a rank, clears in two sessions
       expect(xp()).toBe(70)
       await expect(page.getByTestId('skip')).toBeEnabled()
     }
-    await finishLesson(page)
+    // Keep one Learn mistake per passing lesson for the final hand-off.
+    await finishLesson(page, true)
   }
   expect(xp()).toBe(90)
   const pending = () =>

@@ -9,7 +9,7 @@ import { fixtureSql, studentId, userId } from './localDatabase'
 import { inbox, mailbox, nextLink, nextMail, startMailbox } from './localMailbox'
 import { model, startProvider, stopProvider } from './localProvider'
 import { confirmedStudent } from './mailAccounts'
-import { skipUntil } from './studentSupport'
+import { answerLesson } from './studentSupport'
 import {
   downloadCsvRows,
   expect,
@@ -143,8 +143,7 @@ test('a new learner earns Rank 2 through real lessons and follows the same rank 
     await page.getByTestId('home-next').getByRole('link').first().click()
     await expect(page).toHaveURL(/\/student\/learn\/lessons\/\d+$/)
     const say = page.getByTestId('say-done')
-    // Skip is a scored learner action. The lesson still grants its first completion award.
-    await skipUntil(page, say)
+    await answerLesson(page)
     const done = page.waitForResponse('**/students/learn/lessons/*/complete?*')
     await say.click()
     const result = await resultOf<LessonResult>(done)

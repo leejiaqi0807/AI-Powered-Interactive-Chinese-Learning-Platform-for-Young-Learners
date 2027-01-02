@@ -4,7 +4,7 @@ import type { MyClasses } from '../src/types/classes'
 import type { LearnPath, LessonPlay, LevelCheckLevel } from '../src/types/learn'
 import type { PlanGoal } from '../src/types/plan'
 import { E2E_ACCOUNTS } from './accounts'
-import { skipLessonQuestions } from './studentSupport'
+import { completeLessonQuestions } from './studentSupport'
 import {
   API_BASE_URL,
   adminUnitUrl,
@@ -48,12 +48,12 @@ async function startPlan(
   return learner
 }
 
-/** Finishes a unit's lessons with every question skipped: a lesson is done whatever its score. */
+/** Finishes a unit's lessons by passing each one. */
 async function finishUnit(request: APIRequestContext, headers: Record<string, string>, unitNumber: number) {
   const { levels } = await resultOf<LearnPath>(request.get(API_BASE_URL + '/students/learn/path', { headers }))
   const unit = levels.flatMap((level) => level.units).find((item) => item.number === unitNumber)
   for (const stop of requireFixture(unit, `learning path unit ${unitNumber}`).lessons) {
-    await skipLessonQuestions(request, headers, stop.id)
+    await completeLessonQuestions(request, headers, stop.id)
   }
 }
 

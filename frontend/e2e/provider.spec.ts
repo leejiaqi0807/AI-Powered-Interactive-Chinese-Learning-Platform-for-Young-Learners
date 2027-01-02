@@ -960,7 +960,7 @@ test('an AI-assisted draft keeps a single report, recovers the class choice and 
   const next = await buildPlanPreview(page)
   const preview = page.getByTestId('plan-result')
   await expect(preview.locator('.plan-result-quote')).toContainText(planSummary)
-  const calls = requests.slice(before).filter((s) => s.includes('Help plan the Mandarin learning path'))
+  const calls = requests.slice(before).filter((s) => s.includes('Help plan a MandarinSpark learning path'))
   expect(calls).toHaveLength(1)
   const prompt = requireFixture(calls[0], 'plan request')
   expect(prompt).toContain('Self-selected level:')

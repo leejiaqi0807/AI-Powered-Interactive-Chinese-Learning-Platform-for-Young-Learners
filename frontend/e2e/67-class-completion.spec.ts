@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test'
 import type { ActivityPlay, ClassEnrolment, QuizResult, QuizSession, StudentLesson } from '../src/types/classes'
 import { E2E_ACCOUNTS } from './accounts'
 import { fixtureSql, studentId } from './localDatabase'
-import { CLASSMATES_QUIZ, drawClassStroke, MY_CLASS } from './studentSupport'
+import { CLASSMATES_QUIZ, expectTraceCharacter, traceClassCharacter, MY_CLASS } from './studentSupport'
 import {
   CONFLICT,
   CONNECTION_RESET,
@@ -702,7 +702,7 @@ test('a published tracing correction rejects an old finish, and a second tab res
   const alsoOpened = other.waitForResponse(reads)
   await other.goto(page.url())
   expect((await resultOf<ActivityPlay>(alsoOpened)).revision).toBe(before.revision)
-  const glyph = (tab: Page) => tab.locator('.class-tracing-glyph')
+  const glyph = (tab: Page) => tab.locator('.class-tracing-glyph, svg.stroke-model')
   const caption = (tab: Page) => tab.locator('.class-tracing-meaning')
   const next = (tab: Page) => tab.getByTestId('activity-finish')
   const progress = (tab: Page) => tab.getByTestId('tracing-progress')
@@ -710,11 +710,11 @@ test('a published tracing correction rejects an old finish, and a second tab res
     fixtureSql(`SELECT activity_id,times_completed FROM class_activity_completions
       WHERE student_id=${student} AND lesson_id=${lessonId} AND activity_type='TRACING'`).trim()
   for (const tab of [page, other]) {
-    await expect(glyph(tab)).toHaveText('名')
-    await drawClassStroke(tab)
+    await expectTraceCharacter(tab, '名')
+    await traceClassCharacter(tab)
     await next(tab).click()
-    await expect(glyph(tab)).toHaveText('字')
-    await drawClassStroke(tab)
+    await expectTraceCharacter(tab, '字')
+    await traceClassCharacter(tab)
   }
   expect(saved()).toBe('')
 
@@ -758,7 +758,7 @@ test('a published tracing correction rejects an old finish, and a second tab res
     { character: '生', pinyin: 'shēng', meaning: 'student' },
   ])
   const fresh = async (tab: Page) => {
-    await expect(glyph(tab)).toHaveText('学')
+    await expectTraceCharacter(tab, '学')
     await expect(caption(tab)).toHaveText('xué')
     await expect(progress(tab)).toHaveText('Character 1 of 2 · No strokes yet')
     await expect(next(tab)).toHaveAttribute('aria-disabled', 'true')
@@ -766,15 +766,16 @@ test('a published tracing correction rejects an old finish, and a second tab res
     await expect(tab.getByTestId('activity-done')).toHaveCount(0)
   }
   await fresh(page)
-  await drawClassStroke(page)
+  await expect(page.locator('svg.stroke-model path:not(.stroke-current)')).toHaveCount(8)
+  await traceClassCharacter(page)
   await next(page).click()
-  await expect(glyph(page)).toHaveText('生')
+  await expectTraceCharacter(page, '生')
   await expect(caption(page)).toHaveText('shēng · student')
-  await drawClassStroke(page)
+  await traceClassCharacter(page)
   expect(saved()).toBe('')
 
   // Nothing has yet signalled a study update to the second learner tab. Its unfinished old drawing is still there.
-  await expect(glyph(other)).toHaveText('字')
+  await expectTraceCharacter(other, '字')
   await expect(progress(other)).toHaveText('Character 2 of 2 · 1 stroke')
   const refreshed = other.waitForResponse(reads)
   const finished = page.waitForResponse(complete)

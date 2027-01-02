@@ -292,8 +292,9 @@ test('daily review pays once per lesson, awards the goal bonus and stops after t
     }
     let lesson = await loading
     if (round === 0) {
-      const missed = await playCurriculumStop(page, stop, lesson, 0)
-      expect(missed).toMatchObject({ dailyReview: { outcome: 'OPEN' }, xp: { xpEarned: 0, bonusXp: 0 } })
+      // A passing but imperfect review can be retried for today's perfect-score reward.
+      const missed = await playCurriculumStop(page, stop, lesson, lesson.questions.length - 1)
+      expect(missed).toMatchObject({ passed: true, dailyReview: { outcome: 'OPEN' }, xp: { xpEarned: 0, bonusXp: 0 } })
       await expect(note).toContainText('can still earn +10 XP today')
       expect(balance()).toEqual(before)
       const again = result<LessonPlay>(page, path)
